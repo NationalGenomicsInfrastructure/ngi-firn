@@ -36,6 +36,7 @@ export const createTask = defineMutation(() => {
     onSuccess(task) {
       applyTask(task)
       showSuccess(`Task "${task.title}" has been created.`, 'Task created')
+      navigateTo(`/tasks/details/${encodeURIComponent(task.slug)}`)
     }
   })
   return { createTask: mutate, ...mutation }

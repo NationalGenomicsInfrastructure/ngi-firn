@@ -18,10 +18,9 @@ const STEP1_FIELDS = ['title', 'description', 'visibility', 'importance', 'dueDa
 
 const items = [
   { title: 'Basics', description: 'Describe the task', icon: 'i-lucide-info', stage: 1 },
-  { title: 'Steps', description: 'Plan the work', icon: 'i-lucide-list-checks', stage: 2 },
-  { title: 'Links', description: 'Projects and inventory', icon: 'i-lucide-link', stage: 3 },
-  { title: 'People', description: 'Assign responsibility', icon: 'i-lucide-users', stage: 4 },
-  { title: 'Review', description: 'Confirm and create', icon: 'i-lucide-clipboard-check', stage: 5 }
+  { title: 'Links', description: 'Projects and inventory', icon: 'i-lucide-link', stage: 2 },
+  { title: 'People', description: 'Manage roles', icon: 'i-lucide-users', stage: 3 },
+  { title: 'Review', description: 'Confirm and create', icon: 'i-lucide-clipboard-check', stage: 4 }
 ]
 
 const stepper = useTemplateRef('taskStepper')
@@ -189,43 +188,9 @@ const onSubmit = handleSubmit(async (formValues) => {
           </div>
         </form>
 
-        <!-- Step 2: steps (placeholder) -->
-        <form
-          v-else-if="item.stage === 2"
-          class="mx-auto p-4 space-y-4 w-full"
-          @submit.prevent="stepper?.nextStep()"
-        >
-          <NCard
-            title="Task steps"
-            description="Planned steps will be added here in a later version."
-            card="outline-gray"
-            :una="{ cardContent: 'space-y-4', cardDescription: 'text-muted' }"
-          >
-            <p class="text-sm text-muted">
-              You can add steps to the task after it has been created.
-            </p>
-          </NCard>
-
-          <div class="flex justify-between">
-            <NButton
-              type="button"
-              label="Previous"
-              btn="soft-gray hover:outline-gray"
-              leading="i-lucide-arrow-left"
-              @click="stepper?.prevStep()"
-            />
-            <NButton
-              type="submit"
-              label="Next"
-              btn="soft-primary hover:outline-primary"
-              trailing="i-lucide-arrow-right"
-            />
-          </div>
-        </form>
-
         <!-- Step 3: projects and inventory (placeholder) -->
         <form
-          v-else-if="item.stage === 3"
+          v-else-if="item.stage === 2"
           class="mx-auto p-4 space-y-4 w-full"
           @submit.prevent="stepper?.nextStep()"
         >
@@ -259,7 +224,7 @@ const onSubmit = handleSubmit(async (formValues) => {
 
         <!-- Step 4: people -->
         <form
-          v-else-if="item.stage === 4"
+          v-else-if="item.stage === 3"
           class="mx-auto p-4 space-y-4 w-full"
           @submit.prevent="stepper?.nextStep()"
         >
@@ -296,7 +261,7 @@ const onSubmit = handleSubmit(async (formValues) => {
 
         <!-- Step 5: review and confirmation -->
         <form
-          v-else
+          v-else-if="item.stage === 4"
           class="mx-auto p-4 space-y-4 w-full"
           @submit.prevent="onSubmit()"
         >

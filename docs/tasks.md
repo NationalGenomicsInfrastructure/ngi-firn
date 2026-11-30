@@ -1,0 +1,166 @@
+# Firn Tasks: concepts, lifecycle and roles
+
+In the Firn application, a task is a shareable checklist of work - mostly for the lab. It could be a whole protocol, but the typical use case is a collection of inventory items that needs to be physically handled. Tasks allow creating plans at your desk and carry them out with gloves on without any or only a brief computer interaction. The realization is simply confirmed afterwards.
+
+A task consists of one or multiple steps. A step is either an inventory action (`checkout`, `return`, `move`, `locate` or `dispose` one object) or a free-text ToDo. Steps have a checklist order and can depend on other steps of the same task.
+
+Planning the steps of a task changes nothing in the inventory yet. Somebody else may still use the space for another purpose, in which case a different destination is proposed. To carry out steps, someone activates the task. Now the activation reserves the objects and destinations involved, so nobody else can work on them and the inventory record changes when the physical work is confirmed.
+
+## Task lifecycle
+
+When you create a task, it is a `draft` by default. You can add steps to it now or later, until it is complete. Then you can publish the task, which means others can potentially see and claim the  `open` task for execution.
+
+As soon as a task shall be executed in the near future, it must be activated by a responsible person. Draft tasks cannot be activated yet, so it is important to publish them first. Through activation, actual reservations are made in the inventory and work can begin. After activation, every step can be `completed` or `skipped` individually, with the technical statuses `held` and `needs_reconciliation`. The former is relevant if the step depends on a prior step not yet executed and the latter if the de facto state in the freezer does not correspond to the logged state of the database.
+
+An activation can also be cancelled, in which case a task returns to the `open` state, unless also the task is explicitly `cancelled` or archived by the owner.
+
+### Cancellations and archive
+
+Cancelling calls the task off. It is refused while an activation is still live (`active` or `needs_reconciliation`), so that activated work has to be dealt with first. A cancelled task cannot be reopened, activated or claimed. Cancelling changes the task only. Its steps keep their states, so steps that were never carried out still read `planned`.
+
+Archiving records a date (`archivedAt`) next to the status. An archived task drops out of the task lists unless archived tasks are requested, and can still be opened directly. It cannot be activated, executed, published, claimed, released or cancelled.
+
+### Task lifecycle in detail
+
+```text
+             publish
+  draft ───────────────> open
+    │                      │
+    │ cancel               │ cancel
+    └──────> cancelled <───┘
+
+  archive: possible from any of these states
+```
+
+
+## Activation lifecycle
+
+An activation is one person's commitment to carry out a task with a chosen set of steps. A task can have several activations, one after another or at the same time on different steps.
+
+```text
+                 all steps resolved
+  active ─────────────────────────────────────> finished or cancelled
+    │                                                   ^
+    │ cancel the activation,                            │ reconcile
+    │ with some work already done                       │
+    └─────────────> needs_reconciliation ───────────────┘
+```
+
+### Starting one
+
+The owner or a responsible user picks planned steps of an open task. Unfinished prerequisites are added automatically, as long as they are still `planned`. A prerequisite that was skipped or cancelled, or that is held by another activation, blocks the activation.
+
+Activation succeeds for all selected steps or for none. It is refused if an object is already reserved by another activation, if a destination cannot take the object or has no free room, or if an object does not have the status the step expects. If an object or destination has been deleted, the affected steps are cancelled and you have to activate the rest again.
+
+On success, the selected steps become `held`, their definition is frozen, and the person who activated them is the executor.
+
+### What is reserved
+
+| Reserved | Effect on everyone, including the executor working outside the task |
+|---|---|
+| The item or container a step acts on | It cannot be edited, moved, located, checked out, returned or disposed |
+| A destination grid cell (picked for you if the step names none) | Nothing else can be placed there |
+| One unit of a destination's counted capacity | Ordinary placement cannot use it up |
+
+Reservations do not expire. They end when the step is confirmed, skipped or cancelled.
+
+They also have limits. Deleting a reserved object is allowed and cancels the steps that need it, along with the steps that depend on those. Moving the box or rack that contains a reserved object is allowed. So is moving other things into or out of a reserved container.
+
+### Confirming and skipping
+
+Only the executor can confirm or skip steps.
+
+Confirming a step performs its inventory action and records who confirmed it, when the work was done, when it was recorded, and how it was reported (`scanner`, `paper` or `online`). The last of these is a label supplied by the client. A free-text step is simply marked done.
+
+A batch confirmation takes all held steps of an activation, or a chosen subset, and works through them in dependency order. It reports a result per step, and one failure does not stop the others. One source and one time apply to the whole batch.
+
+Skipping records that the work was not done. The inventory stays as it was and the reservation is released. Steps that depend on a skipped step can no longer be confirmed, so skip them too or cancel the activation.
+
+### Cancelling and reconciling
+
+The executor or the task owner can cancel an activation. This requires a reason, and a statement for every unresolved step: was it physically carried out?
+
+| Answer | What happens to the step |
+|---|---|
+| No | It becomes `cancelled` and its reservation is released. This is final. |
+| Yes | It becomes `needs_reconciliation` and stays reserved. |
+
+Reconciliation settles the second group. For each step, the executor or owner chooses `completed`, which applies the inventory action then, or `skipped`, which leaves the inventory alone. Either way the reservation is released. If the inventory action fails, the step stays in reconciliation.
+
+### Handing over
+
+The executor of an `active` activation can pass it to the owner or a responsible user, after acknowledging that the recorded progress matches reality. Reservations stay in place. Only the current executor can start a handover.
+
+## Step lifecycle
+
+| State | Meaning | Next |
+|---|---|---|
+| `planned` | Written down, nothing reserved | `held` by activation, or `cancelled` if its inventory or a prerequisite's is deleted |
+| `held` | Part of an active activation | `completed`, `skipped`, `cancelled` or `needs_reconciliation` |
+| `needs_reconciliation` | Declared done during cancellation, not yet recorded | `completed`, `skipped`, or `cancelled` if its inventory is deleted |
+| `completed` | Confirmed | Final |
+| `skipped` | Deliberately not done | Final |
+| `cancelled` | Abandoned with its activation, or its inventory was deleted | Final |
+
+A resolved step cannot be returned to `planned`. To redo the work, the owner adds a new step and points any planned step that depended on the old one at the new one. Only planned steps can be edited or removed, and a step that others depend on cannot be removed until those dependencies are changed.
+
+## Roles
+
+A person's role comes from the task itself. Firn decides it in this order:
+
+| Role | How you get it |
+|---|---|
+| Owner | You created the task, or ownership was transferred to you. There is exactly one. |
+| Responsible | The owner assigned you, or you claimed the task. There can be several. |
+| Viewer | The owner listed you as a viewer. |
+| Public reader | The task is public and you have none of the roles above. |
+
+Each person has at most one of these. The owner is never also listed as responsible or viewer, and someone named as both responsible and viewer counts as responsible. Anyone without a role who tries to read a private task is told it was not found (claiming is an exception, see [Behaviour to review](#behaviour-to-review)). An account that is retired or not allowed to log in has no access, whatever the task lists.
+
+### Who can do what
+
+| Action | Owner | Responsible | Viewer | Public reader |
+|---|---|---|---|---|
+| Read the task, its steps and activations | Yes | Yes | Yes | Yes |
+| Claim an open, unclaimed, public task | No | No | Yes | Yes |
+| Give up responsibility | No | Yes, on draft or open tasks that are not archived | No | No |
+| Activate steps of an open task | Yes | Yes | No | No |
+| Confirm, skip or hand over steps | As executor | As executor | No | No |
+| Cancel or reconcile an activation | Any | Own | No | No |
+| Edit title, description, importance, due date | Yes | No | No | No |
+| Add, edit, remove and reorder steps | Yes | No | No | No |
+| Change visibility, responsible users and viewers | Yes | No | No | No |
+| Transfer ownership | Yes | No | No | No |
+| Publish, cancel or archive the task | Yes | No | No | No |
+
+The conditions in the lifecycle sections apply on top of this table.
+
+### The executor
+
+Executor is a role on one activation, held in addition to owner or responsible. Being allowed to work on a task does not let you confirm work a colleague activated: confirming, skipping and handing over belong to the executor alone. The owner's way into someone else's activation is to cancel or reconcile it.
+
+An executor cannot be removed from the task, or give up responsibility, while their activation is live. That lasts until the activation is handed over, finished, or cancelled and reconciled.
+
+### Claiming, releasing and transferring
+
+Claiming makes you responsible. If two people claim at once, one succeeds. A viewer who claims moves to the responsible users.
+
+Giving up responsibility on a private task removes your access to it. The previous owner is not kept on as responsible or viewer after a transfer of ownership, so they lose access to a private task too.
+
+No administrator override exists for tasks. Only the owner can manage a task or transfer it.
+
+
+## A freezer run from start to finish
+
+1. You create a task. It is a private draft unless you choose otherwise, and you are its owner.
+2. You add the steps, for example moving twelve tubes to a new box, plus a ToDo to label that box.
+3. You publish the task, which makes it `open`.
+4. Before going to the freezer, you activate the steps. Firn reserves the tubes and the destination cells, and you become the executor of this activation.
+5. You do the physical work.
+6. Back at a computer, you first skip whatever you did not do.
+7. You confirm the rest, all at once or one by one. A batch confirmation without a selection counts every step that is still held as done, which is why skipping comes first. For work done from a paper list, the confirmation can be marked `paper` and carry the earlier time at which the work happened. The activation is finished once no step is left unresolved.
+8. You archive the task to take it off the task lists.
+
+An open task can be activated by its owner or a responsible user. If it is public and nobody is responsible for it, it also appears in the pool of unclaimed tasks.
+
+"Open" covers everything from untouched to fully worked through. Progress is visible from the step states. Nothing sets a task to `completed`, so a task whose steps are all resolved stays open until the owner archives or cancels it.

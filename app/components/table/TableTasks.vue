@@ -69,7 +69,7 @@ function responsibleNames(task: DisplayTask) {
           class="block py-1 w-full rounded-md transition-colors hover:bg-muted/30"
         >
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span class="text-sm font-semibold">{{ cell.row.original.title }}</span>
+            <span :class="cell.row.original.status === 'draft' ? 'text-sm font-semibold opacity-50' : 'text-sm font-semibold'">{{ cell.row.original.title }}</span>
             <NBadge
               v-if="cell.row.original.status === 'draft'"
               badge="outline"

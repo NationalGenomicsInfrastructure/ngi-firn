@@ -1,5 +1,7 @@
 # Tasks and Reservations: Pitfalls
 
+For the concepts, lifecycles and roles, read [tasks.md](tasks.md) first.
+
 Tasks (`server/crud/tasks`) plan inventory work as steps. Activating a task places holds on the inventory objects the steps touch, and an executor then confirms the steps one by one. The reservation state lives on the inventory documents (`server/crud/inventory/reservations.server.ts`, `reservationState.ts`). These rules keep the two sides consistent. Each one exists because a review found a bug when it was ignored.
 
 ## One owner of step state

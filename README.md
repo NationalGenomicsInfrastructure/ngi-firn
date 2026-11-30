@@ -52,6 +52,7 @@ This name was chosen for the application as it aptly reflects the cold storage c
 
 - [Inventory](docs/inventory.md)
 - [Searching the inventory](docs/search.md)
+- [Tasks: concepts, lifecycle and roles](docs/tasks.md)
 
 ### Running the application
 
