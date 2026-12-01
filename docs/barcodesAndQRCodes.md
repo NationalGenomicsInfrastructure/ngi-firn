@@ -83,6 +83,7 @@ reserved it; anyone else is blocked and told to clear the reservation first (see
 `docs/inventory.md`, "A reserved entity can only be checked out by whoever reserved
 it"). That toggle covers the overwhelmingly common case and needs no extra label.
 
+Expected (`awaiting_placement`) objects followed by their destination are placed without a card.
 Anything else requires exactly one action card in the scanned set. These codes are
 deterministic and backed by no database documents, so the reference sheet can be
 printed once and stays valid indefinitely. Generate it from the dedicated
@@ -101,6 +102,8 @@ so repeated prints of the same choice are identical.
 | `mark_expired` | `faexpiredd` |
 | `locate` | `falocatej` |
 | `move` | `famove8` |
+| `place` | `faplacer` |
+| `consign` | `faconsignp` |
 
 There is deliberately **no** card for `checkout`, `return`, `post_missing` or `note`:
 the first two are the default behaviour, an entity whose barcode was just scanned is
@@ -134,7 +137,7 @@ Buttons on the page therefore never take focus (`@mousedown.prevent`), the reade
 field is refocused after each tap, and Approve and Clear ignore clicks with `event.detail === 0`
 (keyboard-originated), so a scan can never apply the basket.
 
-**Scan order matters.** A move or locate takes the *last* scanned location as its
+**Scan order matters.** A move, locate or place takes the *last* scanned location as its
 destination, so the plan query key keeps codes in scan order. Sorting the key would let a
 re-ordered basket show a cached plan with the wrong destination.
 

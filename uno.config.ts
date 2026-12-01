@@ -156,6 +156,7 @@ export default defaultConfig({
     'i-lucide-package-open',
     'i-lucide-pencil',
     'i-lucide-search-x',
+    'i-lucide-send',
     'i-lucide-trash-2',
     // Inventory item-type dynamic icons (ITEM_TYPE_ICONS in app/utils/inventory/item.ts)
     'i-lucide-align-justify',

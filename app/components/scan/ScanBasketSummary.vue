@@ -14,14 +14,17 @@ const props = defineProps<{
   relocating: boolean
 }>()
 
+// The server may infer an action (placing expected objects) without a card.
+const effectiveAction = computed(() => props.plan?.action ?? props.action)
+
 const headline = computed(() => {
   const count = props.executableCount
   const noun = count === 1 ? 'entity' : 'entities'
-  if (!props.action) return `Check out or return ${count} ${noun}`
-  return `${getActionTypeMeta(props.action).progressive} ${count} ${noun}`
+  if (!effectiveAction.value) return `Check out or return ${count} ${noun}`
+  return `${getActionTypeMeta(effectiveAction.value).progressive} ${count} ${noun}`
 })
 
-const icon = computed(() => props.action ? getActionTypeMeta(props.action).icon : 'i-lucide-arrow-left-right')
+const icon = computed(() => effectiveAction.value ? getActionTypeMeta(effectiveAction.value).icon : 'i-lucide-arrow-left-right')
 
 const showWarnings = ref(false)
 </script>

@@ -9,7 +9,7 @@ import type {
   ContainerType,
   CreateContainerFormValues
 } from '~~/schemas/inventory/container'
-import { createContainer } from '~/utils/mutations/inventory/containers'
+import { createContainer, registerExpectedContainer } from '~/utils/mutations/inventory/containers'
 import { acceptedChildrenQuery } from '~/utils/queries/inventory/containers'
 import {
   CONTAINER_TYPE_LABELS,
@@ -85,6 +85,8 @@ const items = computed(() => {
 
 const stepper = useTemplateRef('containerStepper')
 const { mutateAsync: createContainerAsync } = createContainer()
+const { mutateAsync: registerExpectedContainerAsync } = registerExpectedContainer()
+const notReceived = ref(false)
 
 const containerFormSchema = toTypedSchema(
   createContainerSchema.omit({
@@ -308,17 +310,24 @@ const chosenPosition = ref<GridPosition | null>(null)
 const onSubmit = handleSubmit(async (formValues) => {
   // The createContainer mutation toasts and navigates to the new container on
   // success and toasts on error; we only reset local state and notify the parent.
-  const result = await createContainerAsync({
+  const definition = {
     ...formValues,
     // Only forward a supplied label in "existing" mode; otherwise omit it so the
     // server issues a fresh barcode.
-    barcode: barcodeMode.value === 'existing' ? formValues.barcode : undefined,
-    parentSlug: props.parentSlug,
-    parentKind: props.parentKind,
-    position: chosenPosition.value ?? undefined
-  })
+    barcode: barcodeMode.value === 'existing' ? formValues.barcode : undefined
+  }
+  // Something not received yet has no parent or position; the server stores it nowhere.
+  const result = notReceived.value
+    ? await registerExpectedContainerAsync(definition)
+    : await createContainerAsync({
+        ...definition,
+        parentSlug: props.parentSlug,
+        parentKind: props.parentKind,
+        position: chosenPosition.value ?? undefined
+      })
   if (result) {
     chosenPosition.value = null
+    notReceived.value = false
     resetForm()
     barcodeMode.value = 'generate'
     barcodeStepError.value = ''
@@ -494,8 +503,11 @@ async function onValidatingSubmit() {
               </div>
             </NCard>
 
+            <FormFieldNotReceived v-model="notReceived" />
+
             <!-- Only rendered for grid parents that accept this kind of child. -->
             <InventoryGridSlotPicker
+              v-if="!notReceived"
               v-model="chosenPosition"
               :parent-slug="parentSlug"
               :parent-kind="parentKind"

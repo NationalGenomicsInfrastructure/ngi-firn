@@ -26,7 +26,9 @@ export const CONTAINER_STATUS_META: Record<InventoryStatusType, StatusMeta> = {
   reserved: { label: 'Reserved', icon: 'i-lucide-bookmark', badge: 'solid-indigo' },
   expired: { label: 'Expired', icon: 'i-lucide-calendar-x', badge: 'solid-yellow' },
   disposed: { label: 'Disposed', icon: 'i-lucide-trash-2', badge: 'solid-gray' },
-  lost: { label: 'Lost', icon: 'i-lucide-search-x', badge: 'solid-error' }
+  lost: { label: 'Lost', icon: 'i-lucide-search-x', badge: 'solid-error' },
+  awaiting_placement: { label: 'Awaiting placement', icon: 'i-lucide-truck', badge: 'solid-amber' },
+  consigned: { label: 'Consigned', icon: 'i-lucide-send', badge: 'solid-gray' }
 }
 
 export function getContainerStatusMeta(status: InventoryStatusType): StatusMeta {
@@ -212,4 +214,52 @@ export function convertCapacityMode(current: ReadonlyArray<CapacitySeed> | null 
     return countEntries.map(entry => makeCountRow(entry.childKind, entry.type, entry.capacity ?? DEFAULT_COUNT_CAPACITY))
   }
   return [makeCountRow(seed?.childKind, seed?.type)]
+}
+
+export interface UnplacedNotice {
+  alert: string
+  title: string
+  icon: string
+  text: string
+}
+
+/* What a detail page says about a container or item that has no parent. */
+export function getUnplacedNotice(status: InventoryStatusType, noun: 'container' | 'item'): UnplacedNotice {
+  switch (status) {
+    case 'disposed':
+      return {
+        alert: 'soft-error',
+        title: 'Disposed — no longer stored',
+        icon: 'i-lucide-trash-2',
+        text: `This ${noun} was disposed and has released its slot. Disposal is permanent — it cannot be re-placed.`
+      }
+    case 'consigned':
+      return {
+        alert: 'soft-gray',
+        title: 'Consigned — left our custody',
+        icon: 'i-lucide-send',
+        text: `This ${noun} was sent out and has released its slot. The action log names the recipient.`
+      }
+    case 'awaiting_placement':
+      return {
+        alert: 'soft-warning',
+        title: 'Awaiting placement',
+        icon: 'i-lucide-truck',
+        text: `This ${noun} is expected but not stored yet. Use Place once it has been received.`
+      }
+    case 'lost':
+      return {
+        alert: 'soft-warning',
+        title: 'Lost — awaiting location',
+        icon: 'i-lucide-map-pin-off',
+        text: `This ${noun} was marked missing and has released its former slot. Use Locate to return it to storage once found.`
+      }
+    default:
+      return {
+        alert: 'soft-warning',
+        title: 'Unplaced',
+        icon: 'i-lucide-map-pin-off',
+        text: `This ${noun} currently occupies no slot in the storage hierarchy.`
+      }
+  }
 }

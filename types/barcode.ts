@@ -143,10 +143,15 @@ export interface BarcodeScanTarget {
  * decided per target from its current status rather than being uniform.
  */
 export interface BarcodeScanPlan {
-  /* The explicit action card found in the set, or null for the default toggle. */
+  /*
+   * The action card found in the set, `place` when expected objects were scanned with a
+   * destination, or null for the default toggle.
+   */
   action: InventoryActionType | null
   /* Whether the action came from a scanned card rather than being inferred. */
   explicitAction: boolean
+  /* Whether applying the set needs a note, e.g. to name the recipient of a consignment. */
+  commentRequired: boolean
   /* The location context: scanned equipment, or a container that is an ancestor. */
   context: SerializedEntityRef | null
   /* The scanned code that resolved to `context`, so a client can label that code's row. */

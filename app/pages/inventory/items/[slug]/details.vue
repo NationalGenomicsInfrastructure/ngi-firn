@@ -2,7 +2,8 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { itemBySlugQuery, itemProjectRefsQuery } from '~/utils/queries/inventory/items'
 import { ITEM_TYPE_LABELS, ITEM_TYPE_ICONS } from '~/utils/inventory/item'
-import { getClassificationBadge, getContainerStatusMeta } from '~/utils/inventory/container'
+import { getClassificationBadge, getContainerStatusMeta, getUnplacedNotice } from '~/utils/inventory/container'
+import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { formatDate } from '~/utils/dates/formatting'
 import { removeItemProjectRef as useRemoveItemProjectRef } from '~/utils/mutations/inventory/items'
 
@@ -34,9 +35,13 @@ const linkable = computed(() => item.value
 const { user } = useUserSession()
 const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
 const statusMeta = computed(() => item.value ? getContainerStatusMeta(item.value.status) : null)
-const isLost = computed(() => item.value?.status === 'lost')
-const isDisposed = computed(() => item.value?.status === 'disposed')
-const isUnplaced = computed(() => item.value != null && !item.value.parentRef)
+// Lost and expected items can be stored; stored ones can be moved.
+const canStore = computed(() => item.value != null && placementActionFor(item.value.status) !== null)
+const canMove = computed(() => item.value != null && isPlacedStatus(item.value.status))
+// Unplaced: not held by any parent (e.g. expected, disposed, consigned or marked missing).
+const unplacedNotice = computed(() => item.value && !item.value.parentRef
+  ? getUnplacedNotice(item.value.status, 'item')
+  : null)
 const parentRoute = computed(() => {
   const parent = item.value?.parentRef
   if (!parent) return null
@@ -214,7 +219,7 @@ function typedValue(value: number | null, unit: string | null): string {
         <footer class="flex flex-wrap items-center justify-end gap-2">
           <DialogAlterItems :items="[item]" />
           <DialogLocateItems
-            v-if="isLost"
+            v-if="canStore"
             :items="[item]"
           />
           <DialogInventoryBarcode
@@ -249,7 +254,7 @@ function typedValue(value: number | null, unit: string | null): string {
         <NSeparator />
         <div class="flex flex-wrap items-center justify-end gap-2">
           <DialogMoveItems
-            v-if="!isLost && !isDisposed"
+            v-if="canMove"
             :items="[item]"
           />
           <NButton
@@ -262,18 +267,18 @@ function typedValue(value: number | null, unit: string | null): string {
       </NCard>
 
       <NCard
-        v-else-if="isUnplaced"
+        v-else-if="unplacedNotice"
         title="Item location"
         description="This item is not currently stored in a parent."
         card="outline-gray"
       >
         <NAlert
-          :alert="isDisposed ? 'soft-error' : 'soft-warning'"
-          :title="isDisposed ? 'Disposed — no longer stored' : isLost ? 'Lost — awaiting location' : 'Unplaced'"
-          :icon="isDisposed ? 'i-lucide-trash-2' : 'i-lucide-map-pin-off'"
+          :alert="unplacedNotice.alert"
+          :title="unplacedNotice.title"
+          :icon="unplacedNotice.icon"
         >
           <p class="text-sm">
-            {{ isDisposed ? 'This item was disposed and has released its slot.' : isLost ? 'This item was marked missing. Use Locate to return it to storage once found.' : 'This item currently occupies no slot in the storage hierarchy.' }}
+            {{ unplacedNotice.text }}
           </p>
         </NAlert>
       </NCard>

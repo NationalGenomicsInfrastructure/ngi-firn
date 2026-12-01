@@ -2,7 +2,8 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { containerBySlugQuery, containerProjectRefsQuery } from '~/utils/queries/inventory/containers'
 import { CONTAINER_TYPE_LABELS } from '~/utils/inventory/equipment'
-import { getContainerStatusMeta, getClassificationBadge } from '~/utils/inventory/container'
+import { getContainerStatusMeta, getClassificationBadge, getUnplacedNotice } from '~/utils/inventory/container'
+import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { removeProjectRef as useRemoveProjectRef } from '~/utils/mutations/inventory/containers'
 
 definePageMeta({
@@ -74,10 +75,13 @@ const parentIcon = computed(() =>
   container.value?.parentRef?.kind === 'container' ? 'i-lucide-package' : 'i-lucide-refrigerator'
 )
 
-const isLost = computed(() => container.value?.status === 'lost')
-const isDisposed = computed(() => container.value?.status === 'disposed')
-// Unplaced: not held by any parent (e.g. after being disposed or marked missing).
-const isUnplaced = computed(() => container.value != null && !container.value.parentRef)
+// Lost and expected containers can be stored; stored ones can be moved.
+const canStore = computed(() => container.value != null && placementActionFor(container.value.status) !== null)
+const canMove = computed(() => container.value != null && isPlacedStatus(container.value.status))
+// Unplaced: not held by any parent (e.g. expected, disposed, consigned or marked missing).
+const unplacedNotice = computed(() => container.value && !container.value.parentRef
+  ? getUnplacedNotice(container.value.status, 'container')
+  : null)
 
 const infoFields = computed(() => {
   if (!container.value) {
@@ -202,7 +206,7 @@ const infoFields = computed(() => {
         <footer class="flex flex-wrap items-center justify-end gap-2">
           <DialogAlterContainers :containers="[container]" />
           <DialogLocateContainers
-            v-if="isLost"
+            v-if="canStore"
             :containers="[container]"
           />
           <DialogInventoryBarcode
@@ -239,7 +243,7 @@ const infoFields = computed(() => {
 
         <div class="flex flex-wrap items-center justify-end gap-2">
           <DialogMoveContainer
-            v-if="!isLost && !isDisposed"
+            v-if="canMove"
             :container="container"
           />
           <NButton
@@ -252,28 +256,18 @@ const infoFields = computed(() => {
       </NCard>
 
       <NCard
-        v-else-if="isUnplaced"
+        v-else-if="unplacedNotice"
         title="Container location"
         description="This container is not currently stored in any parent."
         card="outline-gray"
       >
         <NAlert
-          :alert="isDisposed ? 'soft-error' : 'soft-warning'"
-          :title="isDisposed ? 'Disposed — no longer stored' : isLost ? 'Lost — awaiting location' : 'Unplaced'"
-          :icon="isDisposed ? 'i-lucide-trash-2' : 'i-lucide-map-pin-off'"
+          :alert="unplacedNotice.alert"
+          :title="unplacedNotice.title"
+          :icon="unplacedNotice.icon"
         >
           <p class="text-sm">
-            <template v-if="isDisposed">
-              This container was disposed and has released its slot. Disposal is permanent — it
-              cannot be re-placed.
-            </template>
-            <template v-else-if="isLost">
-              This container was marked missing and has released its former slot. Use
-              <span class="font-semibold">Locate</span> to return it to storage once found.
-            </template>
-            <template v-else>
-              This container currently occupies no slot in the storage hierarchy.
-            </template>
+            {{ unplacedNotice.text }}
           </p>
         </NAlert>
       </NCard>

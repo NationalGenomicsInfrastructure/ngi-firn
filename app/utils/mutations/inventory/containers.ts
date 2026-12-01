@@ -1,9 +1,10 @@
 import { defineMutation, useMutation, useQueryCache } from '@pinia/colada'
 import type { DisplayContainer, InventoryActiveFlag } from '~~/types/inventory'
-import type { InventoryActionType, InventoryFlagType, InventoryStatusType } from '~~/schemas/inventory/metadata'
-import { isVacatingAction } from '~~/schemas/inventory/metadata'
+import type { InventoryFlagType, InventoryStatusType, PlacementAction } from '~~/schemas/inventory/metadata'
+import { isVacatingAction, statusFromAction } from '~~/schemas/inventory/metadata'
 import type {
   CreateContainerSchemaInput,
+  RegisterExpectedContainerSchemaInput,
   UpdateContainerSchemaInput,
   DeleteContainerSchemaInput,
   MoveContainerSchemaInput,
@@ -12,21 +13,10 @@ import type {
 } from '~~/schemas/inventory/container'
 import { INVENTORY_CONTAINERS_QUERY_KEYS } from '~/utils/queries/inventory/containers'
 import { INVENTORY_QUERY_KEYS } from '~/utils/queries/inventory'
+import { INVENTORY_ITEMS_QUERY_KEYS } from '~/utils/queries/inventory/items'
 import { TASKS_QUERY_KEYS } from '~/utils/queries/tasks/tasks'
 
 const { showSuccess, showError } = useFirnToast()
-
-// Client-side status transition map for alter actions — mirrors the server-side
-// statusFromAction() in logging.server.ts. Actions not listed here do not change status.
-const STATUS_FROM_ACTION: Partial<Record<InventoryActionType, InventoryStatusType>> = {
-  checkout: 'in_use',
-  return: 'available',
-  mark_expired: 'expired',
-  dispose: 'disposed',
-  post_missing: 'lost',
-  reserve: 'reserved',
-  unreserve: 'available'
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -139,6 +129,32 @@ export const createContainer = defineMutation(() => {
     }
   })
   return { createContainer: mutate, ...mutation }
+})
+
+// ---------------------------------------------------------------------------
+// registerExpectedContainer — a container that has not been received yet (no parent)
+// ---------------------------------------------------------------------------
+
+export const registerExpectedContainer = defineMutation(() => {
+  const { mutate, ...mutation } = useMutation({
+    mutation: (input: RegisterExpectedContainerSchemaInput) => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.inventory.containers.registerExpectedContainer.mutate(input)
+    },
+    onError(error: Error) {
+      showError(error.message, 'Container could not be registered')
+    },
+    onSuccess(response) {
+      showSuccess(`Container "${response.name}" is registered and awaiting placement.`, 'Container registered')
+      navigateTo(`/inventory/containers/${encodeURIComponent(response.slug)}/details`)
+    },
+    onSettled() {
+      const queryCache = useQueryCache()
+      queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.all(), exact: true })
+      queryCache.invalidateQueries({ key: INVENTORY_QUERY_KEYS.counts(), exact: true })
+    }
+  })
+  return { registerExpectedContainer: mutate, ...mutation }
 })
 
 // ---------------------------------------------------------------------------
@@ -300,14 +316,15 @@ export const moveContainer = defineMutation(() => {
 })
 
 // ---------------------------------------------------------------------------
-// locateContainer — re-place LOST containers (lost -> available)
+// locateContainer — store unplaced containers: locate LOST ones or place EXPECTED ones
 // ---------------------------------------------------------------------------
 
 export const locateContainer = defineMutation(() => {
   const { mutate, ...mutation } = useMutation({
-    mutation: (input: LocateContainerSchemaInput) => {
+    mutation: (input: LocateContainerSchemaInput & { action: PlacementAction }) => {
       const { $trpc } = useNuxtApp()
-      return $trpc.inventory.containers.locateContainer.mutate({
+      const procedure = input.action === 'place' ? 'placeContainer' : 'locateContainer'
+      return $trpc.inventory.containers[procedure].mutate({
         containerSlug: input.containerSlug,
         newParentSlug: input.newParentSlug,
         newParentKind: input.newParentKind,
@@ -346,7 +363,7 @@ export const locateContainer = defineMutation(() => {
 
       return { snapshots, listSnapshots, parentSlugs: [] }
     },
-    onError(error: Error, _input, context) {
+    onError(error: Error, input, context) {
       const queryCache = useQueryCache()
       for (const { slug, container } of context.snapshots ?? []) {
         if (container) {
@@ -356,16 +373,17 @@ export const locateContainer = defineMutation(() => {
       for (const { key, list } of context.listSnapshots ?? []) {
         queryCache.setQueryData(key, list)
       }
-      showError(error.message, 'Container could not be located')
+      showError(error.message, `Container could not be ${input.action === 'place' ? 'placed' : 'located'}`)
     },
     onSuccess(response, input) {
       const count = response.length
       const containerLabel = input.containerNames?.[0] ?? response[0]?.name ?? ''
+      const done = input.action === 'place' ? 'placed in storage' : 'located and returned to storage'
       showSuccess(
         count === 1
-          ? `Container "${containerLabel}" located and returned to storage.`
-          : `${count} containers located and returned to storage.`,
-        'Container located'
+          ? `Container "${containerLabel}" ${done}.`
+          : `${count} containers ${done}.`,
+        input.action === 'place' ? 'Container placed' : 'Container located'
       )
     },
     onSettled(data, _error, input) {
@@ -410,7 +428,7 @@ export const alterContainer = defineMutation(() => {
     },
     onMutate(input: AlterContainerSchemaInput): ContainerAlterContext {
       const queryCache = useQueryCache()
-      const optimisticStatus = STATUS_FROM_ACTION[input.performedAction]
+      const optimisticStatus = statusFromAction(input.performedAction) ?? undefined
       const vacating = isVacatingAction(input.performedAction)
       const slugSet = new Set(input.containerSlug)
       const parentSlugs: string[] = []
@@ -531,6 +549,11 @@ export const alterContainer = defineMutation(() => {
           key: INVENTORY_CONTAINERS_QUERY_KEYS.occupancy(parentSlug),
           exact: true
         })
+      }
+      // A consignment takes the contents along, whichever lists they are in.
+      if (input.performedAction === 'consign') {
+        queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.root })
+        queryCache.invalidateQueries({ key: INVENTORY_ITEMS_QUERY_KEYS.root })
       }
       if (isVacatingAction(input.performedAction)) {
         queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.all(), exact: true })

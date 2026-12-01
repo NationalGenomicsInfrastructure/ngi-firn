@@ -8,7 +8,7 @@ import {
   type ItemParentKind,
   type ItemType
 } from '~~/schemas/inventory/items'
-import { createItem } from '~/utils/mutations/inventory/items'
+import { createItem, registerExpectedItem } from '~/utils/mutations/inventory/items'
 import { acceptedItemCapacityQuery } from '~/utils/queries/inventory/items'
 import { EQUIPMENT_FORM_LABEL_STYLE, type SelectOption } from '~/utils/inventory/equipment'
 import { ITEM_TYPE_LABELS, ITEM_TYPE_OPTIONS, resolveItemTypeFromSelect } from '~/utils/inventory/item'
@@ -65,6 +65,8 @@ const items = computed(() => {
 
 const stepper = useTemplateRef('itemStepper')
 const { mutateAsync: createItemAsync } = createItem()
+const { mutateAsync: registerExpectedItemAsync } = registerExpectedItem()
+const notReceived = ref(false)
 const itemFormSchema = toTypedSchema(createItemSchema.omit({ parentSlug: true, parentKind: true, position: true, projectIds: true }))
 
 const defaultInitialValues: CreateItemFormValues = {
@@ -239,18 +241,25 @@ async function nextFromStep1() {
 const chosenPosition = ref<GridPosition | null>(null)
 
 const onSubmit = handleSubmit(async (formValues) => {
-  const result = await createItemAsync({
+  const definition = {
     ...formValues,
     // Only forward a supplied label in "existing" mode; otherwise omit it so the
     // server issues a fresh barcode. Server-side uniqueness/format checks remain
     // authoritative.
-    barcode: barcodeMode.value === 'existing' ? formValues.barcode : undefined,
-    parentSlug: props.parentSlug,
-    parentKind: props.parentKind,
-    position: chosenPosition.value ?? undefined
-  })
+    barcode: barcodeMode.value === 'existing' ? formValues.barcode : undefined
+  }
+  // Something not received yet has no parent or position; the server stores it nowhere.
+  const result = notReceived.value
+    ? await registerExpectedItemAsync(definition)
+    : await createItemAsync({
+        ...definition,
+        parentSlug: props.parentSlug,
+        parentKind: props.parentKind,
+        position: chosenPosition.value ?? undefined
+      })
   if (result) {
     chosenPosition.value = null
+    notReceived.value = false
     resetForm()
     barcodeMode.value = 'generate'
     barcodeStepError.value = ''
@@ -376,8 +385,11 @@ async function onValidatingSubmit() {
               </NFormField>
             </NCard>
 
+            <FormFieldNotReceived v-model="notReceived" />
+
             <!-- Only rendered for grid parents that accept this kind of child. -->
             <InventoryGridSlotPicker
+              v-if="!notReceived"
               v-model="chosenPosition"
               :parent-slug="parentSlug"
               :parent-kind="parentKind"

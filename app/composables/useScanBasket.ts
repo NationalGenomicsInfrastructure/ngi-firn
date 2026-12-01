@@ -1,6 +1,7 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { BarcodeScanPlan, BarcodeScanRejection, BarcodeScanTarget } from '~~/types/barcode'
 import type { InventoryActionType } from '~~/schemas/inventory/metadata'
+import { isRelocatingAction } from '~~/schemas/inventory/metadata'
 import { BARCODE_FOR_ACTION, MAX_SCAN_BATCH, normalizeBarcode, parseBarcode } from '~~/schemas/inventory/barcode'
 import { barcodeScanPlanQuery } from '~/utils/queries/inventory/barcodes'
 
@@ -28,8 +29,6 @@ export type ScanBasketRole
     | { kind: 'unassigned', message: string }
     | { kind: 'pending' }
 
-const RELOCATING_ACTIONS: readonly InventoryActionType[] = ['move', 'locate']
-
 export function useScanBasket() {
   const { showWarning, showInfo } = useFirnToast()
 
@@ -38,8 +37,6 @@ export function useScanBasket() {
   /* The explicit action, or null for the default checkout/return toggle. */
   const action = ref<InventoryActionType | null>(null)
   const logComment = ref('')
-
-  const relocating = computed(() => action.value !== null && RELOCATING_ACTIONS.includes(action.value))
 
   /* What the server resolves: the entity codes plus the action's card, if any. */
   const resolvedCodes = computed(() => action.value
@@ -108,6 +105,12 @@ export function useScanBasket() {
     entityCodes.value.length > 0 && state.value.data ? state.value.data : null)
   const planError = computed(() => state.value.status === 'error' ? state.value.error : null)
   const isResolving = computed(() => asyncStatus.value === 'loading')
+
+  // The server may infer a relocating action (placing expected objects) without a card.
+  const relocating = computed(() => {
+    const effective = plan.value?.action ?? action.value
+    return effective !== null && isRelocatingAction(effective)
+  })
 
   const executableCount = computed(() => plan.value?.targets.filter(t => t.executable).length ?? 0)
   const blockedCount = computed(() => plan.value?.targets.filter(t => !t.executable).length ?? 0)

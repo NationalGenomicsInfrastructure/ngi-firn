@@ -8,7 +8,6 @@
  * createModifyActionLogEntry(params) - Build a "modify" log entry from tracked field changes
  *
  * ACTION LOG HELPERS:
- * statusFromAction(action) - Determine the resulting inventory status after a given action type
  * buildAlterActionNotes(target, action, name, logComment, flagKind) - Generate a default log message when no comment is provided
  *
  * CONTAINER LOGGING:
@@ -118,36 +117,11 @@ export function createModifyActionLogEntry(params: {
   }
 }
 
-// Determines the resulting inventory status of an item or container based on the action type performed
-export function statusFromAction(action: InventoryActionType): InventoryStatusType | null {
-  switch (action) {
-    case 'checkout':
-      return 'in_use'
-    case 'register':
-      return 'available'
-    case 'return':
-      return 'available'
-    case 'reserve':
-      return 'reserved'
-    case 'unreserve':
-      return 'available'
-    case 'dispose':
-      return 'disposed'
-    case 'post_missing':
-      return 'lost'
-    case 'mark_expired':
-      return 'expired'
-    case 'locate':
-      return 'available'
-    case 'flag':
-    case 'unflag':
-    case 'modify':
-    case 'move':
-    case 'note':
-      return null
-    default:
-      return null
-  }
+/* The log note of a move, locate or place when the user supplied none. */
+export function defaultRelocationNote(action: InventoryActionType, target: 'container' | 'item'): string {
+  if (action === 'locate') return 'Located and returned to storage.'
+  if (action === 'place') return 'Placed into storage.'
+  return `Moved ${target}.`
 }
 
 /*
@@ -217,6 +191,10 @@ export function buildAlterActionNotes(
       return `Marked ${targetString} "${name}" as expired.`
     case 'locate':
       return `Located ${targetString} "${name}" and returned it to storage.`
+    case 'place':
+      return `Placed ${targetString} "${name}" into storage.`
+    case 'consign':
+      return `Consigned ${targetString} "${name}".`
     case 'note':
       return `Added note to ${targetString} "${name}".`
     case 'flag':

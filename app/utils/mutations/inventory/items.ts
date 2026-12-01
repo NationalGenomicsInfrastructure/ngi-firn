@@ -1,10 +1,11 @@
 import { defineMutation, useMutation, useQueryCache } from '@pinia/colada'
 import type { DisplayInventoryItem, InventoryActiveFlag } from '~~/types/inventory'
-import type { InventoryActionType, InventoryFlagType, InventoryStatusType } from '~~/schemas/inventory/metadata'
-import { isVacatingAction } from '~~/schemas/inventory/metadata'
+import type { InventoryFlagType, PlacementAction } from '~~/schemas/inventory/metadata'
+import { isVacatingAction, statusFromAction } from '~~/schemas/inventory/metadata'
 import type {
   AlterItemSchemaInput,
   CreateItemSchemaInput,
+  RegisterExpectedItemSchemaInput,
   DeleteItemSchemaInput,
   LocateItemSchemaInput,
   MoveItemSchemaInput,
@@ -16,16 +17,6 @@ import { INVENTORY_QUERY_KEYS } from '~/utils/queries/inventory'
 import { TASKS_QUERY_KEYS } from '~/utils/queries/tasks/tasks'
 
 const { showSuccess, showError } = useFirnToast()
-
-const STATUS_FROM_ACTION: Partial<Record<InventoryActionType, InventoryStatusType>> = {
-  checkout: 'in_use',
-  return: 'available',
-  mark_expired: 'expired',
-  dispose: 'disposed',
-  post_missing: 'lost',
-  reserve: 'reserved',
-  unreserve: 'available'
-}
 
 type ItemDetailContext = { item: DisplayInventoryItem | undefined }
 type ItemListContext = { list: DisplayInventoryItem[], key: readonly string[] }
@@ -214,21 +205,49 @@ export const moveItem = defineMutation(() => {
   return { moveItem: mutate, ...mutation }
 })
 
+/* Register an item that has not been received yet: it has no parent. */
+export const registerExpectedItem = defineMutation(() => {
+  const { mutate, ...mutation } = useMutation({
+    mutation: (input: RegisterExpectedItemSchemaInput) => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.inventory.items.registerExpectedItem.mutate(input)
+    },
+    onError(error: Error) {
+      showError(error.message, 'Item could not be registered')
+    },
+    onSuccess(item) {
+      showSuccess(`Item "${item.name}" is registered and awaiting placement.`, 'Item registered')
+      navigateTo(`/inventory/items/${encodeURIComponent(item.slug)}/details`)
+    },
+    onSettled() {
+      const queryCache = useQueryCache()
+      queryCache.invalidateQueries({ key: INVENTORY_ITEMS_QUERY_KEYS.root })
+      queryCache.invalidateQueries({ key: INVENTORY_QUERY_KEYS.counts(), exact: true })
+    }
+  })
+  return { registerExpectedItem: mutate, ...mutation }
+})
+
+/* Store unplaced items: `locate` re-places lost ones, `place` stores expected ones. */
 export const locateItem = defineMutation(() => {
   const { mutate, ...mutation } = useMutation({
-    mutation: (input: LocateItemSchemaInput) => {
+    mutation: ({ action, ...input }: LocateItemSchemaInput & { action: PlacementAction }) => {
       const { $trpc } = useNuxtApp()
-      return $trpc.inventory.items.locateItem.mutate(input)
+      return $trpc.inventory.items[action === 'place' ? 'placeItem' : 'locateItem'].mutate(input)
     },
     onMutate(input): ItemSnapshotsContext {
       return captureItems(useQueryCache(), input.itemSlug, undefined, item => ({ ...item, status: 'available' }))
     },
-    onError(error: Error, _input, context) {
+    onError(error: Error, input, context) {
       restoreItems(useQueryCache(), context)
-      showError(error.message, 'Item could not be located')
+      showError(error.message, `Item could not be ${input.action === 'place' ? 'placed' : 'located'}`)
     },
-    onSuccess(items) {
-      showSuccess(items.length === 1 ? `Item "${items[0]?.name}" located and returned to storage.` : `${items.length} items located and returned to storage.`, 'Item located')
+    onSuccess(items, input) {
+      const done = input.action === 'place' ? 'placed in storage' : 'located and returned to storage'
+      showSuccess(
+        items.length === 1 ? `Item "${items[0]?.name}" ${done}.` : `${items.length} items ${done}.`,
+        input.action === 'place' ? 'Item placed' : 'Item located'
+      )
     },
     onSettled(_data, _error, input) {
       const queryCache = useQueryCache()
@@ -251,7 +270,7 @@ export const alterItem = defineMutation(() => {
     },
     onMutate(input): ItemSnapshotsContext {
       const vacating = isVacatingAction(input.performedAction)
-      const status = STATUS_FROM_ACTION[input.performedAction]
+      const status = statusFromAction(input.performedAction) ?? undefined
       const context = captureItems(useQueryCache(), input.itemSlug, undefined, item => ({
         ...item,
         ...(status !== undefined && { status }),

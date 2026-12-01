@@ -33,7 +33,9 @@ export const ACTION_TYPE_META: Record<InventoryActionType, ActionTypeMeta> = {
   locate: { label: 'Located', progressive: 'Locate', icon: 'i-lucide-map-pin', badge: 'solid-success' },
   flag: { label: 'Flagged', progressive: 'Flag', icon: 'i-lucide-flag', badge: 'solid-yellow' },
   unflag: { label: 'Unflagged', progressive: 'Unflag', icon: 'i-lucide-flag-off', badge: 'solid-gray' },
-  note: { label: 'Note', progressive: 'Note', icon: 'i-lucide-message-square', badge: 'solid-gray' }
+  note: { label: 'Note', progressive: 'Note', icon: 'i-lucide-message-square', badge: 'solid-gray' },
+  place: { label: 'Placed', progressive: 'Place', icon: 'i-lucide-arrow-down-to-line', badge: 'solid-success' },
+  consign: { label: 'Consigned', progressive: 'Consign', icon: 'i-lucide-send', badge: 'solid-primary' }
 }
 
 /*

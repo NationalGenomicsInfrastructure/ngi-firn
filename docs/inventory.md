@@ -71,6 +71,28 @@ An item may be placed directly in storage equipment or in a container. Container
 | `expired` | Past its expiry date |
 | `disposed` | Permanently discarded |
 | `lost` | Cannot be located |
+| `awaiting_placement` | Expected (e.g. ordered) and not stored yet |
+| `consigned` | Sent out of custody to its owner or another recipient, not destroyed |
+
+`lost`, `disposed`, `awaiting_placement` and `consigned` objects are not stored in our custody
+(`isPlacedStatus`), so they cannot be moved. The status model and the helpers derived from it
+live in `schemas/inventory/metadata.ts`.
+
+#### Incoming and outgoing objects
+
+**Incoming.** "Not received yet" in the add steppers calls `registerExpectedItem` /
+`registerExpectedContainer`: no parent, no position, no parent counters, but a barcode, so the
+label can be printed before the delivery arrives. `placeItem` / `placeContainer` stores the object
+for the first time (`awaiting_placement` → `available`). An order that never arrives is deleted;
+it cannot be disposed.
+
+**Outgoing.** `consign` goes through `alterItem` / `alterContainer`, requires a log comment naming
+the recipient, and frees the object's slot. `consigned` is terminal (only notes); an object that
+comes back is registered anew. A consigned container takes its contents along: they become
+`consigned` but keep their parent, which records what left in which box. The whole consignment is
+refused when one content may not leave (checked out, reserved, or held by a task).
+
+Nothing can be put into a container that is not stored in our custody (`isPlacedStatus`).
 
 ### InventoryActionLogEntry (embedded audit log)
 
@@ -90,13 +112,13 @@ interface InventoryActionLogEntry {
 }
 ```
 
-Item and container `move` and `locate` entries record placement in `changes`, independently of
+Item and container `move`, `locate` and `place` entries record placement in `changes`, independently of
 the free-text `notes` (including barcode-scan comments). The `parent` change stores
 before/after `{ slug, name, kind }` snapshots, not CouchDB IDs, so the history stays
 readable after a parent is renamed or deleted. The `position` change stores the old
 and new grid coordinates and labels, with `null` for unpositioned storage
 (`positionParent` for containers).
-Only changed fields are included; `locate` also records the status transition.
+Only changed fields are included; `locate` and `place` also record the status transition.
 The action-log UI displays parent names/slugs and readable grid coordinates.
 Existing log entries are not rewritten.
 
@@ -123,6 +145,8 @@ Tasks have a lifecycle: `planned` → `completed` | `skipped` | `cancelled`.
 | `post_missing` | Mark an item as lost and remove it from storage |
 | `modify` | Properties changed (label, quantity, etc.) |
 | `locate` | Re-place a lost item into storage |
+| `place` | Store an expected object for the first time |
+| `consign` | Send out of custody to a recipient |
 | `flag` | Flag for attention (low quantity, issue) |
 | `unflag` | Remove a flag category |
 | `note` | Observation or comment (informational only) |
@@ -337,7 +361,7 @@ operation:
   exactly when it encloses something else in the set. A container that encloses
   nothing scanned is a target in its own right. Where both a container and its
   equipment are scanned, the container wins because it names the exact shelf.
-- For move and locate the destination is by definition not the current parent,
+- For move, locate and place the destination is by definition not the current parent,
   so the enclosure test cannot identify it. The destination is instead the last
   location scanned, which matches the physical workflow of gathering the entities
   first and scanning the shelf they are going onto last.
@@ -350,19 +374,26 @@ the `parent` chain.
 Scanning a container that is not a target's current parent produces a
 `parent_mismatch` warning, and the checkout or return still applies where the
 entity actually is. It does not move anything. Moving requires an explicit
-`move` card.
+`move` card. The card-less `place` (see below) is no exception to the reasoning that
+follows: it only affects expected objects, which are not stored anywhere yet.
 
 This is deliberate. It is far too easy to keep adding to a scanned set across two
 unrelated operations without resetting it, and silently relocating inventory on the
 strength of a forgotten scan would be the worst possible failure mode for a freezer.
 
-#### Move and locate bypass the status/action matrix
+#### Move bypasses the status/action matrix
 
 `STATUS_ACTION_MATRIX` describes lifecycle transitions. `move` appears in no
 status row, because relocation is a dedicated workflow rather than a state change;
-gating it on the matrix would reject every move. Relocating actions are therefore
-checked against their own preconditions: `locate` requires the entity to be `lost`,
-and `move` requires it to be placed somewhere at all.
+gating it on the matrix would reject every move. It requires the entity to be placed
+somewhere at all. `locate` and `place` are listed for `lost` and `awaiting_placement`.
+
+#### Receiving goods needs no action card
+
+A card-less set of `awaiting_placement` objects followed by a destination resolves to
+`place`; the plan then has an `action` with `explicitAction: false`. Any other
+card-less set keeps the checkout/return toggle. A plan with `commentRequired` (a
+consignment) is only applied together with a note.
 
 #### Resolve and apply are separate, and apply re-resolves
 
@@ -374,7 +405,7 @@ forged plan would otherwise bypass the state machine entirely.
 
 Execution groups targets by action *and* entity kind, then delegates to the existing
 `alterItem` / `alterContainer` / `moveItem` / `moveContainer` / `locateItem` /
-`locateContainer` services. Grouping by kind is needed because items and containers
+`locateContainer` / `placeItem` / `placeContainer` services. Grouping by kind is needed because items and containers
 have separate services; grouping by action is needed because the default toggle can
 legitimately yield `checkout` for one entity and `return` for another in the same
 set. No new lifecycle semantics are introduced.
@@ -401,7 +432,7 @@ what restricts it.
 
 #### Ambiguity is surfaced, never guessed
 
-Two different action cards, a move or locate without a destination, or a target in a
+Two different action cards, a move, locate or place without a destination, or a target in a
 status that forbids the action each produce an explicit error or a non-executable
 target carrying a human-readable reason, rather than a silently reinterpreted
 operation.

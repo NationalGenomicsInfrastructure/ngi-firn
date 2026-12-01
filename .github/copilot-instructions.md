@@ -294,6 +294,13 @@ CouchDB documents must include:
 
 Document TypeScript interfaces extend `BaseDocument` from `server/database/couchdb.ts` and live in `types/`. All DB operations go through `CouchDBConnector` (`couchDB`) in `server/database/couchdb.ts`, with domain-specific service classes (e.g. `UserService` in `server/crud/users.server.ts`) on top.
 
+### Inventory statuses
+
+`schemas/inventory/metadata.ts` is the only place that defines what a status or action means. Details: `docs/inventory.md`, "Item Status Lifecycle". Pitfalls:
+
+- Never compare status strings to decide what is possible (`status !== 'lost'`): typecheck cannot catch the case a new status adds. Use `isPlacedStatus`, `placementActionFor`, `isRelocatingAction`, `requiresLogComment`, `statusFromAction` and `allowedActionsForStatus`.
+- A new status also needs its place in `UNPLACED_STATUSES` (if it is not stored), the `capacity_by_accepted_category` view (which repeats the statuses that cannot be a destination; apply with `pnpm db:views`), the barcode scan resolver and `getUnplacedNotice`.
+
 ### Inventory grid occupancy
 
 Grid containers expose their exact occupied cells through `getGridOccupancy` (`InventoryCapacityGrid` + `INVENTORY_CONTAINERS_QUERY_KEYS.occupancy(slug)`). Pitfalls:

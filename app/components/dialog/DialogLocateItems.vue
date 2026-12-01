@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { placementActionFor } from '~~/schemas/inventory/metadata'
+import { getActionTypeMeta } from '~/utils/inventory/actionLog'
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayInventoryItem } from '~~/types/inventory'
 import { itemMoveTargetsBatchQuery } from '~/utils/queries/inventory/items'
@@ -19,6 +21,13 @@ const isOpen = ref(false)
 // Value encodes both parent kind and slug ("equipment:eq-abc").
 const selectedTarget = ref<string | undefined>()
 
+/*
+ * One dialog for both ways of storing an unplaced item: lost ones are located, expected ones
+ * placed. The caller only offers it for a selection sharing one of the two.
+ */
+const action = computed(() => (props.items[0] && placementActionFor(props.items[0].status)) ?? 'locate')
+const verb = computed(() => getActionTypeMeta(action.value).progressive)
+const unplacedAdjective = computed(() => action.value === 'place' ? 'expected' : 'lost')
 const slugs = computed(() => props.items.map(c => c.slug))
 const count = computed(() => props.items.length)
 
@@ -80,14 +89,14 @@ async function handleLocate() {
   let newParentKind: 'equipment' | 'container' | null = null
 
   if (!selectedTarget.value) {
-    showError('Please select a destination location.', 'Locate items')
+    showError('Please select a destination location.', `${verb.value} items`)
     return
   }
   const separatorIndex = selectedTarget.value.indexOf(':')
   const kind = selectedTarget.value.slice(0, separatorIndex)
   const slug = selectedTarget.value.slice(separatorIndex + 1)
   if ((kind !== 'equipment' && kind !== 'container') || !slug) {
-    showError('Please select a valid destination location.', 'Locate items')
+    showError('Please select a valid destination location.', `${verb.value} items`)
     return
   }
   newParentKind = kind
@@ -95,6 +104,7 @@ async function handleLocate() {
 
   try {
     const result = await locateItemsAsync({
+      action: action.value,
       itemSlug: slugs.value,
       newParentSlug: newParentSlug!,
       newParentKind: newParentKind!
@@ -115,14 +125,14 @@ async function handleLocate() {
 <template>
   <NDialog
     :open="isOpen"
-    :title="`Locate item${count === 1 ? '' : 's'}`"
-    :description="`Return the lost item${count === 1 ? '' : 's'} to storage by selecting a destination.`"
+    :title="`${verb} item${count === 1 ? '' : 's'}`"
+    :description="`Store the ${unplacedAdjective} item${count === 1 ? '' : 's'} by selecting a destination.`"
     :una="{ dialogContent: '!w-[90vw] !max-w-[42rem]' }"
     @update:open="onDialogOpenChange"
   >
     <template #trigger>
       <NButton
-        :label="count === 1 ? 'Locate' : `Locate (${count})`"
+        :label="count === 1 ? verb : `${verb} (${count})`"
         size="sm"
         btn="soft-success hover:outline-success"
         leading="i-lucide-map-pin"
@@ -131,8 +141,8 @@ async function handleLocate() {
 
     <div class="p-4 space-y-4">
       <p class="text-muted text-sm">
-        Locating <span class="font-semibold">{{ count }}</span> lost item{{ count === 1 ? '' : 's' }} and returning
-        {{ count === 1 ? 'it' : 'them' }} to <span class="font-semibold">available</span> status.
+        Storing <span class="font-semibold">{{ count }}</span> {{ unplacedAdjective }} item{{ count === 1 ? '' : 's' }} and making
+        {{ count === 1 ? 'it' : 'them' }} <span class="font-semibold">available</span>.
       </p>
 
       <NAlert

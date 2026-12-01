@@ -1,16 +1,16 @@
 import { couchDB, generateCouchDocId, generateSlug } from '../../database/couchdb'
-import { ContainerService, type ResolvedParent } from './containers.server'
+import { assertParentAcceptsChildren, ContainerService, type ResolvedParent } from './containers.server'
 import { EquipmentService } from './equipment.server'
 import { deriveGridLabel, isSlotOccupied, isWithinGrid } from './grid.server'
 import { invalidateStepsAfterDelete } from '../tasks/invalidation.server'
 import {
   buildAlterActionNotes,
+  defaultRelocationNote,
   createInventoryChangeRecords,
   createModifyActionLogEntry,
   createPlacementChangeRecords,
   activeReservationOwnerId,
-  reservationBlockedMessage,
-  statusFromAction
+  reservationBlockedMessage
 } from './logging.server'
 import { ProjectService } from '../projects.server'
 import { BarcodeService } from './barcodes.server'
@@ -48,10 +48,18 @@ import type {
   ItemType,
   LocateItemSchemaInput,
   MoveItemSchemaInput,
+  RegisterExpectedItemSchemaInput,
   UpdateItemSchemaInput
 } from '~~/schemas/inventory/items'
-import type { InventoryActionType, InventoryStatusType } from '~~/schemas/inventory/metadata'
-import { allowedActionsForStatus, isAlterAction, isVacatingAction } from '~~/schemas/inventory/metadata'
+import type { InventoryActionType, InventoryStatusType, PlacementAction } from '~~/schemas/inventory/metadata'
+import {
+  allowedActionsForStatus,
+  isAlterAction,
+  isPlacedStatus,
+  isVacatingAction,
+  requiresLogComment,
+  statusFromAction
+} from '~~/schemas/inventory/metadata'
 import { normalizeStoredCelsius, resolveEffectiveCelsius, temperaturesCompatible, formatTemperature } from '~~/schemas/inventory/temperature'
 import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 
@@ -78,10 +86,12 @@ import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
  *
  * CREATE, UPDATE, DELETE, AND MOVE:
  * createItem(input, firnUser) - Register an item and reserve parent capacity
+ * registerExpectedItem(input, firnUser) - Register an item that has not been received yet (unplaced)
  * updateItem(updates, firnUser) - Update item metadata and append field changes to its audit log
  * deleteItem(input) - Delete items and release each parent's capacity
  * moveItem(input, firnUser) - Re-home one or more items in a strict-atomic batch
  * locateItem(input, firnUser) - Re-place lost items and restore available status
+ * placeItem(input, firnUser) - Store expected items for the first time
  * alterItem(input, firnUser) - Apply lifecycle actions, flags, and audit entries
  *
  * PROJECT REFERENCES AND DISPLAY:
@@ -305,6 +315,7 @@ async function moveItemOne(
   if (existing.parent && !formerParent) {
     throw new Error(`Parent for item "${existing.slug}" (ID: ${existing.parent.id}) could not be resolved.`)
   }
+  assertParentAcceptsChildren(newParent)
   // A task step executing this move passes through its own destination reservation; everyone else
   // is held to the reservations on the destination.
   const holdOptions = executionAllowance(options.execution)
@@ -336,9 +347,7 @@ async function moveItemOne(
       actionType,
       firnUser: toUserRef(firnUser),
       timestamp: now,
-      notes: logComment ?? (actionType === 'locate'
-        ? `Located and returned to storage.`
-        : `Moved item.`),
+      notes: logComment ?? defaultRelocationNote(actionType, 'item'),
       changes,
       ...(options.execution ? executionReceiptFields(options.execution, now) : {})
     }
@@ -398,6 +407,124 @@ async function rollbackItemMove(
   const result = await couchDB.updateDocument(restored._id, restored, after._rev)
   restored._rev = result.rev
   await adjustParentOccupancy(newParent, before.category, after.position, -1)
+}
+
+/* The document of a newly registered item, stored in a parent or still awaiting placement. */
+async function buildItemDocument(
+  input: RegisterExpectedItemSchemaInput,
+  firnUser: FirnUser,
+  placement: { parent: ResolvedParent, position: GridPosition | null } | null
+): Promise<Omit<InventoryItem, '_id' | '_rev'>> {
+  const now = new Date().toISOString()
+  const projectRefsEntries = input.projectIds && input.projectIds.length > 0
+    ? (await Promise.all(input.projectIds.map(projectId => ProjectService.buildProjectDocumentRef(projectId))))
+        .filter((entry): entry is NonNullable<Awaited<ReturnType<typeof ProjectService.buildProjectDocumentRef>>> => entry !== null)
+    : []
+  const projectRefs = projectRefsEntries.length > 0
+    ? Object.fromEntries(projectRefsEntries.map(({ key, ref }) => [key, ref]))
+    : null
+
+  return {
+    type: 'inventoryItem',
+    schema: 1,
+    parent: placement ? toParentRef(placement.parent.doc) : null,
+    slug: generateSlug(input.name),
+    category: input.category,
+    classification: input.classification ?? null,
+    name: input.name,
+    label: input.label?.trim() || null,
+    description: input.description ?? null,
+    quantity: input.quantity ?? null,
+    unit: input.unit?.trim() || null,
+    concentration: input.concentration ?? null,
+    concentrationUnit: input.concentrationUnit?.trim() || null,
+    temperatureCategory: input.temperatureCategory ?? null,
+    temperatureCelsius: normalizeStoredCelsius(input.temperatureCategory, input.temperatureCelsius),
+    position: placement?.position ?? null,
+    arrivalDate: input.arrivalDate ?? null,
+    openingDate: input.openingDate ?? null,
+    expiryDate: input.expiryDate ?? null,
+    lotNumber: input.lotNumber?.trim() || null,
+    barcode: await BarcodeService.resolveBarcodeForCreate('item', input.barcode),
+    templateId: input.templateId ?? null,
+    notes: input.notes ?? null,
+    metadata: input.metadata ?? null,
+    projectRefs,
+    status: placement ? 'available' : 'awaiting_placement',
+    actionLog: [{
+      actionType: 'register',
+      firnUser: toUserRef(firnUser),
+      timestamp: now,
+      notes: placement ? `Created in parent "${placement.parent.doc.name}".` : 'Registered as expected, awaiting placement.'
+    }],
+    activeFlags: [],
+    reservations: null,
+    createdAt: now,
+    updatedAt: now
+  }
+}
+
+/* Write a new item document and read it back. */
+async function writeNewItem(document: Omit<InventoryItem, '_id' | '_rev'>): Promise<InventoryItem> {
+  const created = await couchDB.createDocument({ ...document, _id: generateCouchDocId('item') })
+  const item = await ItemService.getItem(created.id)
+  if (!item) {
+    throw new Error('Failed to load inventory item after creation.')
+  }
+  return item
+}
+
+/*
+ * Store unplaced items in one shared parent and make them available: `locate` re-places lost
+ * items, `place` stores expected items for the first time. Strict-atomic like moveItem.
+ */
+async function storeUnplacedItems(
+  action: PlacementAction,
+  input: LocateItemSchemaInput,
+  firnUser: FirnUser,
+  execution?: InventoryExecutionContext
+): Promise<InventoryItem[]> {
+  const newParent = await resolveItemParent(input.newParentSlug, input.newParentKind)
+  const items: InventoryItem[] = []
+  for (const slug of input.itemSlug) {
+    const item = await ItemService.getItemBySlug(slug)
+    if (!item) {
+      throw new Error(`Item with identifier "${slug}" not found.`)
+    }
+    if (!allowedActionsForStatus(item.status).includes(action)) {
+      throw new Error(`Action "${action}" is not allowed on item "${slug}" while it is "${item.status}".`)
+    }
+    assertTargetWritable(item, executionAllowance(execution))
+    items.push(item)
+  }
+  assertBatchCapacityAvailable(newParent, items, executionAllowance(execution))
+
+  const placed: { before: InventoryItem, after: InventoryItem }[] = []
+  try {
+    for (const item of items) {
+      const after = await moveItemOne(
+        item,
+        newParent,
+        items.length === 1 ? input.position ?? null : null,
+        firnUser,
+        input.logComment,
+        { actionType: action, newStatus: statusFromAction(action) ?? item.status, execution }
+      )
+      placed.push({ before: item, after })
+    }
+  }
+  catch (error) {
+    for (const { before, after } of [...placed].reverse()) {
+      try {
+        await rollbackItemMove(before, after, newParent)
+      }
+      catch (rollbackError) {
+        logRollbackFailure(`item ${action}`, rollbackError)
+      }
+    }
+    throw error
+  }
+  return placed.map(entry => entry.after)
 }
 
 export const ItemService = {
@@ -599,64 +726,13 @@ export const ItemService = {
   /* Register an item after reserving its parent's capacity or grid slot. */
   async createItem(input: CreateItemSchemaInput, firnUser: FirnUser): Promise<InventoryItem> {
     const parent = await resolveItemParent(input.parentSlug, input.parentKind)
+    assertParentAcceptsChildren(parent)
     const position = await resolveItemPlacement(parent, input.position ?? null, input.category)
     assertTemperatureCompatible({ category: input.temperatureCategory ?? null, celsius: input.temperatureCelsius ?? null }, parent)
     await adjustParentOccupancy(parent, input.category, position, 1)
 
-    const now = new Date().toISOString()
-    const projectRefsEntries = input.projectIds && input.projectIds.length > 0
-      ? (await Promise.all(input.projectIds.map(projectId => ProjectService.buildProjectDocumentRef(projectId))))
-          .filter((entry): entry is NonNullable<Awaited<ReturnType<typeof ProjectService.buildProjectDocumentRef>>> => entry !== null)
-      : []
-    const projectRefs = projectRefsEntries.length > 0
-      ? Object.fromEntries(projectRefsEntries.map(({ key, ref }) => [key, ref]))
-      : null
-    const document: Omit<InventoryItem, '_id' | '_rev'> = {
-      type: 'inventoryItem',
-      schema: 1,
-      parent: toParentRef(parent.doc),
-      slug: generateSlug(input.name),
-      category: input.category,
-      classification: input.classification ?? null,
-      name: input.name,
-      label: input.label?.trim() || null,
-      description: input.description ?? null,
-      quantity: input.quantity ?? null,
-      unit: input.unit?.trim() || null,
-      concentration: input.concentration ?? null,
-      concentrationUnit: input.concentrationUnit?.trim() || null,
-      temperatureCategory: input.temperatureCategory ?? null,
-      temperatureCelsius: normalizeStoredCelsius(input.temperatureCategory, input.temperatureCelsius),
-      position,
-      arrivalDate: input.arrivalDate ?? null,
-      openingDate: input.openingDate ?? null,
-      expiryDate: input.expiryDate ?? null,
-      lotNumber: input.lotNumber?.trim() || null,
-      barcode: await BarcodeService.resolveBarcodeForCreate('item', input.barcode),
-      templateId: input.templateId ?? null,
-      notes: input.notes ?? null,
-      metadata: input.metadata ?? null,
-      projectRefs,
-      status: 'available',
-      actionLog: [{
-        actionType: 'register',
-        firnUser: toUserRef(firnUser),
-        timestamp: now,
-        notes: `Created in parent "${parent.doc.name}".`
-      }],
-      activeFlags: [],
-      reservations: null,
-      createdAt: now,
-      updatedAt: now
-    }
-
     try {
-      const created = await couchDB.createDocument({ ...document, _id: generateCouchDocId('item') })
-      const item = await ItemService.getItem(created.id)
-      if (!item) {
-        throw new Error('Failed to load inventory item after creation.')
-      }
-      return item
+      return await writeNewItem(await buildItemDocument(input, firnUser, { parent, position }))
     }
     catch (error) {
       try {
@@ -667,6 +743,11 @@ export const ItemService = {
       }
       throw error
     }
+  },
+
+  /* Register an item that is expected but not received yet. It occupies no storage. */
+  async registerExpectedItem(input: RegisterExpectedItemSchemaInput, firnUser: FirnUser): Promise<InventoryItem> {
+    return writeNewItem(await buildItemDocument(input, firnUser, null))
   },
 
   /* Update metadata only; moving an item belongs to the dedicated move workflow. */
@@ -793,6 +874,9 @@ export const ItemService = {
       if (!item) {
         throw new Error(`Item with identifier "${slug}" not found.`)
       }
+      if (!isPlacedStatus(item.status)) {
+        throw new Error(`Item "${slug}" cannot be moved because it is "${item.status}" and not stored anywhere.`)
+      }
       assertTargetWritable(item, executionAllowance(execution))
       if (item.parent?.id === newParent.doc._id) {
         // Same parent is only meaningful as a re-slot inside a grid: one item, explicit new position.
@@ -835,47 +919,12 @@ export const ItemService = {
 
   /* Return lost items to storage and restore their available status. */
   async locateItem(input: LocateItemSchemaInput, firnUser: FirnUser, execution?: InventoryExecutionContext): Promise<InventoryItem[]> {
-    const newParent = await resolveItemParent(input.newParentSlug, input.newParentKind)
-    const items: InventoryItem[] = []
-    for (const slug of input.itemSlug) {
-      const item = await ItemService.getItemBySlug(slug)
-      if (!item) {
-        throw new Error(`Item with identifier "${slug}" not found.`)
-      }
-      if (item.status !== 'lost') {
-        throw new Error(`Item "${slug}" cannot be located because it is "${item.status}", not "lost".`)
-      }
-      assertTargetWritable(item, executionAllowance(execution))
-      items.push(item)
-    }
-    assertBatchCapacityAvailable(newParent, items, executionAllowance(execution))
+    return storeUnplacedItems('locate', input, firnUser, execution)
+  },
 
-    const placed: { before: InventoryItem, after: InventoryItem }[] = []
-    try {
-      for (const item of items) {
-        const after = await moveItemOne(
-          item,
-          newParent,
-          items.length === 1 ? input.position ?? null : null,
-          firnUser,
-          input.logComment,
-          { actionType: 'locate', newStatus: 'available', execution }
-        )
-        placed.push({ before: item, after })
-      }
-    }
-    catch (error) {
-      for (const { before, after } of [...placed].reverse()) {
-        try {
-          await rollbackItemMove(before, after, newParent)
-        }
-        catch (rollbackError) {
-          logRollbackFailure('item locate', rollbackError)
-        }
-      }
-      throw error
-    }
-    return placed.map(entry => entry.after)
+  /* Store expected items for the first time and make them available. */
+  async placeItem(input: LocateItemSchemaInput, firnUser: FirnUser, execution?: InventoryExecutionContext): Promise<InventoryItem[]> {
+    return storeUnplacedItems('place', input, firnUser, execution)
   },
 
   /* Apply non-dedicated lifecycle actions and append an immutable audit entry. */
@@ -885,6 +934,9 @@ export const ItemService = {
     }
     if ((input.performedAction === 'flag' || input.performedAction === 'unflag') && !input.flagKind) {
       throw new Error(`Action "${input.performedAction}" requires a flag kind.`)
+    }
+    if (requiresLogComment(input.performedAction) && !input.logComment?.trim()) {
+      throw new Error(`Action "${input.performedAction}" requires a note naming the recipient.`)
     }
 
     const items: InventoryItem[] = []

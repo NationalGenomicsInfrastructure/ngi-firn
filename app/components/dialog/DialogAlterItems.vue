@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DisplayInventoryItem } from '~~/types/inventory'
 import type { InventoryActionType, InventoryFlagType } from '~~/schemas/inventory/metadata'
-import { allowedActionsForStatus, isAlterAction } from '~~/schemas/inventory/metadata'
+import { allowedActionsForStatus, isAlterAction, requiresLogComment } from '~~/schemas/inventory/metadata'
 import { FLAG_META } from '~/utils/inventory/actionLog'
 import { alterItem as useAlterItemsMutation } from '~/utils/mutations/inventory/items'
 
@@ -25,6 +25,7 @@ const ACTION_ORDER: InventoryActionType[] = [
   'post_missing',
   'flag',
   'unflag',
+  'consign',
   'dispose',
   'note'
 ]
@@ -44,6 +45,8 @@ const logComment = ref('')
 const count = computed(() => props.items.length)
 const requiresFlag = computed(() => selectedAction.value === 'flag' || selectedAction.value === 'unflag')
 const isDispose = computed(() => selectedAction.value === 'dispose')
+const isConsign = computed(() => selectedAction.value === 'consign')
+const needsComment = computed(() => requiresLogComment(selectedAction.value))
 
 // Actions permitted for the WHOLE selection: the intersection of each item's
 // status-allowed alter actions. A mixed-status selection only offers what they all share.
@@ -203,6 +206,19 @@ function onDialogOpenChange(open: boolean) {
         </p>
       </NAlert>
 
+      <NAlert
+        v-if="isConsign"
+        alert="soft-error"
+        title="Consigning is permanent"
+        icon="i-lucide-send"
+      >
+        <p class="text-sm">
+          Consigning frees each item's slot in its parent and marks it
+          <span class="font-semibold">consigned</span>: it has left our custody for a recipient and was not
+          destroyed. Only notes can be added afterwards.
+        </p>
+      </NAlert>
+
       <NFormField
         v-if="requiresFlag"
         name="flagKind"
@@ -219,14 +235,16 @@ function onDialogOpenChange(open: boolean) {
 
       <NFormField
         name="logComment"
-        label="Reason / note"
+        :label="needsComment ? 'Recipient / note (required)' : 'Reason / note'"
         :una="{ formLabel: FORM_LABEL_STYLE, formDescription: 'text-muted' }"
       >
         <NInput
           v-model="logComment"
           type="textarea"
           :rows="2"
-          placeholder="Optional — appended to each item's action log"
+          :placeholder="needsComment
+            ? 'Who receives it? Appended to each item\'s action log'
+            : 'Optional — appended to each item\'s action log'"
         />
       </NFormField>
     </div>
@@ -243,11 +261,12 @@ function onDialogOpenChange(open: boolean) {
         <NButton
           :label="isDispose
             ? `Dispose ${count} item${count === 1 ? '' : 's'}`
+            : isConsign ? `Consign ${count} item${count === 1 ? '' : 's'}` 
             : `Apply to ${count} item${count === 1 ? '' : 's'}`"
-          :btn="isDispose ? 'soft-error hover:outline-error' : 'soft-success hover:outline-success'"
-          :leading="isDispose ? 'i-lucide-trash-2' : undefined"
-          :trailing="isDispose ? undefined : 'i-lucide-check'"
-          :disabled="count === 0 || actionOptions.length === 0"
+          :btn="isDispose || isConsign ? 'soft-error hover:outline-error' : 'soft-success hover:outline-success'"
+          :leading="isDispose ? 'i-lucide-trash-2' : isConsign ? 'i-lucide-send' : undefined"
+          :trailing="isDispose || isConsign ? undefined : 'i-lucide-check'"
+          :disabled="count === 0 || actionOptions.length === 0 || (needsComment && !logComment.trim())"
           :loading="isLoading"
           @click="handleAlter"
         />

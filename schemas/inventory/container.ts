@@ -176,6 +176,9 @@ export const createContainerSchema = z.object({
   projectIds: z.array(z.string()).nullish()
 })
 
+/* A container that is expected (e.g. ordered) but not received yet: it has no parent or position. */
+export const registerExpectedContainerSchema = createContainerSchema.omit({ parentSlug: true, parentKind: true, position: true })
+
 // update container metadata that is not captured by dedicated endpoints (e.g. move, alter status, etc.)
 export const updateContainerSchema = z.object({
   containerSlug: z.string().min(1, { message: 'Container identifier is required' }),
@@ -230,8 +233,8 @@ export const alterContainerSchema = z.object({
   logComment: z.string().nullish() // Optional note to append to the container's action log
 })
 
-// Locate one or more LOST containers and re-place them into a single shared parent
-// (lost -> available). The destination is either given explicitly (newParentSlug + kind,
+// Store one or more unplaced containers in a single shared parent: locate (lost -> available) or
+// place (awaiting_placement -> available). The destination is either given explicitly (newParentSlug + kind,
 // with an optional grid position for a single container) or, when omitted, auto-selected
 // server-side as the first parent with enough free capacity for the whole batch.
 export const locateContainerSchema = z
@@ -306,6 +309,7 @@ export const containerMoveTargetsBatchSchema = z.object({
 
 // Inferred types
 export type CreateContainerSchemaInput = z.infer<typeof createContainerSchema>
+export type RegisterExpectedContainerSchemaInput = z.infer<typeof registerExpectedContainerSchema>
 export type CreateContainerFormValues = Omit<
   CreateContainerSchemaInput,
   'parentSlug' | 'parentKind' | 'position' | 'templateId' | 'projectIds'

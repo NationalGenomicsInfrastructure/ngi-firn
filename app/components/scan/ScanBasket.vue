@@ -55,8 +55,13 @@ function onActionChange(value: Parameters<ScanBasket['setAction']>[0]) {
   refocus()
 }
 
+/* The plan says when the server will insist on a note, e.g. to name a recipient. */
+const missingComment = computed(() =>
+  (props.basket.plan.value?.commentRequired ?? false) && !props.basket.logComment.value.trim())
+
 const canApprove = computed(() =>
   !isApplying.value
+  && !missingComment.value
   && !props.basket.isResolving.value
   && props.basket.plan.value !== null
   && !props.basket.plan.value.error
@@ -262,7 +267,9 @@ function warningsFor(code: string) {
       <NInput
         :model-value="basket.logComment.value"
         leading="i-lucide-message-square"
-        placeholder="Optional note for the action log"
+        :placeholder="basket.plan.value?.commentRequired
+          ? 'Required: who receives these? Noted in the action log'
+          : 'Optional note for the action log'"
         size="lg"
         :una="{ inputWrapper: 'w-full' }"
         @update:model-value="basket.setLogComment($event ?? '')"

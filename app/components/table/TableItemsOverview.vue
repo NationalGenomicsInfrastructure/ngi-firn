@@ -5,6 +5,7 @@ import type { ColumnDef, RowSelectionState, Table } from '@tanstack/vue-table'
 import type { DisplayInventoryItem, InventoryActiveFlag, SerializedEntityRef } from '~~/types/inventory'
 import type { ItemType } from '~~/schemas/inventory/items'
 import type { InventoryClassificationType, InventoryStatusType } from '~~/schemas/inventory/metadata'
+import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { ITEM_TYPE_ICONS, ITEM_TYPE_LABELS } from '~/utils/inventory/item'
 import { getClassificationBadge, getContainerStatusMeta } from '~/utils/inventory/container'
 import { useGridDrag } from '~/composables/useGridDrag'
@@ -145,8 +146,12 @@ const selectedItems = computed<DisplayInventoryItem[]>(() => {
     .map(row => itemBySlug.value.get(row.original.slug))
     .filter((item): item is DisplayInventoryItem => item != null)
 })
-const allSelectedLost = computed(() => selectedItems.value.length > 0 && selectedItems.value.every(item => item.status === 'lost'))
-const canMoveSelection = computed(() => selectedItems.value.length > 0 && selectedItems.value.every(item => item.status !== 'lost' && item.status !== 'disposed'))
+// Locate and place are separate actions, so the whole selection has to ask for the same one.
+const canStoreSelection = computed(() => {
+  const actions = new Set(selectedItems.value.map(item => placementActionFor(item.status)))
+  return actions.size === 1 && !actions.has(null)
+})
+const canMoveSelection = computed(() => selectedItems.value.length > 0 && selectedItems.value.every(item => isPlacedStatus(item.status)))
 const selectedPrintables = computed(() => selectedItems.value.map(item => ({
   entityKind: 'item' as const,
   slug: item.slug,
@@ -356,7 +361,7 @@ async function handleUnlink() {
           @done="clearSelection"
         />
         <DialogLocateItems
-          v-if="allSelectedLost"
+          v-if="canStoreSelection"
           :items="selectedItems"
           @done="clearSelection"
         />

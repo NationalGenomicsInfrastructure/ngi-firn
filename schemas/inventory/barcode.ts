@@ -92,7 +92,9 @@ export const BARCODE_ACTION_MNEMONICS: Partial<Record<InventoryActionType, strin
   unreserve: 'unreserve',
   mark_expired: 'expired',
   locate: 'locate',
-  move: 'move'
+  move: 'move',
+  place: 'place',
+  consign: 'consign'
 }
 
 /* Numeric value of a base36 character, or -1 when out of alphabet. */

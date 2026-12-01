@@ -5,6 +5,7 @@ import type { ColumnDef, RowSelectionState, Table } from '@tanstack/vue-table'
 import type { DisplayContainer, InventoryActiveFlag, SerializedEntityRef } from '~~/types/inventory'
 import type { ContainerType } from '~~/schemas/inventory/container'
 import type { InventoryClassificationType, InventoryStatusType } from '~~/schemas/inventory/metadata'
+import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { CONTAINER_TYPE_LABELS, CONTAINER_TYPE_ICONS } from '~/utils/inventory/equipment'
 import { getContainerStatusMeta, getClassificationBadge, summarizeCapacity } from '~/utils/inventory/container'
 import { useGridDrag } from '~/composables/useGridDrag'
@@ -196,14 +197,14 @@ async function handleUnlink() {
 }
 
 // Batch-action gating by status (mirrors the server-side state machine):
-//   - Locate: only when every selected container is lost.
-//   - Move: only for placed/active containers (never lost or disposed).
-const allSelectedLost = computed(() =>
-  selectedContainers.value.length > 0 && selectedContainers.value.every(c => c.status === 'lost')
-)
+//   - Locate / place: only when the whole selection asks for the same of the two.
+//   - Move: only for stored containers.
+const canStoreSelection = computed(() => {
+  const actions = new Set(selectedContainers.value.map(c => placementActionFor(c.status)))
+  return actions.size === 1 && !actions.has(null)
+})
 const canMoveSelection = computed(() =>
-  selectedContainers.value.length > 0
-  && selectedContainers.value.every(c => c.status !== 'lost' && c.status !== 'disposed')
+  selectedContainers.value.length > 0 && selectedContainers.value.every(c => isPlacedStatus(c.status))
 )
 </script>
 
@@ -531,7 +532,7 @@ const canMoveSelection = computed(() =>
           @done="clearSelection"
         />
         <DialogLocateContainers
-          v-if="allSelectedLost"
+          v-if="canStoreSelection"
           :containers="selectedContainers"
           @done="clearSelection"
         />

@@ -53,6 +53,9 @@ export const createItemSchema = z.object({
   projectIds: z.array(z.string()).nullish()
 })
 
+/* An item that is expected (e.g. ordered) but not received yet: it has no parent or position. */
+export const registerExpectedItemSchema = createItemSchema.omit({ parentSlug: true, parentKind: true, position: true })
+
 export const updateItemSchema = z.object({
   itemSlug: z.string().min(1, { message: 'Item identifier is required' }),
   classification: inventoryClassificationSchema.nullish(),
@@ -139,6 +142,7 @@ export type CreateItemFormValues = Omit<
   CreateItemSchemaInput,
   'parentSlug' | 'parentKind' | 'position' | 'projectIds'
 >
+export type RegisterExpectedItemSchemaInput = z.infer<typeof registerExpectedItemSchema>
 export type UpdateItemSchemaInput = z.infer<typeof updateItemSchema>
 export type DeleteItemSchemaInput = z.infer<typeof deleteItemSchema>
 export type MoveItemSchemaInput = z.infer<typeof moveItemSchema>

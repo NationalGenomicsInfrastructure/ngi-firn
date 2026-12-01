@@ -22,7 +22,7 @@ export const inventorySearchInputSchema = z.object({
   /* Restrict to these entity kinds. Empty array means "all kinds". */
   kinds: z.array(searchEntityKindSchema).max(4).default([]),
   /* Restrict container/item lifecycle status. Empty array means "all statuses". */
-  statuses: z.array(inventoryStatusSchema).max(6).default([]),
+  statuses: z.array(inventoryStatusSchema).max(inventoryStatusSchema.options.length).default([]),
   /* Optional location filter by room slug. */
   roomSlug: z.string().trim().min(1).max(200).optional(),
   /* Optional filter to a single linked project (LIMS project id). */
@@ -46,7 +46,7 @@ export type InventorySearchInput = z.infer<typeof inventorySearchInputSchema>
 export const projectGroupInventoryInputSchema = z.object({
   projectId: z.string().trim().min(1).max(200),
   kinds: z.array(searchEntityKindSchema).max(4).default([]),
-  statuses: z.array(inventoryStatusSchema).max(6).default([]),
+  statuses: z.array(inventoryStatusSchema).max(inventoryStatusSchema.options.length).default([]),
   roomSlug: z.string().trim().min(1).max(200).optional(),
   offset: z.number().int().min(0).max(10000).default(0),
   limit: z.number().int().min(1).max(50).default(10)

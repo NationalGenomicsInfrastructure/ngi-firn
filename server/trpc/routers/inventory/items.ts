@@ -13,7 +13,7 @@
  * getItemProjectRefs - Fetch resolved project details
  *
  * ITEM MUTATIONS (firnUserProcedure):
- * createItem, updateItem, moveItem, locateItem, alterItem
+ * createItem, registerExpectedItem, updateItem, moveItem, locateItem, placeItem, alterItem
  * addProjectRef, removeProjectRef
  *
  * ITEM MUTATIONS (adminProcedure):
@@ -25,6 +25,7 @@ import { createTRPCRouter, authedProcedure, firnUserProcedure, adminFirnUserProc
 import {
   alterItemSchema,
   createItemSchema,
+  registerExpectedItemSchema,
   deleteItemSchema,
   itemMoveTargetsBatchSchema,
   itemMoveTargetsSchema,
@@ -139,6 +140,14 @@ export const itemsRouter = createTRPCRouter({
       return await toDisplay(await ItemService.createItem(input, ctx.firnUser))
     }),
 
+  registerExpectedItem: firnUserProcedure
+    .input(registerExpectedItemSchema)
+    .mutation(async ({ input, ctx }): Promise<DisplayInventoryItem> => {
+      if (!ctx.firnUser) throw new Error('User context is required to register an item.')
+      const { ItemService } = await import('../../../crud/inventory/items.server')
+      return await toDisplay(await ItemService.registerExpectedItem(input, ctx.firnUser))
+    }),
+
   updateItem: firnUserProcedure
     .input(updateItemSchema)
     .mutation(async ({ input, ctx }): Promise<DisplayInventoryItem> => {
@@ -161,6 +170,14 @@ export const itemsRouter = createTRPCRouter({
       if (!ctx.firnUser) throw new Error('User context is required to locate items.')
       const { ItemService } = await import('../../../crud/inventory/items.server')
       return await ItemService.convertMultipleToDisplayItems(await ItemService.locateItem(input, ctx.firnUser))
+    }),
+
+  placeItem: firnUserProcedure
+    .input(locateItemSchema)
+    .mutation(async ({ input, ctx }): Promise<DisplayInventoryItem[]> => {
+      if (!ctx.firnUser) throw new Error('User context is required to place items.')
+      const { ItemService } = await import('../../../crud/inventory/items.server')
+      return await ItemService.convertMultipleToDisplayItems(await ItemService.placeItem(input, ctx.firnUser))
     }),
 
   alterItem: firnUserProcedure

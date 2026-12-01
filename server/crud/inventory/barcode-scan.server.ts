@@ -3,7 +3,13 @@ import { BarcodeService } from './barcodes.server'
 import type { BarcodedDocument, BarcodeLookupHit } from './barcodes.server'
 import { activeReservationOwnerId, reservationBlockedMessage } from './logging.server'
 import { parseBarcode } from '~~/schemas/inventory/barcode'
-import { allowedActionsForStatus } from '~~/schemas/inventory/metadata'
+import {
+  allowedActionsForStatus,
+  isPlacedStatus,
+  isRelocatingAction,
+  placementActionFor,
+  requiresLogComment
+} from '~~/schemas/inventory/metadata'
 import type { InventoryActionType } from '~~/schemas/inventory/metadata'
 import type {
   BarcodeScanPlan,
@@ -38,11 +44,9 @@ import type { FirnUser } from '../../../types/auth'
  *
  * With no action card, the default is the checkout/return toggle, resolved per
  * target from its current status. This is by far the most common lab operation,
- * so it must work from a bare scan with nothing extra to remember.
+ * so it must work from a bare scan with nothing extra to remember. Receiving goods
+ * needs no card either: expected objects followed by a destination are placed.
  */
-
-/* Actions whose meaning is "put these entities somewhere", requiring a destination. */
-const RELOCATING_ACTIONS: readonly InventoryActionType[] = ['move', 'locate']
 
 /* Documents that can be acted upon. Equipment is context-only: it has no status. */
 type ActionableDocument = Container | InventoryItem
@@ -143,6 +147,7 @@ export const BarcodeScanService = {
       return {
         action: null,
         explicitAction: false,
+        commentRequired: false,
         context: null,
         contextCode: null,
         ignoredLocationCodes: [],
@@ -153,7 +158,7 @@ export const BarcodeScanService = {
       }
     }
 
-    const action = [...actions][0] ?? null
+    const card = [...actions][0] ?? null
 
     // ---- Phase 2: resolve every entity code in a single view query ----
     const { hits, missing, ambiguous } = await BarcodeService.lookupBarcodes(entityCodes)
@@ -173,10 +178,15 @@ export const BarcodeScanService = {
       })
     }
 
+    const action = card ?? (isImplicitPlacement(hits) ? 'place' : null)
+    const explicitAction = card !== null
+    const commentRequired = action !== null && requiresLogComment(action)
+
     if (hits.length === 0) {
       return {
         action,
-        explicitAction: action !== null,
+        explicitAction,
+        commentRequired,
         context: null,
         contextCode: null,
         ignoredLocationCodes: [],
@@ -188,7 +198,7 @@ export const BarcodeScanService = {
     }
 
     // ---- Phase 3: split the set into context and targets ----
-    const relocating = action !== null && RELOCATING_ACTIONS.includes(action)
+    const relocating = action !== null && isRelocatingAction(action)
     const { context, contextDoc, contextCode, ignoredLocationCodes, targetHits, roleWarnings } = await resolveRoles(hits, relocating)
     warnings.push(...roleWarnings)
 
@@ -196,7 +206,8 @@ export const BarcodeScanService = {
     if (relocating && !contextDoc) {
       return {
         action,
-        explicitAction: true,
+        explicitAction,
+        commentRequired,
         context: null,
         contextCode: null,
         ignoredLocationCodes: [],
@@ -224,7 +235,8 @@ export const BarcodeScanService = {
     if (targets.length === 0) {
       return {
         action,
-        explicitAction: action !== null,
+        explicitAction,
+        commentRequired,
         context,
         contextCode,
         ignoredLocationCodes,
@@ -239,7 +251,8 @@ export const BarcodeScanService = {
 
     return {
       action,
-      explicitAction: action !== null,
+      explicitAction,
+      commentRequired,
       context,
       contextCode,
       ignoredLocationCodes,
@@ -272,6 +285,10 @@ export const BarcodeScanService = {
       return { plan, applied, failures }
     }
 
+    if (plan.commentRequired && !logComment?.trim()) {
+      return { plan: { ...plan, error: 'Add a note naming the recipient before applying this scan.' }, applied, failures }
+    }
+
     const executable = plan.targets.filter(target => target.executable && target.proposedAction)
 
     if (executable.length === 0) {
@@ -301,7 +318,7 @@ export const BarcodeScanService = {
       const slugs = group.targets.map(target => target.slug)
 
       try {
-        if (group.action === 'move' || group.action === 'locate') {
+        if (isRelocatingAction(group.action)) {
           /*
            * Guarded by resolveScan, which refuses a relocating scan without a
            * destination; re-checked positively here both to narrow the ref's wider
@@ -319,12 +336,14 @@ export const BarcodeScanService = {
           if (group.kind === 'item') {
             const input = { itemSlug: slugs, newParentSlug, newParentKind, logComment: entryComment }
             if (group.action === 'move') await ItemService.moveItem(input, firnUser)
-            else await ItemService.locateItem(input, firnUser)
+            else if (group.action === 'locate') await ItemService.locateItem(input, firnUser)
+            else await ItemService.placeItem(input, firnUser)
           }
           else {
             const input = { containerSlug: slugs, newParentSlug, newParentKind, logComment: entryComment }
             if (group.action === 'move') await ContainerService.moveContainer(input, firnUser)
-            else await ContainerService.locateContainer(input, firnUser)
+            else if (group.action === 'locate') await ContainerService.locateContainer(input, firnUser)
+            else await ContainerService.placeContainer(input, firnUser)
           }
         }
         else if (group.kind === 'item') {
@@ -524,6 +543,40 @@ async function resolveRoles(hits: BarcodeLookupHit[], relocating: boolean): Prom
 }
 
 /*
+ * Whether a card-less set receives goods: expected objects first and, as in every relocating scan,
+ * the destination last. Anything else in the set keeps the default toggle.
+ */
+function isImplicitPlacement(hits: BarcodeLookupHit[]): boolean {
+  const destination = hits[hits.length - 1]?.doc
+  if (hits.length < 2 || !destination) return false
+  const isDestination = destination.type === 'storageEquipment'
+    || (destination.type === 'container' && isPlacedStatus(destination.status))
+  return isDestination && hits.slice(0, -1).every(hit =>
+    isActionable(hit.doc) && placementActionFor(hit.doc.status) === 'place')
+}
+
+/*
+ * Why an action cannot be applied to a target in its current status, or null when it can.
+ *
+ * `move` is a dedicated workflow that appears in no row of the status/action matrix, so it is
+ * judged by whether the object is stored at all. Everything else is judged by the matrix.
+ */
+function actionRefusal(action: InventoryActionType, doc: ActionableDocument): string | null {
+  const allowed = action === 'move'
+    ? isPlacedStatus(doc.status)
+    : allowedActionsForStatus(doc.status).includes(action)
+  if (allowed) return null
+
+  const placement = placementActionFor(doc.status)
+  if (placement && isRelocatingAction(action)) {
+    return `"${doc.name}" is ${doc.status} and not stored anywhere. Scan a ${placement} card to store it.`
+  }
+  if (action === 'locate') return `"${doc.name}" is ${doc.status}, not lost, so there is nothing to locate. Scan a move card to relocate it instead.`
+  if (action === 'place') return `"${doc.name}" is ${doc.status}, not awaiting placement. Scan a move card to relocate it instead.`
+  return `"${action}" is not allowed on "${doc.name}" while it is ${doc.status}.`
+}
+
+/*
  * Determine the action for a single target and whether it can actually be applied.
  *
  * With no action card the operation is the checkout/return toggle, decided from the
@@ -561,45 +614,15 @@ function buildTarget(
       ...base,
       proposedAction: null,
       executable: false,
-      reason: `"${doc.name}" is ${doc.status}, which is neither available to check out nor checked out to return. Scan an action card to say what should happen.`
+      reason: placementActionFor(doc.status) === 'place'
+        ? `"${doc.name}" is awaiting placement. Scan where it should be stored, last.`
+        : `"${doc.name}" is ${doc.status}, which is neither available to check out nor checked out to return. Scan an action card to say what should happen.`
     }
   }
 
-  /*
-   * Relocating actions are dedicated workflows, not lifecycle transitions, so the
-   * status/action matrix does not describe them: `move` appears in no status row at
-   * all, and gating it on the matrix would reject every move. Their real
-   * preconditions come from the move/locate services instead.
-   */
-  if (proposed === 'move') {
-    if (doc.status === 'lost' || doc.status === 'disposed') {
-      return {
-        ...base,
-        proposedAction: proposed,
-        executable: false,
-        reason: doc.status === 'lost'
-          ? `"${doc.name}" is marked lost and is not stored anywhere, so it cannot be moved. Scan a locate card to put it back.`
-          : `"${doc.name}" has been disposed of and cannot be moved.`
-      }
-    }
-  }
-  else if (proposed === 'locate') {
-    if (doc.status !== 'lost') {
-      return {
-        ...base,
-        proposedAction: proposed,
-        executable: false,
-        reason: `"${doc.name}" is ${doc.status}, not lost, so there is nothing to locate. Scan a move card to relocate it instead.`
-      }
-    }
-  }
-  else if (!allowedActionsForStatus(doc.status).includes(proposed)) {
-    return {
-      ...base,
-      proposedAction: proposed,
-      executable: false,
-      reason: `"${proposed}" is not allowed on "${doc.name}" while it is ${doc.status}.`
-    }
+  const refusal = actionRefusal(proposed, doc)
+  if (refusal) {
+    return { ...base, proposedAction: proposed, executable: false, reason: refusal }
   }
 
   // A reserved entity may only be checked out by whoever reserved it. Everyone else is
@@ -624,7 +647,7 @@ function buildTarget(
   // A mismatch is reported but not corrected: silently relocating on a plain scan
   // would make it far too easy to move samples by forgetting to clear the set
   // between two unrelated operations. Relocation requires an explicit action card.
-  if (contextDoc && !RELOCATING_ACTIONS.includes(proposed)) {
+  if (contextDoc && !isRelocatingAction(proposed)) {
     const parentId = doc.parent?.id ?? null
     if (parentId && parentId !== contextDoc._id) {
       warnings.push({

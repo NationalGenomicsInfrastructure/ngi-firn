@@ -12,10 +12,12 @@
  *
  * CONTAINER MUTATIONS (firnUserProcedure):
  * createContainer - Create a new container inside a storage-equipment or container parent
+ * registerExpectedContainer - Register a container that has not been received yet (unplaced)
  * updateContainer - Update container metadata
  * moveContainer - Re-home one or more containers to a single shared equipment/container parent (batch)
  * locateContainer - Re-place one or more LOST containers into a parent (lost -> available); explicit or auto-selected destination (batch)
- * alterContainer - Perform lifecycle actions on one or more containers (check-out, return, reserve, dispose, mark-missing, flag); dispose/mark-missing free the parent slot (batch)
+ * placeContainer - Store one or more EXPECTED containers for the first time (awaiting_placement -> available) (batch)
+ * alterContainer - Perform lifecycle actions on one or more containers (check-out, return, reserve, dispose, consign, mark-missing, flag); dispose/consign/mark-missing free the parent slot (batch)
  * addProjectRef - Link a LIMS project to this container
  * removeProjectRef - Remove a LIMS project link from this container
  *
@@ -27,6 +29,7 @@ import { createTRPCRouter, authedProcedure, firnUserProcedure, adminFirnUserProc
 import { z } from 'zod'
 import {
   createContainerSchema,
+  registerExpectedContainerSchema,
   updateContainerSchema,
   deleteContainerSchema,
   moveContainerSchema,
@@ -147,6 +150,14 @@ export const containersRouter = createTRPCRouter({
       return await toDisplay(container)
     }),
 
+  registerExpectedContainer: firnUserProcedure
+    .input(registerExpectedContainerSchema)
+    .mutation(async ({ input, ctx }): Promise<DisplayContainer> => {
+      if (!ctx.firnUser) throw new Error('User context is required to register a container.')
+      const { ContainerService } = await import('../../../crud/inventory/containers.server')
+      return await toDisplay(await ContainerService.registerExpectedContainer(input, ctx.firnUser))
+    }),
+
   updateContainer: firnUserProcedure
     .input(updateContainerSchema)
     .mutation(async ({ input, ctx }): Promise<DisplayContainer> => {
@@ -180,6 +191,15 @@ export const containersRouter = createTRPCRouter({
       if (!ctx.firnUser) throw new Error('User context is required to locate containers.')
       const { ContainerService } = await import('../../../crud/inventory/containers.server')
       const containers = await ContainerService.locateContainer(input, ctx.firnUser)
+      return await ContainerService.convertMultipleToDisplayContainers(containers)
+    }),
+
+  placeContainer: firnUserProcedure
+    .input(locateContainerSchema)
+    .mutation(async ({ input, ctx }): Promise<DisplayContainer[]> => {
+      if (!ctx.firnUser) throw new Error('User context is required to place containers.')
+      const { ContainerService } = await import('../../../crud/inventory/containers.server')
+      const containers = await ContainerService.placeContainer(input, ctx.firnUser)
       return await ContainerService.convertMultipleToDisplayContainers(containers)
     }),
 

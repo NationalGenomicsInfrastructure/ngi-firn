@@ -17,11 +17,13 @@
  *
  * CREATE, UPDATE, DELETE CONTAINERS:
  * createContainer(input) - Create a container inside a storage-equipment or container parent
+ * registerExpectedContainer(input) - Register a container that has not been received yet (unplaced)
  * updateContainer(updates) - Update container metadata and capacity limits
  * deleteContainer(input) - Delete one or more containers when empty, freeing each one's slot on its parent (best-effort batch)
  * moveContainer(input) - Re-home one or more containers to a single shared equipment/container parent (strict-atomic batch)
  * locateContainer(input) - Re-place one or more LOST containers into a parent (lost -> available); explicit or auto-selected destination (strict-atomic batch)
- * alterContainer(input) - Perform actions on one or more containers (check-out, return, reserve, dispose, mark-missing, flag) — strict-atomic batch; dispose/post_missing free the parent slot and unplace the container
+ * placeContainer(input) - Like locateContainer, storing EXPECTED containers for the first time (awaiting_placement -> available)
+ * alterContainer(input) - Perform actions on one or more containers (check-out, return, reserve, dispose, consign, mark-missing, flag) — strict-atomic batch; dispose/consign/post_missing free the parent slot and unplace the container; consign takes the contents along
  *
  * CAPACITY AND OCCUPANCY MANAGEMENT:
  * adjustStoredCount(containerId, category, delta) - count-layout: increment/decrement a category's count
@@ -71,12 +73,12 @@ import {
 import { BarcodeService } from './barcodes.server'
 import {
   buildAlterActionNotes,
+  defaultRelocationNote,
   createChangelogEntry,
   createInventoryChangeRecords,
   createPlacementChangeRecords,
   activeReservationOwnerId,
-  reservationBlockedMessage,
-  statusFromAction
+  reservationBlockedMessage
 } from './logging.server'
 import type {
   Container,
@@ -86,6 +88,7 @@ import type {
   GridPosition,
   InventoryActionLogEntry,
   InventoryActiveFlag,
+  InventoryItem,
   SerializedEntityRef,
   StorageEquipment,
   AcceptedChildCapacity,
@@ -99,13 +102,22 @@ import type {
   ContainerParentKindType,
   AlterContainerSchemaInput,
   CreateContainerSchemaInput,
+  RegisterExpectedContainerSchemaInput,
   DeleteContainerSchemaInput,
   MoveContainerSchemaInput,
   LocateContainerSchemaInput,
   UpdateContainerSchemaInput
 } from '~~/schemas/inventory/container'
-import { allowedActionsForStatus, isAlterAction, isVacatingAction } from '~~/schemas/inventory/metadata'
-import type { InventoryActionType, InventoryStatusType } from '~~/schemas/inventory/metadata'
+import {
+  allowedActionsForStatus,
+  canLeaveWithContainer,
+  isAlterAction,
+  isPlacedStatus,
+  isVacatingAction,
+  requiresLogComment,
+  statusFromAction
+} from '~~/schemas/inventory/metadata'
+import type { InventoryActionType, InventoryStatusType, PlacementAction } from '~~/schemas/inventory/metadata'
 import { normalizeStoredCelsius, temperaturesCompatible, formatTemperature } from '~~/schemas/inventory/temperature'
 import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 import type { FirnUser } from '../../../types/auth'
@@ -157,6 +169,216 @@ export type DeleteContainerResult = {
 
 /* Number of action log entries included in DisplayContainer.recentActionLog. */
 const RECENT_LOG_ENTRIES = 10
+
+/*
+ * A container that is not stored in our custody (expected, lost, disposed or consigned) cannot take
+ * any content. A checked-out one still can.
+ */
+export function assertParentAcceptsChildren(parent: ResolvedParent): void {
+  if (parent.kind === 'container' && !isPlacedStatus(parent.doc.status)) {
+    throw new Error(`Container "${parent.doc.slug}" cannot take any content while it is "${parent.doc.status}".`)
+  }
+}
+
+/* The document of a newly registered container, stored in a parent or still awaiting placement. */
+async function buildContainerDocument(
+  input: RegisterExpectedContainerSchemaInput,
+  firnUser: FirnUser,
+  placement: { parent: ResolvedParent, position: GridPosition | null } | null
+): Promise<Omit<Container, '_id' | '_rev'>> {
+  const now = new Date().toISOString()
+
+  // Convert the wire-shape capacity rows into the stored ContainerCapacityEntry[]
+  // shape, initialising `stored`/occupancy to zero for the new container's own contents.
+  const initialCapacity = ContainerService.validateAndJoinContainerCapacity(null, input.capacity ?? [])
+
+  // Resolve LIMS project IDs to DocumentReferences server-side.
+  // buildProjectDocumentRef fetches each project document and builds a reference with
+  // slug/name hints; IDs that cannot be found are silently skipped.
+  const projectRefsEntries = input.projectIds && input.projectIds.length > 0
+    ? (await Promise.all(input.projectIds.map(id => ProjectService.buildProjectDocumentRef(id))))
+        .filter((r): r is NonNullable<Awaited<ReturnType<typeof ProjectService.buildProjectDocumentRef>>> => r !== null)
+    : []
+  const projectRefs = projectRefsEntries.length > 0
+    ? Object.fromEntries(projectRefsEntries.map(({ key, ref }) => [key, ref]))
+    : null
+
+  return {
+    type: 'container',
+    schema: 1,
+    parent: placement ? toParentRef(placement.parent.doc) : null,
+    positionParent: placement?.position ?? null,
+    slug: generateSlug(input.name),
+    barcode: await BarcodeService.resolveBarcodeForCreate('container', input.barcode),
+    containerType: input.containerType,
+    classification: input.classification,
+    name: input.name,
+    label: input.label?.trim() || null,
+    description: input.description ?? null,
+    temperatureCategory: input.temperatureCategory ?? null,
+    temperatureCelsius: normalizeStoredCelsius(input.temperatureCategory, input.temperatureCelsius),
+    capacity: initialCapacity.length > 0 ? initialCapacity : null,
+    templateId: input.templateId ?? null,
+    projectRefs,
+    status: placement ? 'available' : 'awaiting_placement',
+    actionLog: [{
+      actionType: 'register',
+      firnUser: toUserRef(firnUser),
+      timestamp: now,
+      notes: placement ? `Created in parent "${placement.parent.doc.name}".` : 'Registered as expected, awaiting placement.'
+    }],
+    activeFlags: [],
+    reservations: null,
+    createdAt: now,
+    updatedAt: now
+  }
+}
+
+/* Write a new container document and read it back. */
+async function writeNewContainer(document: Omit<Container, '_id' | '_rev'>): Promise<Container> {
+  const created = await couchDB.createDocument({ ...document, _id: generateCouchDocId('container') })
+  const container = await couchDB.getDocument<Container>(created.id)
+  if (!isContainer(container)) {
+    throw new Error('Failed to load container after creation.')
+  }
+  return container
+}
+
+/*
+ * Store unplaced containers in one shared parent and make them available: `locate` re-places lost
+ * containers, `place` stores expected ones for the first time.
+ *
+ * Destination resolution:
+ *   - explicit: `newParentSlug` + `newParentKind` (optionally `position` for a single container).
+ *   - auto-select: when no parent is given, the first candidate parent that can accept the whole
+ *     batch (per getMoveTargetsForContainers) is chosen; containers are auto-placed there.
+ *
+ * Strict-atomic like moveContainer: every container is validated (exists, status allows the
+ * action, no cycle) and the target's aggregate capacity is checked BEFORE any write; committed
+ * placements are rolled back best-effort if a later step fails.
+ */
+async function storeUnplacedContainers(
+  action: PlacementAction,
+  input: LocateContainerSchemaInput,
+  firnUser: FirnUser,
+  execution?: InventoryExecutionContext
+): Promise<Container[]> {
+  // ---- Phase 1: validate every container before touching anything ----
+  const containers: Container[] = []
+  for (const slug of input.containerSlug) {
+    const existing = await ContainerService.getContainerBySlug(slug)
+    if (!existing) {
+      throw new Error(`Container with identifier "${slug}" not found.`)
+    }
+    if (!allowedActionsForStatus(existing.status).includes(action)) {
+      throw new Error(`Action "${action}" is not allowed on container "${slug}" while it is "${existing.status}".`)
+    }
+    assertTargetWritable(existing, executionAllowance(execution))
+    containers.push(existing)
+  }
+
+  // Resolve the destination parent: explicit when provided, otherwise auto-select the first
+  // candidate that can accept the whole batch.
+  let newParent: ResolvedParent
+  if (input.newParentSlug && input.newParentKind) {
+    newParent = await ContainerService.resolveParent(input.newParentSlug, input.newParentKind)
+  }
+  else {
+    const candidates = await ContainerService.getMoveTargetsForContainers(input.containerSlug)
+    const target = candidates[0]
+    if (!target) {
+      throw new Error(`No storage location with enough free capacity is available to ${action} the selected container(s).`)
+    }
+    newParent = await ContainerService.resolveParent(target.slug, target.kind === 'equipment' ? 'equipment' : 'container')
+  }
+
+  // Cycle guard: a container may never be stored in itself or one of its own descendants.
+  if (newParent.kind === 'container') {
+    for (const existing of containers) {
+      if (newParent.doc._id === existing._id) {
+        throw new Error('A container cannot be stored in itself.')
+      }
+      const descendantIds = await ContainerService.collectDescendantIds(existing._id)
+      if (descendantIds.has(newParent.doc._id)) {
+        throw new Error('A container cannot be stored in one of its own descendants.')
+      }
+    }
+  }
+
+  assertBatchCapacityAvailable(newParent, containers, executionAllowance(execution))
+
+  // ---- Phase 2: execute, rolling back committed placements if a later step fails ----
+  const requestedPosition = containers.length === 1 ? input.position ?? null : null
+  const placed: { before: Container, after: Container }[] = []
+
+  try {
+    for (const existing of containers) {
+      const after = await moveContainerOne(existing, newParent, requestedPosition, firnUser, input.logComment, {
+        actionType: action,
+        newStatus: statusFromAction(action) ?? existing.status,
+        execution
+      })
+      placed.push({ before: existing, after })
+    }
+  }
+  catch (error) {
+    for (const { before, after } of [...placed].reverse()) {
+      try {
+        await rollbackContainerMove(before, after, newParent)
+      }
+      catch {
+        // Surface the original failure regardless; the recalc tool can reconcile.
+      }
+    }
+    throw error
+  }
+
+  return placed.map(entry => entry.after)
+}
+
+/* Everything stored inside a container, at any depth. */
+async function collectContents(containerDocumentId: string): Promise<(Container | InventoryItem)[]> {
+  const contents: (Container | InventoryItem)[] = []
+  const seen = new Set<string>([containerDocumentId])
+  const queue: string[] = [containerDocumentId]
+  while (queue.length > 0) {
+    const result = await couchDB.queryView<[string, string], null, Container | InventoryItem>(
+      'firn-inventory',
+      'by_parent',
+      { key: ['container', queue.shift() as string], include_docs: true, reduce: false }
+    )
+    for (const { doc } of result.rows) {
+      if (!doc || seen.has(doc._id)) continue
+      seen.add(doc._id)
+      contents.push(doc)
+      if (doc.type === 'container') queue.push(doc._id)
+    }
+  }
+  return contents
+}
+
+/*
+ * Mark a content of a consigned container as consigned too. It keeps its parent and position, which
+ * record what left in which box, so no occupancy counter changes.
+ */
+async function consignContent(
+  content: Container | InventoryItem,
+  containerName: string,
+  firnUser: FirnUser,
+  logComment: string | null | undefined
+): Promise<Container | InventoryItem> {
+  const now = new Date().toISOString()
+  const updated = { ...content, status: 'consigned' as const, updatedAt: now }
+  updated.actionLog = [...content.actionLog, {
+    actionType: 'consign',
+    firnUser: toUserRef(firnUser),
+    timestamp: now,
+    notes: `Consigned with container "${containerName}". ${logComment?.trim() ?? ''}`.trim(),
+    changes: createInventoryChangeRecords([{ field: 'status', before: content.status, after: updated.status }])
+  }]
+  const result = await couchDB.updateDocument(updated._id, updated, content._rev)
+  return { ...updated, _rev: result.rev }
+}
 
 export const ContainerService = {
 
@@ -640,85 +862,31 @@ export const ContainerService = {
    */
   async createContainer(input: CreateContainerSchemaInput, firnUser: FirnUser): Promise<Container> {
     const parent = await ContainerService.resolveParent(input.parentSlug, input.parentKind)
+    assertParentAcceptsChildren(parent)
     assertContainerTemperatureCompatible({ category: input.temperatureCategory ?? null, celsius: input.temperatureCelsius ?? null }, parent)
-    const positionParent = await resolvePlacement(parent, input.position ?? null, input.containerType)
+    const position = await resolvePlacement(parent, input.position ?? null, input.containerType)
 
-    await adjustParentOccupancy(parent, input.containerType, positionParent, 1)
-
-    const containerSlug = generateSlug(input.name)
-    const containerDocumentId = generateCouchDocId('container')
-    const now = new Date().toISOString()
-
-    // Convert the wire-shape capacity rows into the stored ContainerCapacityEntry[]
-    // shape, initialising `stored`/occupancy to zero for the new container's own contents.
-    const initialCapacity = ContainerService.validateAndJoinContainerCapacity(null, input.capacity ?? [])
-
-    const registrationLogEntry: InventoryActionLogEntry = {
-      actionType: 'register',
-      firnUser: toUserRef(firnUser),
-      timestamp: now,
-      notes: `Created in parent "${parent.doc.name}".`
-    }
-
-    // Resolve LIMS project IDs to DocumentReferences server-side.
-    // buildProjectDocumentRef fetches each project document and builds a reference with
-    // slug/name hints; IDs that cannot be found are silently skipped.
-    const projectRefsEntries = input.projectIds && input.projectIds.length > 0
-      ? (await Promise.all(input.projectIds.map(id => ProjectService.buildProjectDocumentRef(id))))
-          .filter((r): r is NonNullable<Awaited<ReturnType<typeof ProjectService.buildProjectDocumentRef>>> => r !== null)
-      : []
-    const projectRefs = projectRefsEntries.length > 0
-      ? Object.fromEntries(projectRefsEntries.map(({ key, ref }) => [key, ref]))
-      : null
-
-    const containerDocument: Omit<Container, '_id' | '_rev'> = {
-      type: 'container',
-      schema: 1,
-      parent: toParentRef(parent.doc),
-      positionParent,
-      slug: containerSlug,
-      barcode: await BarcodeService.resolveBarcodeForCreate('container', input.barcode),
-      containerType: input.containerType,
-      classification: input.classification,
-      name: input.name,
-      label: input.label?.trim() || null,
-      description: input.description ?? null,
-      temperatureCategory: input.temperatureCategory ?? null,
-      temperatureCelsius: normalizeStoredCelsius(input.temperatureCategory, input.temperatureCelsius),
-      capacity: initialCapacity.length > 0 ? initialCapacity : null,
-      templateId: input.templateId ?? null,
-      projectRefs,
-      status: 'available',
-      actionLog: [registrationLogEntry],
-      activeFlags: [],
-      reservations: null,
-      createdAt: now,
-      updatedAt: now
-    }
+    await adjustParentOccupancy(parent, input.containerType, position, 1)
 
     try {
-      const created = await couchDB.createDocument({
-        ...containerDocument,
-        _id: containerDocumentId
-      })
-
-      const container = await couchDB.getDocument<Container>(created.id)
-      if (!isContainer(container)) {
-        throw new Error('Failed to load container after creation.')
-      }
-      return container
+      return await writeNewContainer(await buildContainerDocument(input, firnUser, { parent, position }))
     }
     catch (error) {
       // The parent was already reserved above; release it so the counter does not
       // leak when the child write fails after the reservation succeeded.
       try {
-        await adjustParentOccupancy(parent, input.containerType, positionParent, -1)
+        await adjustParentOccupancy(parent, input.containerType, position, -1)
       }
       catch {
-        // Best-effort rollback — surface the original failure regardless.
+        // Best-effort — surface the original failure regardless.
       }
       throw error
     }
+  },
+
+  /* Register a container that is expected but not received yet. It occupies no storage. */
+  async registerExpectedContainer(input: RegisterExpectedContainerSchemaInput, firnUser: FirnUser): Promise<Container> {
+    return writeNewContainer(await buildContainerDocument(input, firnUser, null))
   },
 
   /*
@@ -945,6 +1113,10 @@ export const ContainerService = {
         }
       }
 
+      if (!isPlacedStatus(existing.status)) {
+        throw new Error(`Container "${slug}" cannot be moved because it is "${existing.status}" and not stored anywhere.`)
+      }
+
       // A container that is the held target of planned task work cannot be moved by ordinary
       // operations. Destination claims do not block a move: they live on the container and travel with it.
       assertTargetWritable(existing, executionAllowance(execution))
@@ -982,93 +1154,14 @@ export const ContainerService = {
     return moved.map(entry => entry.after)
   },
 
-  /*
-   * Locate one or more LOST containers and re-place them into a single shared parent
-   * (lost -> available). This is the sanctioned counterpart to marking a container missing:
-   * the container was unplaced when it was lost (freeing its old slot), so locating it simply
-   * reserves a new destination and flips the status back to available.
-   *
-   * Destination resolution:
-   *   - explicit: `newParentSlug` + `newParentKind` (optionally `position` for a single container).
-   *   - auto-select: when no parent is given, the first candidate parent that can accept the whole
-   *     batch (per getMoveTargetsForContainers) is chosen; containers are auto-placed there.
-   *
-   * Strict-atomic like moveContainer: every container is validated (exists, is `lost`, no cycle)
-   * and the target's aggregate capacity is checked BEFORE any write; committed placements are
-   * rolled back best-effort if a later step fails.
-   */
+  /* Re-place LOST containers into storage (lost -> available). */
   async locateContainer(input: LocateContainerSchemaInput, firnUser: FirnUser, execution?: InventoryExecutionContext): Promise<Container[]> {
-    // ---- Phase 1: validate every container before touching anything ----
-    const containers: Container[] = []
-    for (const slug of input.containerSlug) {
-      const existing = await ContainerService.getContainerBySlug(slug)
-      if (!existing) {
-        throw new Error(`Container with identifier "${slug}" not found.`)
-      }
-      if (existing.status !== 'lost') {
-        throw new Error(`Container "${slug}" cannot be located because it is "${existing.status}", not "lost".`)
-      }
-      assertTargetWritable(existing, executionAllowance(execution))
-      containers.push(existing)
-    }
+    return storeUnplacedContainers('locate', input, firnUser, execution)
+  },
 
-    // Resolve the destination parent: explicit when provided, otherwise auto-select the first
-    // candidate that can accept the whole batch.
-    let newParent: ResolvedParent
-    if (input.newParentSlug && input.newParentKind) {
-      newParent = await ContainerService.resolveParent(input.newParentSlug, input.newParentKind)
-    }
-    else {
-      const candidates = await ContainerService.getMoveTargetsForContainers(input.containerSlug)
-      const target = candidates[0]
-      if (!target) {
-        throw new Error('No storage location with enough free capacity is available to locate the selected container(s).')
-      }
-      newParent = await ContainerService.resolveParent(target.slug, target.kind === 'equipment' ? 'equipment' : 'container')
-    }
-
-    // Cycle guard: a container may never be located into itself or one of its own descendants.
-    if (newParent.kind === 'container') {
-      for (const existing of containers) {
-        if (newParent.doc._id === existing._id) {
-          throw new Error('A container cannot be located into itself.')
-        }
-        const descendantIds = await ContainerService.collectDescendantIds(existing._id)
-        if (descendantIds.has(newParent.doc._id)) {
-          throw new Error('A container cannot be located into one of its own descendants.')
-        }
-      }
-    }
-
-    assertBatchCapacityAvailable(newParent, containers, executionAllowance(execution))
-
-    // ---- Phase 2: execute, rolling back committed placements if a later step fails ----
-    const requestedPosition = containers.length === 1 ? input.position ?? null : null
-    const placed: { before: Container, after: Container }[] = []
-
-    try {
-      for (const existing of containers) {
-        const after = await moveContainerOne(existing, newParent, requestedPosition, firnUser, input.logComment, {
-          actionType: 'locate',
-          newStatus: 'available',
-          execution
-        })
-        placed.push({ before: existing, after })
-      }
-    }
-    catch (error) {
-      for (const { before, after } of [...placed].reverse()) {
-        try {
-          await rollbackContainerMove(before, after, newParent)
-        }
-        catch {
-          // Surface the original failure regardless; the recalc tool can reconcile.
-        }
-      }
-      throw error
-    }
-
-    return placed.map(entry => entry.after)
+  /* Store EXPECTED containers for the first time (awaiting_placement -> available). */
+  async placeContainer(input: LocateContainerSchemaInput, firnUser: FirnUser, execution?: InventoryExecutionContext): Promise<Container[]> {
+    return storeUnplacedContainers('place', input, firnUser, execution)
   },
 
   /*
@@ -1103,6 +1196,9 @@ export const ContainerService = {
     if ((input.performedAction === 'flag' || input.performedAction === 'unflag') && !input.flagKind) {
       throw new Error(`Action "${input.performedAction}" requires a flag kind.`)
     }
+    if (requiresLogComment(input.performedAction) && !input.logComment?.trim()) {
+      throw new Error(`Action "${input.performedAction}" requires a note naming the recipient.`)
+    }
 
     // Phase 1: resolve every container and validate the action against its current status
     // (state machine) before any write, so an illegal transition aborts the whole batch.
@@ -1133,8 +1229,35 @@ export const ContainerService = {
 
     const vacating = isVacatingAction(input.performedAction)
 
+    // A consigned container takes its contents along. All of them are validated here as well, so
+    // one reserved tube refuses the whole consignment before anything is written.
+    const contentsOf = new Map<string, (Container | InventoryItem)[]>()
+    if (input.performedAction === 'consign') {
+      for (const existing of existingContainers) {
+        const contents = (await collectContents(existing._id)).filter(content => content.status !== 'consigned')
+        for (const content of contents) {
+          if (!canLeaveWithContainer(content.status)) {
+            throw new Error(
+              `Container "${existing.slug}" cannot be consigned because its content "${content.slug}" is "${content.status}". Return it, release it or move it out first.`
+            )
+          }
+          assertTargetWritable(content, executionAllowance(execution))
+        }
+        contentsOf.set(existing._id, contents)
+      }
+    }
+    // A selected container nested in another selected one stays inside it and leaves with it.
+    const nestedIds = new Set([...contentsOf.values()].flat().map(content => content._id))
+    const targets = existingContainers.filter(existing => !nestedIds.has(existing._id))
+
     // Phase 2: apply the action to each validated container.
-    return Promise.all(existingContainers.map(async (existing) => {
+    return Promise.all(targets.map(async (existing) => {
+      // Contents are written first: the container's own log entry then marks the consignment as
+      // complete, and a retry after a partial failure skips the contents already consigned.
+      for (const content of contentsOf.get(existing._id) ?? []) {
+        await consignContent(content, existing.name, firnUser, input.logComment)
+      }
+
       const currentFlags = existing.activeFlags ?? []
       let nextFlags = currentFlags
 
@@ -1642,6 +1765,7 @@ async function moveContainerOne(
     throw new Error(`Parent for container "${existing.slug}" (ID: ${existing.parent.id}) could not be resolved.`)
   }
   const actionType = options.actionType ?? 'move'
+  assertParentAcceptsChildren(newParent)
   assertContainerTemperatureCompatible({ category: existing.temperatureCategory, celsius: existing.temperatureCelsius }, newParent)
   // A task step executing this move passes through its own destination reservation; everyone else
   // is held to the reservations on the destination.
@@ -1674,9 +1798,7 @@ async function moveContainerOne(
     actionType,
     firnUser: toUserRef(firnUser),
     timestamp: now,
-    notes: logComment ?? (actionType === 'locate'
-      ? `Located and returned to storage.`
-      : `Moved container.`),
+    notes: logComment ?? defaultRelocationNote(actionType, 'container'),
     changes,
     ...(options.execution ? executionReceiptFields(options.execution, now) : {})
   }

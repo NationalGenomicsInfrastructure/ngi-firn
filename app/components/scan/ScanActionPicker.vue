@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { InventoryActionType } from '~~/schemas/inventory/metadata'
 import { BARCODE_ACTION_MNEMONICS } from '~~/schemas/inventory/barcode'
+import { isRelocatingAction } from '~~/schemas/inventory/metadata'
 import { getActionTypeMeta } from '~/utils/inventory/actionLog'
 
 /*
@@ -54,7 +55,7 @@ const options = computed(() => [
       />
     </div>
     <p
-      v-if="modelValue === 'move' || modelValue === 'locate'"
+      v-if="modelValue && isRelocatingAction(modelValue)"
       class="flex items-center gap-2 text-sm text-primary-700 dark:text-primary-300"
     >
       <NIcon name="i-lucide-map-pin" />
