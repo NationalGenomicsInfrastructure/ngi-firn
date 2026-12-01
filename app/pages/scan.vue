@@ -43,6 +43,7 @@ const tabs = ref([
 ])
 
 const basket = useScanBasket()
+const { session, isPlanning } = usePlanningSession()
 
 /* The last code scanned on the Info tab; kept here so it survives a tab switch. */
 const lastInfoCode = ref<string | null>(null)
@@ -55,6 +56,17 @@ const lastInfoCode = ref<string | null>(null)
     <h4 class="text-primary-700 dark:text-muted text-md capitalize text-center mb-4 sm:mb-8">
       Barcode-Scanner
     </h4>
+
+    <ClientOnly>
+      <NAlert
+        v-if="isPlanning && session"
+        alert="soft-warning"
+        icon="i-lucide-clipboard-pen"
+        class="mb-4"
+        :title="`You are planning “${session.title}” in this tab`"
+        description="Scans here are applied immediately; nothing on this page is planned."
+      />
+    </ClientOnly>
 
     <NTabs
       :items="tabs"

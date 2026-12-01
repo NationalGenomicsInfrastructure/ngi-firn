@@ -66,6 +66,12 @@ Workflow mutations are not optimistic, unlike the general mutation rule. Showing
 
 The mutation wrapper generates the `operationId` before calling `mutate`, so the id is part of the mutation `variables`. To retry after a network failure, resend the same variables with the same id. The server then replays the stored result instead of doing the work twice. Generating a new id on retry turns the retry into a new operation.
 
+## Planning mode and the safety net
+
+A tab plans a task while `PLANNING_SESSION_KEY` holds a session in `sessionStorage` (`app/utils/tasks/planningSession.ts`; the state and its actions are `usePlanningSession`). The banner is `TaskPlanningBar`, rendered client-only in `layouts/private.vue`, and `pages/scan.vue` shows a notice instead because it has its own layout.
+
+`app/plugins/trpc.ts` has a link that rejects every `inventory.*` mutation while a session exists, except `inventory.barcodes.applyBarcodeScan` (`/scan` is always live). Read the session through `readPlanningSession()` there, never through the composable: the link runs outside components. A control that writes to the inventory must either plan its change as a step or be hidden while planning; the link only makes the omission fail instead of moving a sample. A new inventory procedure is covered automatically as long as it lives under `inventory.`.
+
 ## Priority is computed, never stored
 
 Importance is stored; urgency and the quadrant are derived on every read by `computeUrgency` / `computeQuadrant` in `server/crud/tasks/common.ts`. A task is urgent when its due date is overdue or within `TASK_URGENCY_HORIZON_WORKDAYS` (3, weekends skipped), or when an important task without a due date has gone `TASK_AGING_DAYS` (14) without an update (`updatedAt`, so touching a task resets the clock), so it cannot be overlooked (`urgencyReason: 'aged'`). Do not use step count as effort: one physical move is one step, so a 40-step cleanup can take minutes. The viewer role never changes the quadrant; it decides which list a task appears in.

@@ -33,6 +33,14 @@ Archiving records a date (`archivedAt`) next to the status. An archived task dro
 ```
 
 
+## Planning in the inventory
+
+The owner of an unfinished task can press **Record inventory actions as steps** below the steps table. The inventory pages then show an amber banner naming the task, with its steps and a **Done** button. The banner belongs to one browser tab and survives a reload. Other tabs, and every other page of the application, stay live.
+
+While the banner is shown, what is done on the inventory pages is added to the task as steps instead of being carried out, so nothing in the inventory changes. Writing to the inventory is refused on those pages: a control that cannot plan its change yet shows an error rather than changing anything. The scanner page `/scan` is the exception, because it is the live interface: it keeps applying what is scanned, and says so while a task is being planned.
+
+Planning ends with **Done**, or by itself when the task can no longer be planned (it was cancelled, archived or deleted).
+
 ## Activation lifecycle
 
 An activation is one person's commitment to carry out a task with a chosen set of steps. A task can have several activations, one after another or at the same time on different steps.

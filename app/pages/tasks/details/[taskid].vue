@@ -106,12 +106,17 @@ useHead(() => ({
             :steps="steps ?? []"
             :loading="!steps"
           />
-          <!-- Next to the list it extends, not among the actions on the whole task. -->
-          <DialogTaskStep
+          <!-- Next to the list they extend, not among the actions on the whole task. -->
+          <div
             v-if="task.actions.planSteps && steps"
-            :task-slug="task.slug"
-            :steps="steps"
-          />
+            class="flex flex-wrap items-center gap-2"
+          >
+            <TaskPlanInInventory :task="task" />
+            <DialogTaskStep
+              :task-slug="task.slug"
+              :steps="steps"
+            />
+          </div>
         </section>
       </div>
     </div>

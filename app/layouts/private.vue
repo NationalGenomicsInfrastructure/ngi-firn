@@ -30,6 +30,9 @@ const breadcrumbItems = computed(() => {
     <NToaster />
 
     <NSidebarInset>
+      <ClientOnly>
+        <TaskPlanningBar />
+      </ClientOnly>
       <header
         class="h-12 flex flex-col flex-col-reverse gap-4 sm:flex-row sm:justify-end shrink-0 items-center gap-2
        transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar_wrapper:h-12"
