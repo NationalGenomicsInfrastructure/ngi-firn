@@ -3,8 +3,9 @@
  *
  * Steps are separate documents so editing or appending one never rewrites the whole task. Steps
  * carry no sharing fields; authorization is derived from the parent task. Structural edits (add,
- * update, remove, reorder, set dependencies) are owner-only and permitted only while a step is
- * still `planned`; an active executable definition is never edited in place.
+ * update, remove, reorder, set dependencies) follow server/auth/taskPolicy.ts: only the owner of an
+ * unfinished, unarchived task, and a single step only while it is still `planned`; an active
+ * executable definition is never edited in place.
  *
  * Like the task service, these operations perform NO inventory mutation. Storing an inventory step
  * records intent only; it does not move, reserve, or otherwise touch the referenced objects.
@@ -24,14 +25,20 @@ import type {
   TaskStepPayload
 } from '../../../types/productivity'
 import type { StepDefinitionSchemaInput, StepPayloadInput } from '../../../schemas/tasks/steps'
-import { ForbiddenError } from '../../auth/errors'
-import { assertCanManageTask, isTaskClosed } from '../../auth/taskPolicy'
+import {
+  assertCanPlanSteps,
+  assertStepCanBeEdited,
+  assertStepCanBeRemoved,
+  stepActionsFor,
+  stepsRemovedWith
+} from '../../auth/taskPolicy'
 import { resolveUserRefs } from '../users.server'
 import {
   TaskNotFoundError,
   TaskValidationError
 } from './common'
 import { liveObjectRef, resolveStepPayload } from './references.server'
+import { hasDestination } from './stepState.server'
 import { TaskService, inventoryKind, refToEntityStub } from './tasks.server'
 
 /*
@@ -42,17 +49,24 @@ import { TaskService, inventoryKind, refToEntityStub } from './tasks.server'
 export interface StepDefinitionInput {
   payload: TaskStepPayload
   dependsOn?: string[]
+  /* Steps added right after this one that depend on it (see TaskStepDocument.followUpOf). */
+  followUps?: TaskStepPayload[]
 }
 
 function generateStepId(): string {
   return `stp_${DateTime.now().toMillis().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-/* A cancelled or completed task is closed: no steps are added to it or changed on it. */
-function assertTaskAcceptsStepEdits(task: Pick<TaskDocument, 'status'>): void {
-  if (isTaskClosed(task)) {
-    throw new TaskValidationError(`Steps of a ${task.status} task can no longer be added or changed.`)
-  }
+/* The to-do following a planned consignment: somebody has to hear that it arrived. */
+function receiptFollowUp(payload: TaskStepPayload): TaskStepPayload[] {
+  if (payload.kind !== 'inventory' || payload.action !== 'consign') return []
+  const { ref, slug, name } = payload.target
+  return [{
+    kind: 'text',
+    title: `Confirm receipt of "${name}"`,
+    body: payload.notes,
+    contextRefs: [{ ...ref, slug, name }]
+  }]
 }
 
 /*
@@ -110,7 +124,13 @@ export const TaskStepService = {
   async listSteps(actor: FirnUser, slug: string): Promise<DisplayTaskStep[]> {
     const task = await TaskService.requireReadableTask(actor, slug)
     const steps = await TaskService.getStepsForTask(task._id)
-    return Promise.all(steps.map(step => TaskStepService.toDisplayStep(step)))
+    return displayStepsWithActions(task, actor, steps, steps)
+  },
+
+  /* Project steps a mutation returned, with what the actor may now do with each of them. */
+  async toDisplayStepsFor(actor: FirnUser, slug: string, changed: TaskStepDocument[]): Promise<DisplayTaskStep[]> {
+    const task = await TaskService.requireReadableTask(actor, slug)
+    return displayStepsWithActions(task, actor, changed, await TaskService.getStepsForTask(task._id))
   },
 
   async getStepDoc(taskId: string, stepId: string): Promise<TaskStepDocument | null> {
@@ -125,13 +145,13 @@ export const TaskStepService = {
   /* Append steps submitted by a client: resolve their references, then insert them. */
   async addSteps(actor: FirnUser, slug: string, definitions: StepDefinitionSchemaInput[]): Promise<TaskStepDocument[]> {
     const task = await TaskService.requireReadableTask(actor, slug)
-    assertCanManageTask(task, actor)
-    assertTaskAcceptsStepEdits(task)
+    assertCanPlanSteps(task, actor)
     if (definitions.length === 0) return []
 
     const resolved: StepDefinitionInput[] = []
     for (const def of definitions) {
-      resolved.push({ payload: await resolveStepPayload(def.payload), dependsOn: def.dependsOn })
+      const payload = await resolveStepPayload(def.payload)
+      resolved.push({ payload, dependsOn: def.dependsOn, followUps: receiptFollowUp(payload) })
     }
     return TaskStepService.insertSteps(task, resolved)
   },
@@ -149,10 +169,9 @@ export const TaskStepService = {
     const now = DateTime.now().toISO()
     let order = existing.reduce((max, s) => Math.max(max, s.order), -1)
     const prepared: Array<Omit<TaskStepDocument, '_id' | '_rev'>> = []
-    for (const def of definitions) {
+    const prepare = (payload: TaskStepPayload, dependsOn: string[], followUpOf?: string): string => {
       const stepId = generateStepId()
       order += 1
-      const dependsOn = [...new Set(def.dependsOn ?? [])]
       adjacency.set(stepId, dependsOn)
       prepared.push({
         type: 'taskStep',
@@ -161,13 +180,19 @@ export const TaskStepService = {
         task: { db: 'firn', id: task._id, type: 'task' },
         order,
         dependsOn,
-        payload: def.payload,
+        payload,
         state: 'planned',
         definitionVersion: 1,
+        ...(followUpOf && { followUpOf }),
         outcome: null,
         createdAt: now,
         updatedAt: now
       })
+      return stepId
+    }
+    for (const def of definitions) {
+      const stepId = prepare(def.payload, [...new Set(def.dependsOn ?? [])])
+      for (const followUp of def.followUps ?? []) prepare(followUp, [stepId], stepId)
     }
     // Validate the whole prospective graph before writing anything.
     validateDependencyGraph(adjacency)
@@ -188,14 +213,11 @@ export const TaskStepService = {
     patch: { payload?: StepPayloadInput, dependsOn?: string[] }
   ): Promise<TaskStepDocument> {
     const task = await TaskService.requireReadableTask(actor, slug)
-    assertCanManageTask(task, actor)
-    assertTaskAcceptsStepEdits(task)
+    assertCanPlanSteps(task, actor)
     const steps = await TaskService.getStepsForTask(task._id)
     const step = steps.find(s => s.stepId === stepId)
     if (!step) throw new TaskNotFoundError('Step not found.')
-    if (step.state !== 'planned') {
-      throw new ForbiddenError('Only planned steps can be edited; create a corrective step instead.')
-    }
+    assertStepCanBeEdited(step)
 
     const nextDependsOn = patch.dependsOn !== undefined ? [...new Set(patch.dependsOn)] : step.dependsOn
     const nextPayload = patch.payload ? await resolveStepPayload(patch.payload) : step.payload
@@ -221,26 +243,21 @@ export const TaskStepService = {
 
   async removePlannedStep(actor: FirnUser, slug: string, stepId: string): Promise<void> {
     const task = await TaskService.requireReadableTask(actor, slug)
-    assertCanManageTask(task, actor)
+    assertCanPlanSteps(task, actor)
     const steps = await TaskService.getStepsForTask(task._id)
     const step = steps.find(s => s.stepId === stepId)
     if (!step) throw new TaskNotFoundError('Step not found.')
-    if (step.state !== 'planned') {
-      throw new ForbiddenError('Only unexecuted planned steps can be removed; cancel executed work instead.')
+    assertStepCanBeRemoved(step, steps)
+    // Follow-ups go first: if a delete fails, what remains is a step without its follow-up rather
+    // than a follow-up to nothing.
+    for (const removed of stepsRemovedWith(step, steps).reverse()) {
+      await couchDB.deleteDocument(removed._id, removed._rev)
     }
-    // Removing a step that others depend on would dangle their dependencies.
-    const dependents = steps.filter(s => s.stepId !== stepId && s.dependsOn.includes(stepId))
-    if (dependents.length > 0) {
-      throw new TaskValidationError(
-        `Cannot remove step "${stepId}"; it is required by: ${dependents.map(d => d.stepId).join(', ')}.`
-      )
-    }
-    await couchDB.deleteDocument(step._id, step._rev)
   },
 
   async reorderSteps(actor: FirnUser, slug: string, orderedStepIds: string[]): Promise<TaskStepDocument[]> {
     const task = await TaskService.requireReadableTask(actor, slug)
-    assertCanManageTask(task, actor)
+    assertCanPlanSteps(task, actor)
     const steps = await TaskService.getStepsForTask(task._id)
     const byId = new Map(steps.map(s => [s.stepId, s]))
     if (orderedStepIds.length !== steps.length || !orderedStepIds.every(id => byId.has(id))) {
@@ -305,11 +322,24 @@ export const TaskStepService = {
   _internal: { validateDependencyGraph }
 }
 
+/* Project steps with the actions offered on each; `siblings` are all steps of the task. */
+function displayStepsWithActions(
+  task: TaskDocument,
+  actor: FirnUser,
+  steps: TaskStepDocument[],
+  siblings: TaskStepDocument[]
+): Promise<DisplayTaskStep[]> {
+  return Promise.all(steps.map(async step => ({
+    ...await TaskStepService.toDisplayStep(step),
+    actions: stepActionsFor(task, actor, step, siblings)
+  })))
+}
+
 /* A step payload with its inventory references refreshed from the current inventory. */
 async function withLiveRefs(payload: TaskStepPayload): Promise<TaskStepPayload> {
   if (payload.kind !== 'inventory') return payload
   const target = await liveObjectRef(payload.target, false)
-  if (payload.action === 'move' || payload.action === 'locate') {
+  if (hasDestination(payload)) {
     const parent = await liveObjectRef(payload.destination.parent, true)
     return { ...payload, target, destination: { ...payload.destination, parent } } as TaskStepPayload
   }
@@ -336,7 +366,7 @@ function projectPayload(payload: TaskStepPayload): DisplayTaskStepPayload {
     }
   }
   const targetKind: SerializedEntityRef['kind'] = payload.targetKind === 'item' ? 'item' : 'container'
-  const destination = payload.action === 'move' || payload.action === 'locate'
+  const destination = hasDestination(payload)
     ? {
         parent: objectRefToStub(payload.destination.parent, destinationKind(payload.destination.parent.ref.type)),
         position: payload.destination.position

@@ -4,6 +4,7 @@ import type { TaskInventoryAction, TaskStepState } from '~~/schemas/tasks/enums'
 import { getActionTypeMeta } from '~/utils/inventory/actionLog'
 import { TASK_STEP_STATE_META } from '~/utils/tasks/meta'
 import { taskProgress } from '~/utils/tasks/progress'
+import { stepSummary } from '~/utils/tasks/steps'
 
 /*
  * The checklist at a glance: how far it is, one bar segment per step in checklist order, and
@@ -67,11 +68,7 @@ const workload = computed(() => {
 const reconciliationCount = computed(() => stateCounts.value.get('needs_reconciliation') ?? 0)
 
 function segmentTitle(step: DisplayTaskStep, index: number) {
-  const { payload } = step
-  const what = payload.kind === 'text'
-    ? payload.title
-    : `${getActionTypeMeta(payload.action).progressive} ${payload.target.entity.name}`
-  return `${index + 1}. ${what} (${TASK_STEP_STATE_META[step.state].label})`
+  return `${index + 1}. ${stepSummary(step)} (${TASK_STEP_STATE_META[step.state].label})`
 }
 </script>
 

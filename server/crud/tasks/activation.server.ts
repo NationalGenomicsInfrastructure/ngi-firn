@@ -42,7 +42,18 @@ import { resolveUserRefs, toUserRef } from '../users.server'
 import { TaskService } from './tasks.server'
 import { TaskStepService } from './steps.server'
 import { TaskConflictError, TaskNotFoundError, TaskValidationError } from './common'
-import { loadActivationsForTask } from './stepState.server'
+import {
+  type TaskRelocatingStepPayload,
+  hasDestination,
+  loadActivationsForTask,
+  orderStepsByDependency
+} from './stepState.server'
+import {
+  type InventoryStatusType,
+  isActionAllowed,
+  isPlacedStatus,
+  statusFromAction
+} from '../../../schemas/inventory/metadata'
 import { runOperation } from './operations.server'
 
 /* A hold to acquire for the activation, resolved before any resource is written. */
@@ -145,6 +156,7 @@ async function activate(
     )
   }
 
+  assertStatusesAllow(toActivate, targetDocs, parentDocs)
   const plannedClaims = planClaims(toActivate, targetDocs, parentDocs)
 
   const activationId = generateCouchDocId('actv')
@@ -269,7 +281,7 @@ export async function toDisplayActivation(
 
 /*
  * Expand the requested steps to the set that must be activated: every requested step plus the
- * transitive closure of its still-unresolved prerequisites. Completed prerequisites need no new
+ * transitive closure of its still-unresolved prerequisites, and the planned follow-ups of these. Completed prerequisites need no new
  * hold; a prerequisite in any other non-planned state blocks activation for explicit replanning.
  */
 function selectActivationSet(
@@ -307,6 +319,10 @@ function selectActivationSet(
   }
 
   for (const id of requestedStepIds) visit(id)
+  // Follow-ups come along with the step they follow, so the activation stays open until they are done.
+  for (const step of byId.values()) {
+    if (step.followUpOf && step.state === 'planned' && selected.has(step.followUpOf)) visit(step.stepId)
+  }
   return [...selected.values()].sort((a, b) => a.order - b.order)
 }
 
@@ -335,7 +351,7 @@ async function loadDestinationParents(
 ): Promise<Map<string, Container | StorageEquipment>> {
   const parentIds = steps.flatMap((step) => {
     const payload = step.payload
-    return payload.kind === 'inventory' && (payload.action === 'move' || payload.action === 'locate')
+    return payload.kind === 'inventory' && hasDestination(payload)
       ? [payload.destination.parent.ref.id]
       : []
   })
@@ -364,17 +380,64 @@ function missingResourceIds(
     const payload = step.payload
     if (payload.kind !== 'inventory') continue
     if (!targetDocs.has(payload.target.ref.id)) missing.add(payload.target.ref.id)
-    if ((payload.action === 'move' || payload.action === 'locate') && !parentDocs.has(payload.destination.parent.ref.id)) {
+    if (hasDestination(payload) && !parentDocs.has(payload.destination.parent.ref.id)) {
       missing.add(payload.destination.parent.ref.id)
     }
   }
   return [...missing]
 }
 
+/*
+ * Refuse work the inventory would reject at confirmation. The steps are walked in the order they
+ * would be carried out while the status of each object is tracked, so "place this box, then move
+ * a tube into it" or "check out, then return" can be activated together.
+ */
+function assertStatusesAllow(
+  steps: TaskStepDocument[],
+  targetDocs: Map<string, Container | InventoryItem>,
+  parentDocs: Map<string, Container | StorageEquipment>
+): void {
+  const simulated = new Map<string, InventoryStatusType>()
+  for (const [id, doc] of targetDocs) simulated.set(id, doc.status)
+  for (const [id, doc] of parentDocs) {
+    if (doc.type === 'container') simulated.set(id, doc.status)
+  }
+
+  const byId = new Map(steps.map(step => [step.stepId, step]))
+  for (const stepId of orderStepsByDependency([...byId.keys()], byId)) {
+    const payload = byId.get(stepId)!.payload
+    if (payload.kind !== 'inventory') continue
+    const targetId = payload.target.ref.id
+    const status = simulated.get(targetId)
+    if (!status) continue
+
+    const { name } = targetDocs.get(targetId)!
+    if (payload.expectedStatus && status !== payload.expectedStatus) {
+      throw new TaskValidationError(
+        `Step ${stepId} expected "${name}" to be ${payload.expectedStatus}, but it would be ${status}.`
+      )
+    }
+    if (!isActionAllowed(payload.action, status)) {
+      throw new TaskValidationError(
+        `Step ${stepId} cannot ${payload.action} "${name}", which would be ${status} at that point.`
+      )
+    }
+    if (hasDestination(payload)) {
+      const parentStatus = simulated.get(payload.destination.parent.ref.id)
+      if (parentStatus && !isPlacedStatus(parentStatus)) {
+        throw new TaskValidationError(
+          `Step ${stepId} cannot put "${name}" into "${payload.destination.parent.name}", which would be ${parentStatus} at that point.`
+        )
+      }
+    }
+    simulated.set(targetId, statusFromAction(payload.action) ?? status)
+  }
+}
+
 /* The step's payload with the grid cell reserved for its destination filled in, when one was picked. */
 function withReservedCell(step: TaskStepDocument, claims: PlannedClaim[]): TaskStepDocument['payload'] {
   const payload = step.payload
-  if (payload.kind !== 'inventory' || (payload.action !== 'move' && payload.action !== 'locate')) return payload
+  if (payload.kind !== 'inventory' || !hasDestination(payload)) return payload
   const cell = claims.find(claim => claim.stepId === step.stepId && claim.claimKind === 'gridCell')?.position
   if (!cell) return payload
   return { ...payload, destination: { ...payload.destination, position: cell } }
@@ -394,12 +457,6 @@ function planClaims(
     if (!target) {
       throw new TaskValidationError(`Target of step ${step.stepId} no longer exists in the inventory.`)
     }
-    if (payload.expectedStatus && target.status !== payload.expectedStatus) {
-      throw new TaskValidationError(
-        `Step ${step.stepId} expected its target to be ${payload.expectedStatus}, but it is ${target.status}.`
-      )
-    }
-
     claims.push({
       stepId: step.stepId,
       order: step.order,
@@ -410,7 +467,7 @@ function planClaims(
       childKind: null
     })
 
-    if (payload.action === 'move' || payload.action === 'locate') {
+    if (hasDestination(payload)) {
       const parent = parentDocs.get(payload.destination.parent.ref.id)
       if (!parent) {
         throw new TaskValidationError(`Destination of step ${step.stepId} no longer exists in the inventory.`)
@@ -428,7 +485,7 @@ function planClaims(
  */
 function planDestinationClaim(
   step: TaskStepDocument,
-  payload: Extract<TaskInventoryStepPayload, { action: 'move' | 'locate' }>,
+  payload: TaskRelocatingStepPayload,
   target: Container | InventoryItem,
   parent: Container | StorageEquipment
 ): PlannedClaim {

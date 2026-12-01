@@ -261,8 +261,8 @@ function onDialogOpenChange(open: boolean) {
         <NButton
           :label="isDispose
             ? `Dispose ${count} item${count === 1 ? '' : 's'}`
-            : isConsign ? `Consign ${count} item${count === 1 ? '' : 's'}` 
-            : `Apply to ${count} item${count === 1 ? '' : 's'}`"
+            : isConsign ? `Consign ${count} item${count === 1 ? '' : 's'}`
+              : `Apply to ${count} item${count === 1 ? '' : 's'}`"
           :btn="isDispose || isConsign ? 'soft-error hover:outline-error' : 'soft-success hover:outline-success'"
           :leading="isDispose ? 'i-lucide-trash-2' : isConsign ? 'i-lucide-send' : undefined"
           :trailing="isDispose || isConsign ? undefined : 'i-lucide-check'"

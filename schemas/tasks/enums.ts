@@ -87,10 +87,13 @@ export const taskBatchStepStatusSchema = z.enum([
  * What a user can do with a task as a whole, named after the procedures. The server tells each user
  * which of these it offers them (DisplayTask.actions).
  */
-export const taskActionSchema = z.enum(['setSharing', 'publish', 'claim', 'releaseResponsibility', 'cancel', 'archive'])
+export const taskActionSchema = z.enum(['setSharing', 'planSteps', 'publish', 'claim', 'releaseResponsibility', 'cancel', 'archive'])
+
+/* What a user can do with one step; the server tells each user which (DisplayTaskStep.actions). */
+export const taskStepActionSchema = z.enum(['edit', 'remove'])
 
 /* The inventory actions a task step can plan (dispose is item-only, enforced by the step schema). */
-export const taskInventoryActionSchema = inventoryActionSchema.extract(['checkout', 'return', 'move', 'locate', 'dispose'])
+export const taskInventoryActionSchema = inventoryActionSchema.extract(['checkout', 'return', 'move', 'locate', 'place', 'consign', 'dispose'])
 
 export type TaskVisibility = z.infer<typeof taskVisibilitySchema>
 export type TaskStatus = z.infer<typeof taskStatusSchema>
@@ -106,3 +109,4 @@ export type DisplayTaskViewerRole = z.infer<typeof taskViewerRoleSchema>
 export type TaskBatchStepStatus = z.infer<typeof taskBatchStepStatusSchema>
 export type TaskInventoryAction = z.infer<typeof taskInventoryActionSchema>
 export type TaskAction = z.infer<typeof taskActionSchema>
+export type TaskStepAction = z.infer<typeof taskStepActionSchema>

@@ -100,7 +100,7 @@ describe('taskActionsFor', () => {
   const offered = (task: TaskDocument, actor: FirnUser) => Object.keys(taskActionsFor(task, actor, [])).sort()
 
   it('offers the owner of a draft everything but claiming and releasing', () => {
-    expect(offered(shared({ status: 'draft' }), owner)).toEqual(['archive', 'cancel', 'publish', 'setSharing'])
+    expect(offered(shared({ status: 'draft' }), owner)).toEqual(['archive', 'cancel', 'planSteps', 'publish', 'setSharing'])
   })
 
   it.each(['completed', 'cancelled'] as const)('offers the owner of a %s task no cancelling', (status) => {

@@ -28,15 +28,15 @@ import {
   updatePlannedStepSchema
 } from '~~/schemas/tasks/steps'
 import type { DisplayTaskStep, TaskStepDocument } from '~~/types/productivity'
+import type { FirnUser } from '~~/types/auth'
 
 async function stepService() {
   return (await import('../../../crud/tasks/steps.server')).TaskStepService
 }
 
-/* Project stored steps (as returned by a mutation) to their client-safe form. */
-async function toDisplaySteps(steps: TaskStepDocument[]): Promise<DisplayTaskStep[]> {
-  const TaskStepService = await stepService()
-  return Promise.all(steps.map(step => TaskStepService.toDisplayStep(step)))
+/* Project stored steps (as returned by a mutation) to their client-safe form for the actor. */
+async function toDisplaySteps(actor: FirnUser, taskSlug: string, steps: TaskStepDocument[]): Promise<DisplayTaskStep[]> {
+  return (await stepService()).toDisplayStepsFor(actor, taskSlug, steps)
 }
 
 export const taskStepsRouter = createTRPCRouter({
@@ -50,14 +50,15 @@ export const taskStepsRouter = createTRPCRouter({
   add: taskProcedure
     .input(withTaskSlug(addStepsSchema))
     .mutation(async ({ input, ctx }): Promise<DisplayTaskStep[]> => {
-      return toDisplaySteps(await (await stepService()).addSteps(ctx.firnUser, input.taskSlug, input.steps))
+      const steps = await (await stepService()).addSteps(ctx.firnUser, input.taskSlug, input.steps)
+      return toDisplaySteps(ctx.firnUser, input.taskSlug, steps)
     }),
 
   update: taskProcedure
     .input(withTaskSlug(updatePlannedStepSchema))
     .mutation(async ({ input: { taskSlug, stepId, ...patch }, ctx }): Promise<DisplayTaskStep> => {
       const step = await (await stepService()).updatePlannedStep(ctx.firnUser, taskSlug, stepId, patch)
-      const [display] = await toDisplaySteps([step])
+      const [display] = await toDisplaySteps(ctx.firnUser, taskSlug, [step])
       return display!
     }),
 
@@ -65,7 +66,7 @@ export const taskStepsRouter = createTRPCRouter({
     .input(withTaskSlug(setStepDependenciesSchema))
     .mutation(async ({ input, ctx }): Promise<DisplayTaskStep> => {
       const step = await (await stepService()).setDependencies(ctx.firnUser, input.taskSlug, input.stepId, input.dependsOn)
-      const [display] = await toDisplaySteps([step])
+      const [display] = await toDisplaySteps(ctx.firnUser, input.taskSlug, [step])
       return display!
     }),
 
@@ -79,6 +80,7 @@ export const taskStepsRouter = createTRPCRouter({
   reorder: taskProcedure
     .input(withTaskSlug(reorderStepsSchema))
     .mutation(async ({ input, ctx }): Promise<DisplayTaskStep[]> => {
-      return toDisplaySteps(await (await stepService()).reorderSteps(ctx.firnUser, input.taskSlug, input.orderedStepIds))
+      const steps = await (await stepService()).reorderSteps(ctx.firnUser, input.taskSlug, input.orderedStepIds)
+      return toDisplaySteps(ctx.firnUser, input.taskSlug, steps)
     })
 })

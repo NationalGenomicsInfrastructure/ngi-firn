@@ -320,6 +320,9 @@ Task steps, activations and inventory holds interact; see `docs/tasks-and-reserv
 - Operation documents have the id `task-op:<operationId>`, so a workflow body must be resume-safe. Physical actions are deduplicated by the inventory action receipt (activation + step), not by operation id.
 - `server/crud/inventory` must not import the task services. It may import `server/crud/tasks/invalidation.server.ts`, which (with `stepState.server.ts`) avoids importing the inventory services; this prevents import cycles.
 - Permission checks for tasks belong in `server/auth/taskPolicy.ts`, not inline in services.
+- Narrow inventory step payloads with `hasDestination(payload)` (`stepState.server.ts`), never by listing actions.
+- `DisplayTaskStep.actions` is only attached by the step list and step mutations. A response that overwrites cached planned steps without it removes their controls.
+- Activation checks statuses as they would be after the earlier selected steps (`assertStatusesAllow`). Steps with `followUpOf` are activated with their origin and are not part of an unselected batch confirmation.
 - Task enums and procedure inputs are defined once, as Zod schemas in `schemas/tasks/`. Their types are `z.infer` (re-exported from `types/productivity.ts`); never add a parallel union or input interface. Only stored documents, `Display*` projections and backend-internal enums stay static.
 - The task wire format addresses inventory by kind + slug and projects by LIMS project id. Only `server/crud/tasks/references.server.ts` turns them into stored references; services take the inferred schema types.
 - Task procedures use `taskProcedure` (`server/trpc/routers/tasks/procedure.ts`), which maps domain errors to tRPC codes by error `name`. A new domain error class needs a `name` and an entry there, or it surfaces as a 500.
@@ -507,7 +510,7 @@ Full guide: `docs/ui-style.md`. Short version for new or reworked pages:
 
 - **Search/filter areas** use `<FilterBar>` (`#primary` slot for a search input, or `title`/`description`/`#actions` header for form-style filters). Do not wrap them in an `NCard`.
 - **Headings**: `<PageSectionHeading>` (`variant="rule"` for "Results" lines, `variant="section"` for categories). The display font (`font-display`, Alkatra) is only for page titles and section headings, never for names or data.
-- **Page actions**: actions on what a detail page shows go in `<PageToolbar>` under the page title (closing actions in `#end`), not in a card footer (existing inventory pages are not migrated). Ask for confirmation with `<DialogConfirmAction>`.
+- **Page actions**: actions on what a detail page shows go in `<PageToolbar>` under the page title (closing actions in `#end`), not in a card footer (existing inventory pages are not migrated). An action that extends a list on the page (adding a task step) goes right below that list instead. Ask for confirmation with `<DialogConfirmAction>`.
 - **Cards without a header** that carry the signature left edge use `<CardAccent>`. Do **not** put `border-l-8` on a bare `NCard`: Una drops the content's top padding when it expects a header, so the content touches the top edge.
 - **Project numbers** (`P.Name_45_11`) are rendered with `<ProjectNumberCircles>`. Project/entity names are regular font, `font-semibold text-primary-700 dark:text-primary-300`.
 - **Colour**: `primary-700` only for structure and state (left edge, active chips, main action, links). Open = blue, closed = gray. Always pair state colour with text or an icon.

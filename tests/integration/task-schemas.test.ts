@@ -79,6 +79,6 @@ describe('task schemas', () => {
 describe('enum schemas', () => {
   it('exposes the value lists the client renders', () => {
     expect(taskViewerRoleSchema.options).toEqual(['owner', 'responsible', 'viewer', 'public'])
-    expect(taskInventoryActionSchema.options).toEqual(['checkout', 'return', 'move', 'locate', 'dispose'])
+    expect(taskInventoryActionSchema.options).toEqual(['checkout', 'return', 'move', 'locate', 'place', 'consign', 'dispose'])
   })
 })

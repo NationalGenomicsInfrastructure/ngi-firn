@@ -8,10 +8,14 @@ import type { DisplayTaskStep } from '~~/types/productivity'
  */
 
 const props = withDefaults(defineProps<{
+  taskSlug: string
   steps: DisplayTaskStep[]
   loading?: boolean
+  /* Whether the server offers the user to plan this task's steps (task.actions.planSteps). */
+  canPlan?: boolean
 }>(), {
-  loading: false
+  loading: false,
+  canPlan: false
 })
 
 interface TaskStepRow {
@@ -42,12 +46,13 @@ function column(id: string, header: string, tableCell = 'align-top py-3'): Colum
   return { id, header, accessorKey: 'stepId', meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell } } }
 }
 
-const columns: ColumnDef<TaskStepRow>[] = [
+const columns = computed((): ColumnDef<TaskStepRow>[] => [
   column('number', '#', 'align-top py-3 w-10 font-semibold text-muted'),
   column('step', 'Step', 'align-top py-3 min-w-72 whitespace-normal'),
   column('location', 'Where', 'align-top py-3 min-w-48 whitespace-normal'),
-  column('state', 'State', 'align-top py-3 min-w-36 whitespace-normal')
-]
+  column('state', 'State', 'align-top py-3 min-w-36 whitespace-normal'),
+  ...(props.canPlan ? [column('actions', '', 'align-top py-2 w-px')] : [])
+])
 </script>
 
 <template>
@@ -79,6 +84,14 @@ const columns: ColumnDef<TaskStepRow>[] = [
 
       <template #state-cell="{ cell }">
         <TaskStepProgress :step="cell.row.original.step" />
+      </template>
+
+      <template #actions-cell="{ cell }">
+        <TaskStepActions
+          :task-slug="taskSlug"
+          :steps="steps"
+          :step="cell.row.original.step"
+        />
       </template>
     </NTable>
   </section>

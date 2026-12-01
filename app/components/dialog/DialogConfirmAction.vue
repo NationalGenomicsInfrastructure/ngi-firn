@@ -14,13 +14,16 @@ const props = withDefaults(defineProps<{
   confirmBtn?: string
   loading?: boolean
   disabled?: boolean
+  /* Show the trigger as a bare icon; `triggerLabel` then only names it for screen readers. */
+  iconOnly?: boolean
   /* Performs the confirmed action; a rejected promise keeps the dialog open. */
   action: () => Promise<unknown>
 }>(), {
   triggerBtn: 'soft-gray hover:outline-gray',
   confirmBtn: 'solid-primary',
   loading: false,
-  disabled: false
+  disabled: false,
+  iconOnly: false
 })
 
 const isOpen = ref(false)
@@ -45,10 +48,12 @@ async function confirm() {
   >
     <template #trigger>
       <NButton
-        size="sm"
+        :size="iconOnly ? 'xs' : 'sm'"
         :btn="triggerBtn"
-        :leading="icon"
-        :label="triggerLabel"
+        :icon="iconOnly"
+        :leading="iconOnly ? undefined : icon"
+        :label="iconOnly ? icon : triggerLabel"
+        :aria-label="triggerLabel"
         :disabled="disabled"
       />
     </template>

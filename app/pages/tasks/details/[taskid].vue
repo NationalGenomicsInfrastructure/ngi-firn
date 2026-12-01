@@ -101,8 +101,16 @@ useHead(() => ({
           />
           <TableTaskSteps
             v-if="steps || stepsStatus === 'loading'"
+            :task-slug="task.slug"
+            :can-plan="!!task.actions.planSteps"
             :steps="steps ?? []"
             :loading="!steps"
+          />
+          <!-- Next to the list it extends, not among the actions on the whole task. -->
+          <DialogTaskStep
+            v-if="task.actions.planSteps && steps"
+            :task-slug="task.slug"
+            :steps="steps"
           />
         </section>
       </div>

@@ -2,7 +2,7 @@
 
 In the Firn application, a task is a shareable checklist of work - mostly for the lab. It could be a whole protocol, but the typical use case is a collection of inventory items that needs to be physically handled. Tasks allow creating plans at your desk and carry them out with gloves on without any or only a brief computer interaction. The realization is simply confirmed afterwards.
 
-A task consists of one or multiple steps. A step is either an inventory action (`checkout`, `return`, `move`, `locate` or `dispose` one object) or a free-text ToDo. Steps have a checklist order and can depend on other steps of the same task.
+A task consists of one or multiple steps. A step is either an inventory action (`checkout`, `return`, `move`, `locate`, `place`, `consign` or `dispose` one object) or a free-text ToDo. Steps have a checklist order and can depend on other steps of the same task.
 
 Planning the steps of a task changes nothing in the inventory yet. Somebody else may still use the space for another purpose, in which case a different destination is proposed. To carry out steps, someone activates the task. Now the activation reserves the objects and destinations involved, so nobody else can work on them and the inventory record changes when the physical work is confirmed.
 
@@ -50,7 +50,7 @@ An activation is one person's commitment to carry out a task with a chosen set o
 
 The owner or a responsible user picks planned steps of an open task. Unfinished prerequisites are added automatically, as long as they are still `planned`. A prerequisite that was skipped or cancelled, or that is held by another activation, blocks the activation.
 
-Activation succeeds for all selected steps or for none. It is refused if an object is already reserved by another activation, if a destination cannot take the object or has no free room, or if an object does not have the status the step expects. If an object or destination has been deleted, the affected steps are cancelled and you have to activate the rest again.
+Activation succeeds for all selected steps or for none. It is refused if an object is already reserved by another activation, if a destination cannot take the object or has no free room, if the inventory would reject an action in the object's status (for example moving a lost object, or putting something into a box that is not stored), or if an object does not have the status the step expects. Statuses are followed through the selected steps in the order they would be carried out, so "check out, then return" can be activated together. If an object or destination has been deleted, the affected steps are cancelled and you have to activate the rest again.
 
 On success, the selected steps become `held`, their definition is frozen, and the person who activated them is the executor.
 
@@ -72,7 +72,7 @@ Only the executor can confirm or skip steps.
 
 Confirming a step performs its inventory action and records who confirmed it, when the work was done, when it was recorded, and how it was reported (`scanner`, `paper` or `online`). The last of these is a label supplied by the client. A free-text step is simply marked done.
 
-A batch confirmation takes all held steps of an activation, or a chosen subset, and works through them in dependency order. It reports a result per step, and one failure does not stop the others. One source and one time apply to the whole batch.
+A batch confirmation takes all held steps of an activation (except receipt confirmations), or a chosen subset, and works through them in dependency order. It reports a result per step, and one failure does not stop the others. One source and one time apply to the whole batch.
 
 Skipping records that the work was not done. The inventory stays as it was and the reservation is released. Steps that depend on a skipped step can no longer be confirmed, so skip them too or cancel the activation.
 
@@ -102,7 +102,11 @@ The executor of an `active` activation can pass it to the owner or a responsible
 | `skipped` | Deliberately not done | Final |
 | `cancelled` | Abandoned with its activation, or its inventory was deleted | Final |
 
-A resolved step cannot be returned to `planned`. To redo the work, the owner adds a new step and points any planned step that depended on the old one at the new one. Only planned steps can be edited or removed, and a step that others depend on cannot be removed until those dependencies are changed.
+A resolved step cannot be returned to `planned`. To redo the work, the owner adds a new step and points any planned step that depended on the old one at the new one. Only planned steps can be edited or removed, and a step that others depend on cannot be removed until those dependencies are changed. A completed, cancelled or archived task allows no step changes at all: no adding, editing, removing or reordering.
+
+### Confirming a receipt
+
+A consignment needs a note naming the recipient. When one is planned, Firn adds a to-do "Confirm receipt of …" that depends on it. The to-do is activated together with the consignment, so the activation stays open until somebody ticks it. Confirming a whole batch leaves it open; it is only confirmed when selected explicitly. If it is not wanted, the owner can remove it while it is planned. Removing the consignment removes it too. If the consignment is skipped, skip the to-do as well.
 
 ## Roles
 
@@ -153,12 +157,12 @@ No administrator override exists for tasks. Only the owner can manage a task or 
 ## A freezer run from start to finish
 
 1. You create a task. It is a private draft unless you choose otherwise, and you are its owner.
-2. You add the steps, for example moving twelve tubes to a new box, plus a ToDo to label that box.
+2. You add the steps. On the task page, the toolbar adds to-dos (for example to label a new box), and each planned step can be edited, moved up or down, and removed there.
 3. You publish the task, which makes it `open`.
 4. Before going to the freezer, you activate the steps. Firn reserves the tubes and the destination cells, and you become the executor of this activation.
 5. You do the physical work.
 6. Back at a computer, you first skip whatever you did not do.
-7. You confirm the rest, all at once or one by one. A batch confirmation without a selection counts every step that is still held as done, which is why skipping comes first. For work done from a paper list, the confirmation can be marked `paper` and carry the earlier time at which the work happened. The activation is finished once no step is left unresolved.
+7. You confirm the rest, all at once or one by one. A batch confirmation without a selection counts every step that is still held as done (except receipt confirmations), which is why skipping comes first. For work done from a paper list, the confirmation can be marked `paper` and carry the earlier time at which the work happened. The activation is finished once no step is left unresolved.
 8. You archive the task to take it off the task lists.
 
 An open task can be activated by its owner or a responsible user. If it is public and nobody is responsible for it, it also appears in the pool of unclaimed tasks.

@@ -10,6 +10,7 @@
  * the task services use it to record outcomes, and the inventory services reach it (through
  * invalidation.server.ts) when a delete has to cancel task steps, without creating an import cycle.
  */
+import { isRelocatingAction, type RelocatingAction } from '../../../schemas/inventory/metadata'
 import { couchDB, isCouchConflict } from '../../database/couchdb'
 import type {
   TaskActivationDocument,
@@ -58,6 +59,35 @@ export function isTerminalStepState(state: TaskStepState): boolean {
 /* A step that has not reached a terminal state: it may still be activated, executed or reconciled. */
 export function isOpenStepState(state: TaskStepState): boolean {
   return !isTerminalStepState(state)
+}
+
+/* An inventory step that puts its target somewhere (move, locate, place). */
+export type TaskRelocatingStepPayload = Extract<TaskInventoryStepPayload, { action: RelocatingAction }>
+
+export function hasDestination(payload: TaskInventoryStepPayload): payload is TaskRelocatingStepPayload {
+  return isRelocatingAction(payload.action)
+}
+
+/* Order step ids so each step follows its in-set prerequisites; checklist order breaks ties. */
+export function orderStepsByDependency(stepIds: string[], stepById: Map<string, TaskStepDocument>): string[] {
+  const inSet = new Set(stepIds)
+  const byChecklist = (a: string, b: string) => (stepById.get(a)?.order ?? 0) - (stepById.get(b)?.order ?? 0)
+  const ordered: string[] = []
+  const placed = new Set<string>()
+  const visiting = new Set<string>()
+
+  const visit = (id: string): void => {
+    if (placed.has(id) || visiting.has(id)) return
+    visiting.add(id)
+    const deps = (stepById.get(id)?.dependsOn ?? []).filter(dep => inSet.has(dep)).sort(byChecklist)
+    for (const dep of deps) visit(dep)
+    visiting.delete(id)
+    placed.add(id)
+    ordered.push(id)
+  }
+
+  for (const id of [...stepIds].sort(byChecklist)) visit(id)
+  return ordered
 }
 
 /* The payload frozen into the activation for this step (falls back to the step for safety). */
@@ -109,7 +139,7 @@ export async function releaseStepHolds(
   generation: number,
   operationId: string | null
 ): Promise<void> {
-  if (payload.action === 'move' || payload.action === 'locate') {
+  if (hasDestination(payload)) {
     await releaseIgnoringMissing(() =>
       releaseParentClaimsForStep(payload.destination.parent.ref.id, { activationId, stepId })
     )

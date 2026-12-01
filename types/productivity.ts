@@ -5,6 +5,7 @@ import type { InventoryStatusType } from '../schemas/inventory/metadata'
 import type {
   DisplayTaskViewerRole,
   TaskAction,
+  TaskStepAction,
   TaskActivationState,
   TaskBatchStepStatus,
   TaskExecutionSource,
@@ -157,6 +158,21 @@ export interface TaskInventoryLocatePayload extends TaskInventoryStepBase {
   destination: TaskInventoryDestination
 }
 
+/* Place (store an expected object for the first time) requires a destination. */
+export interface TaskInventoryPlacePayload extends TaskInventoryStepBase {
+  action: 'place'
+  targetKind: 'container' | 'item'
+  target: TaskInventoryObjectRef<Container | InventoryItem>
+  destination: TaskInventoryDestination
+}
+
+/* Consign has no destination; `notes` names the recipient. */
+export interface TaskInventoryConsignPayload extends TaskInventoryStepBase {
+  action: 'consign'
+  targetKind: 'container' | 'item'
+  target: TaskInventoryObjectRef<Container | InventoryItem>
+}
+
 /*
  * Dispose is item-only by construction: `targetKind` is fixed to 'item' and the target is an
  * InventoryItem, so an attempt to model container disposal fails typechecking. No destination.
@@ -177,6 +193,8 @@ export type TaskInventoryStepPayload
     | TaskInventoryReturnPayload
     | TaskInventoryMovePayload
     | TaskInventoryLocatePayload
+    | TaskInventoryPlacePayload
+    | TaskInventoryConsignPayload
     | TaskInventoryDisposePayload
 
 /* Free-text ToDo step, optionally annotated with contextual (non-reserving) references. */
@@ -284,6 +302,11 @@ export interface TaskStepDocument extends BaseDocument {
   payload: TaskStepPayload
   state: TaskStepState
   definitionVersion: number
+  /*
+   * Set on a step the server added to follow up another one (the receipt of a consignment): it is
+   * activated together with that step and only confirmed when explicitly selected.
+   */
+  followUpOf?: string
   outcome: TaskStepOutcome | null
   createdAt: string
   updatedAt: string
@@ -495,9 +518,17 @@ export interface DisplayTaskStep {
   state: TaskStepState
   definitionVersion: number
   outcome: DisplayTaskStepOutcome | null
+  /*
+   * What the requesting user may do with the step. Absent means nothing is offered, as in the
+   * responses of activation and execution, whose steps can no longer be changed.
+   */
+  actions?: TaskStepAllowedActions
   createdAt: string
   updatedAt: string
 }
+
+/* Only the offered actions are present. Decided by the server (server/auth/taskPolicy.ts). */
+export type TaskStepAllowedActions = Partial<Record<TaskStepAction, TaskActionState>>
 
 /* An action the requesting user is offered on a task. */
 export interface TaskActionState {

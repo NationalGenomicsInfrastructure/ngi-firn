@@ -12,7 +12,8 @@ import {
  * Step definitions as a client submits them. Inventory objects are addressed by kind + slug; the
  * server resolves them to stored references and captures display snapshots (name, path) when the
  * step is planned. Impossible action/target combinations are rejected here: `dispose` takes items
- * only, `move`/`locate` require a destination, and destinations are never rooms.
+ * only, `move`/`locate`/`place` require a destination, `consign` requires a note, and destinations
+ * are never rooms.
  */
 
 const slugSchema = z.string().trim().min(1, { message: 'Inventory identifier is required' })
@@ -50,6 +51,19 @@ export const inventoryStepPayloadInputSchema = z.discriminatedUnion('action', [
     action: z.literal('locate'),
     target: containerOrItemTargetSchema,
     destination: taskDestinationInputSchema
+  }),
+  z.object({
+    ...inventoryStepBase,
+    action: z.literal('place'),
+    target: containerOrItemTargetSchema,
+    destination: taskDestinationInputSchema
+  }),
+  z.object({
+    ...inventoryStepBase,
+    action: z.literal('consign'),
+    target: containerOrItemTargetSchema,
+    /* The inventory refuses a consignment without a note naming the recipient. */
+    notes: z.string().trim().min(1, { message: 'A consignment needs a note naming the recipient' })
   }),
   z.object({ ...inventoryStepBase, action: z.literal('dispose'), target: itemTargetSchema })
 ])

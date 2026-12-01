@@ -4,7 +4,7 @@ import type { BarcodedDocument, BarcodeLookupHit } from './barcodes.server'
 import { activeReservationOwnerId, reservationBlockedMessage } from './logging.server'
 import { parseBarcode } from '~~/schemas/inventory/barcode'
 import {
-  allowedActionsForStatus,
+  isActionAllowed,
   isPlacedStatus,
   isRelocatingAction,
   placementActionFor,
@@ -555,17 +555,9 @@ function isImplicitPlacement(hits: BarcodeLookupHit[]): boolean {
     isActionable(hit.doc) && placementActionFor(hit.doc.status) === 'place')
 }
 
-/*
- * Why an action cannot be applied to a target in its current status, or null when it can.
- *
- * `move` is a dedicated workflow that appears in no row of the status/action matrix, so it is
- * judged by whether the object is stored at all. Everything else is judged by the matrix.
- */
+/* Why an action cannot be applied to a target in its current status, or null when it can. */
 function actionRefusal(action: InventoryActionType, doc: ActionableDocument): string | null {
-  const allowed = action === 'move'
-    ? isPlacedStatus(doc.status)
-    : allowedActionsForStatus(doc.status).includes(action)
-  if (allowed) return null
+  if (isActionAllowed(action, doc.status)) return null
 
   const placement = placementActionFor(doc.status)
   if (placement && isRelocatingAction(action)) {

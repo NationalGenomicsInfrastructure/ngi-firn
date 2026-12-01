@@ -166,3 +166,11 @@ export function requiresLogComment(action: InventoryActionType): boolean {
 export function canLeaveWithContainer(status: InventoryStatusType): boolean {
   return status !== 'in_use' && allowedActionsForStatus(status).includes('consign')
 }
+
+/*
+ * Whether an action can be applied to an object in a status. `move` is a dedicated workflow that
+ * appears in no row of the status/action matrix, so it is judged by whether the object is stored.
+ */
+export function isActionAllowed(action: InventoryActionType, status: InventoryStatusType): boolean {
+  return action === 'move' ? isPlacedStatus(status) : allowedActionsForStatus(status).includes(action)
+}

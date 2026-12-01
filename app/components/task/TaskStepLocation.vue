@@ -22,6 +22,8 @@ const ORIGIN_LABELS: Record<TaskInventoryAction, string> = {
   return: 'In',
   move: 'From',
   locate: 'Last seen in',
+  place: 'Currently in',
+  consign: 'In',
   dispose: 'In'
 }
 

@@ -46,6 +46,8 @@ import { runOperation } from './operations.server'
 import { invalidateStepsForDeletedResource } from './invalidation.server'
 import {
   executablePayload,
+  hasDestination,
+  orderStepsByDependency,
   refreshActivationState,
   releaseStepHolds,
   writeStepOutcome
@@ -332,7 +334,9 @@ async function confirmBatch(
   const targetIds = orderStepsByDependency(
     activation.manifest
       .map(e => e.stepId)
-      .filter(id => !requested || requested.has(id)),
+      // A follow-up (e.g. confirming a receipt) is only done when someone says so, so confirming
+      // "everything" leaves it open.
+      .filter(id => requested ? requested.has(id) : !stepById.get(id)?.followUpOf),
     stepById
   )
 
@@ -402,33 +406,6 @@ function firstUnresolvedDependency(
   return null
 }
 
-/* Topologically order step ids so each step follows its in-set prerequisites; order breaks ties. */
-function orderStepsByDependency(stepIds: string[], stepById: Map<string, TaskStepDocument>): string[] {
-  const inSet = new Set(stepIds)
-  const ordered: string[] = []
-  const placed = new Set<string>()
-  const visiting = new Set<string>()
-
-  const visit = (id: string): void => {
-    if (placed.has(id) || visiting.has(id)) return
-    visiting.add(id)
-    const step = stepById.get(id)
-    if (step) {
-      const deps = [...step.dependsOn].filter(d => inSet.has(d))
-      deps.sort((a, b) => (stepById.get(a)?.order ?? 0) - (stepById.get(b)?.order ?? 0))
-      for (const dep of deps) visit(dep)
-    }
-    visiting.delete(id)
-    placed.add(id)
-    ordered.push(id)
-  }
-
-  for (const id of [...stepIds].sort((a, b) => (stepById.get(a)?.order ?? 0) - (stepById.get(b)?.order ?? 0))) {
-    visit(id)
-  }
-  return ordered
-}
-
 /*
  * A confirmation requires every prerequisite to have genuinely completed. A skipped prerequisite is
  * not treated as physically performed, so downstream confirmation is blocked for replan or skip.
@@ -462,7 +439,7 @@ async function currentSlug(id: string, label: string): Promise<string> {
 /* The id of the first inventory document (target, then destination) a payload refers to that is gone. */
 async function firstMissingResource(payload: TaskInventoryStepPayload): Promise<string | null> {
   const ids = [payload.target.ref.id]
-  if (payload.action === 'move' || payload.action === 'locate') ids.push(payload.destination.parent.ref.id)
+  if (hasDestination(payload)) ids.push(payload.destination.parent.ref.id)
   for (const id of ids) {
     if (!(await couchDB.getDocument(id))) return id
   }
@@ -478,7 +455,7 @@ async function applyInventoryAction(
   const targetSlug = await currentSlug(payload.target.ref.id, 'target')
   const note = payload.notes ?? null
 
-  if (payload.action === 'move' || payload.action === 'locate') {
+  if (hasDestination(payload)) {
     // The destination claim stays in place while the child is written: the inventory services let
     // this step (and only this step) pass its own reservation via the execution context. It is
     // released by the caller after the move has committed, so a failed move keeps its reservation.
@@ -488,17 +465,19 @@ async function applyInventoryAction(
     if (payload.targetKind === 'item') {
       const moveInput = { itemSlug: [targetSlug], newParentSlug: parentSlug, newParentKind: parentKind, position, logComment: note }
       if (payload.action === 'move') await ItemService.moveItem(moveInput, actor, execution)
-      else await ItemService.locateItem(moveInput, actor, execution)
+      else if (payload.action === 'locate') await ItemService.locateItem(moveInput, actor, execution)
+      else await ItemService.placeItem(moveInput, actor, execution)
     }
     else {
       const moveInput = { containerSlug: [targetSlug], newParentSlug: parentSlug, newParentKind: parentKind, position, logComment: note }
       if (payload.action === 'move') await ContainerService.moveContainer(moveInput, actor, execution)
-      else await ContainerService.locateContainer(moveInput, actor, execution)
+      else if (payload.action === 'locate') await ContainerService.locateContainer(moveInput, actor, execution)
+      else await ContainerService.placeContainer(moveInput, actor, execution)
     }
     return
   }
 
-  // checkout / return / dispose are recorded through the alter service.
+  // checkout / return / consign / dispose are recorded through the alter service.
   if (payload.targetKind === 'item') {
     await ItemService.alterItem(
       { itemSlug: [targetSlug], performedAction: payload.action, logComment: note },

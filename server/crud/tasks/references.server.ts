@@ -115,12 +115,14 @@ export async function resolveStepPayload(input: StepPayloadInput): Promise<TaskS
       return { ...base, action: 'dispose', targetKind: 'item', target: await snapshotObjectRef(item, false) }
     }
     case 'checkout':
-    case 'return': {
+    case 'return':
+    case 'consign': {
       const target = await requireInventoryDoc(input.target.kind, input.target.slug) as Container | InventoryItem
       return { ...base, action: input.action, targetKind: input.target.kind, target: await snapshotObjectRef(target, false) }
     }
     case 'move':
-    case 'locate': {
+    case 'locate':
+    case 'place': {
       const target = await requireInventoryDoc(input.target.kind, input.target.slug) as Container | InventoryItem
       const destination = await requireInventoryDoc(input.destination.kind, input.destination.slug)
       // The schema already limits the destination kind; this guards typed callers that bypass it.

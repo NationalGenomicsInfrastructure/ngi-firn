@@ -13,7 +13,9 @@ import type {
   DisplayTaskViewerRole,
   TaskActivationDocument,
   TaskAllowedActions,
-  TaskDocument
+  TaskDocument,
+  TaskStepAllowedActions,
+  TaskStepDocument
 } from '../../types/productivity'
 import { AuthorizationError, ForbiddenError } from './errors'
 
@@ -170,6 +172,67 @@ function cancelRefusal(task: Pick<TaskDocument, 'status' | 'archivedAt'>): Refus
   return null
 }
 
+function planStepsRefusal(task: TaskDocument, actor: FirnUser): Refusal {
+  if (!isTaskOwner(task, actor)) return 'Only the task owner can manage this task.'
+  if (task.archivedAt) return 'Steps of an archived task can no longer be changed.'
+  if (isTaskClosed(task)) return `Steps of a ${task.status} task can no longer be changed.`
+  return null
+}
+
+/* Throw unless the actor may add, change, remove and reorder the task's steps. */
+export function assertCanPlanSteps(task: TaskDocument, actor: FirnUser): void {
+  assertCanReadTask(task, actor)
+  throwIfRefused(planStepsRefusal(task, actor))
+}
+
+/* What the rules about one step need to know about it and its siblings. */
+type PlannedStep = Pick<TaskStepDocument, 'stepId' | 'order' | 'state' | 'dependsOn' | 'followUpOf'>
+
+function stepEditRefusal(step: PlannedStep): Refusal {
+  if (step.state !== 'planned') return 'Only planned steps can be edited; create a corrective step instead.'
+  return null
+}
+
+/* The steps removed together with `step`: itself and the follow-ups the server added to it. */
+export function stepsRemovedWith<T extends PlannedStep>(step: T, siblings: T[]): T[] {
+  return [step, ...siblings.filter(other => other.followUpOf === step.stepId && other.state === 'planned')]
+}
+
+/* Removing a step that others depend on would leave their prerequisites dangling. */
+function stepRemovalRefusal(step: PlannedStep, siblings: PlannedStep[]): Refusal {
+  if (step.state !== 'planned') return 'Only unexecuted planned steps can be removed; cancel executed work instead.'
+  const removed = new Set(stepsRemovedWith(step, siblings).map(other => other.stepId))
+  const checklist = [...siblings].sort((a, b) => a.order - b.order)
+  const dependents = checklist.flatMap((other, index) =>
+    !removed.has(other.stepId) && other.dependsOn.some(id => removed.has(id)) ? [`#${index + 1}`] : [])
+  if (dependents.length === 0) return null
+  return `This step is required by ${dependents.join(', ')}. Change those prerequisites first.`
+}
+
+/* Throw unless the step's definition may still be changed. */
+export function assertStepCanBeEdited(step: PlannedStep): void {
+  throwIfRefused(stepEditRefusal(step))
+}
+
+/* Throw unless the step may be removed; `siblings` are all steps of its task. */
+export function assertStepCanBeRemoved(step: PlannedStep, siblings: PlannedStep[]): void {
+  throwIfRefused(stepRemovalRefusal(step, siblings))
+}
+
+/* The actions to offer the actor on one step; `siblings` are all steps of its task. */
+export function stepActionsFor(
+  task: TaskDocument,
+  actor: FirnUser,
+  step: PlannedStep,
+  siblings: PlannedStep[]
+): TaskStepAllowedActions {
+  if (!canReadTask(task, actor) || planStepsRefusal(task, actor) !== null || stepEditRefusal(step) !== null) return {}
+  return {
+    edit: { blockedReason: null },
+    remove: { blockedReason: stepRemovalRefusal(step, siblings) }
+  }
+}
+
 /* Throw unless the actor may claim the task from the pool (the "already claimed" check is the caller's CAS). */
 export function assertCanClaimTask(task: TaskDocument, actor: FirnUser): void {
   throwIfRefused(claimRefusal(task, actor))
@@ -242,6 +305,8 @@ export function taskActionsFor(
   const ready = { blockedReason: null }
 
   if (claimRefusal(task, actor) === null && !isTaskClaimed(task)) actions.claim = ready
+
+  if (planStepsRefusal(task, actor) === null) actions.planSteps = ready
 
   if (releaseRefusal(task, actor) === null) {
     const remaining = task.responsibleUsers.filter(r => r.id !== actor._id)
