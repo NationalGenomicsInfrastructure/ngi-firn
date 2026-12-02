@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { user, session, clear } = useUserSession()
 const route = useRoute()
+const { showSuccess } = useFirnToast()
 
 // Display of success messages is disabled in this component to prevent duplicate messages
 // and defer the display to the /firn page.
@@ -36,6 +37,9 @@ onMounted(() => {
   // reset authStatus to undefined to prevent lingering authStatus
   if (session.value?.authStatus) {
     session.value.authStatus = undefined
+  }
+  if (route.query.notice === 'github-unlinked') {
+    nextTick(() => showSuccess('Your GitHub account has been unlinked from your Firn account.', 'GitHub account unlinked'))
   }
 })
 

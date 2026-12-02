@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { clear, user: sessionUser } = useUserSession()
+const { user: sessionUser } = useUserSession()
+const { logout } = useLogout()
 
 const user = computed(() => {
   return {
@@ -35,8 +36,7 @@ const navs = [
     label: 'Log out',
     leading: 'i-lucide-log-out',
     onClick: () => {
-      clear()
-      navigateTo('/')
+      logout()
     }
   }
 ]

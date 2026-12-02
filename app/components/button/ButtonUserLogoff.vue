@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { clear, user: sessionUser } = useUserSession()
+const { user: sessionUser } = useUserSession()
+const { logout } = useLogout()
 
 const user = computed(() => {
   return {
@@ -16,7 +17,7 @@ const user = computed(() => {
     class="rounded-full"
     label="Logout"
     trailing="i-lucide-power"
-    @click="clear(); navigateTo('/')"
+    @click="logout()"
   >
     <template #leading>
       <NAvatar

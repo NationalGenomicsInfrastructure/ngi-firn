@@ -81,16 +81,19 @@ export const unlinkGitHubUserSelf = defineMutation(() => {
     onSuccess(response) {
       // Update the cached user data
       const queryCache = useQueryCache()
-      const { clear, user: sessionUser } = useUserSession()
+      const { user: sessionUser } = useUserSession()
+      const { logout } = useLogout()
       const unlinkedSelfUser = response as DisplayUserToAdmin
       queryCache.cancelQueries({ key: USERS_QUERY_KEYS.self(), exact: true })
       queryCache.setQueryData(USERS_QUERY_KEYS.self(), unlinkedSelfUser)
 
       // If the user is logged in with GitHub, log out and redirect to the login page
-      showSuccess(`Your GitHub account has been unlinked from your Firn account.`, `GitHub account unlinked`)
       if (sessionUser.value?.provider === 'github') {
-        clear()
-        navigateTo('/')
+        // Logging out reloads the page, so the login page shows the confirmation.
+        logout('/?notice=github-unlinked')
+      }
+      else {
+        showSuccess(`Your GitHub account has been unlinked from your Firn account.`, `GitHub account unlinked`)
       }
     }
   })

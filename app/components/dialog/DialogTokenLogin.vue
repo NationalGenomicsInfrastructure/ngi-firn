@@ -3,7 +3,7 @@ import { toTypedSchema } from '@vee-validate/zod'
 import { validateFirnUserTokenSchema } from '~~/schemas/tokens'
 import type { DetectedCode, ZxingReaderInstance } from '../../../types/barcode'
 
-const { loggedIn, fetch: fetchUserSession, clear: clearUserSession } = useUserSession()
+const { loggedIn, clear: clearUserSession } = useUserSession()
 const { showError, showWarning } = useFirnToast()
 
 const enableDetection = ref(true)
@@ -124,8 +124,8 @@ const onSubmit = handleSubmit(async (values) => {
       }
     })
 
-    await fetchUserSession()
-    await navigateTo('/scan')
+    // A full page load, like after OAuth, so nothing cached for an earlier user carries over.
+    await navigateTo('/scan', { external: true })
   }
   catch (error) {
     console.error(error)
