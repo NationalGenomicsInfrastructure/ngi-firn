@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relocationSteps } from '~/utils/tasks/planning'
 import { placementActionFor } from '~~/schemas/inventory/metadata'
 import { getActionTypeMeta } from '~/utils/inventory/actionLog'
 import { useQuery as useQueryColada } from '@pinia/colada'
@@ -14,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{ done: [] }>()
 
 const { showError } = useFirnToast()
+const { isPlanning, plan, isAddingSteps } = usePlanningSession()
 
 const FORM_LABEL_STYLE = 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium'
 
@@ -103,6 +105,13 @@ async function handleLocate() {
   newParentSlug = slug
 
   try {
+    if (isPlanning.value) {
+      await plan(relocationSteps(action.value, 'item', slugs.value, { kind: newParentKind!, slug: newParentSlug! }))
+      isOpen.value = false
+      emit('done')
+      return
+    }
+
     const result = await locateItemsAsync({
       action: action.value,
       itemSlug: slugs.value,
@@ -125,14 +134,16 @@ async function handleLocate() {
 <template>
   <NDialog
     :open="isOpen"
-    :title="`${verb} item${count === 1 ? '' : 's'}`"
-    :description="`Store the ${unplacedAdjective} item${count === 1 ? '' : 's'} by selecting a destination.`"
+    :title="isPlanning ? `Plan ${verb.toLowerCase()}` : `${verb} item${count === 1 ? '' : 's'}`"
+    :description="isPlanning
+      ? `Pick where the ${unplacedAdjective} item${count === 1 ? '' : 's'} will be stored.`
+      : `Store the ${unplacedAdjective} item${count === 1 ? '' : 's'} by selecting a destination.`"
     :una="{ dialogContent: '!w-[90vw] !max-w-[42rem]' }"
     @update:open="onDialogOpenChange"
   >
     <template #trigger>
       <NButton
-        :label="count === 1 ? verb : `${verb} (${count})`"
+        :label="`${isPlanning ? `Plan ${verb.toLowerCase()}` : verb}${count === 1 ? '' : ` (${count})`}`"
         size="sm"
         btn="soft-success hover:outline-success"
         leading="i-lucide-map-pin"
@@ -140,7 +151,17 @@ async function handleLocate() {
     </template>
 
     <div class="p-4 space-y-4">
-      <p class="text-muted text-sm">
+      <p
+        v-if="isPlanning"
+        class="text-muted text-sm"
+      >
+        Planning to store <span class="font-semibold">{{ count }}</span> {{ unplacedAdjective }} item{{ count === 1 ? '' : 's' }}.
+        The steps are added to your task; nothing is changed yet.
+      </p>
+      <p
+        v-else
+        class="text-muted text-sm"
+      >
         Storing <span class="font-semibold">{{ count }}</span> {{ unplacedAdjective }} item{{ count === 1 ? '' : 's' }} and making
         {{ count === 1 ? 'it' : 'them' }} <span class="font-semibold">available</span>.
       </p>
@@ -187,11 +208,11 @@ async function handleLocate() {
           />
         </NDialogClose>
         <NButton
-          :label="`Place ${count} item${count === 1 ? '' : 's'}`"
+          :label="isPlanning ? `Add ${count} step${count === 1 ? '' : 's'}` : `Place ${count} item${count === 1 ? '' : 's'}`"
           btn="soft-success hover:outline-success"
           trailing="i-lucide-map-pin"
           :disabled="isLocateDisabled"
-          :loading="isLoading"
+          :loading="isLoading || isAddingSteps"
           @click="handleLocate"
         />
       </div>

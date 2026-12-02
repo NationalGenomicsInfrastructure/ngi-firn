@@ -4,6 +4,7 @@ import type { ContainerCapacityEntry } from '~~/schemas/inventory/container'
 import type { AcceptedChildCapacity } from '~~/types/inventory'
 import type { GridOccupancyCell } from '~~/server/crud/inventory/grid.server'
 import { useGridDrag, type GridDragPayload, type GridDropDetail } from '~/composables/useGridDrag'
+import { useIsPlanning } from '~/composables/usePlanningSession'
 import { getChildTypeMeta } from '~/utils/inventory/item'
 import { containerCapacitySummaryQuery, gridOccupancyQuery } from '~/utils/queries/inventory/containers'
 import { cellKey, gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
@@ -20,6 +21,7 @@ const props = defineProps<{
 }>()
 
 const { showError } = useFirnToast()
+const isPlanning = useIsPlanning()
 const router = useRouter()
 
 const gridEntry = computed(() => {
@@ -337,7 +339,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
       <!-- Grid -->
       <div class="flex-[1.2] basis-96 min-w-0 space-y-4 p-6">
         <p class="text-muted">
-          Hover a cell for its occupant. Drag an occupied cell onto a free slot to move it.
+          Hover a cell for its occupant. Drag an occupied cell onto a free slot to {{ isPlanning ? 'plan its move' : 'move it' }}.
         </p>
 
         <NTabs

@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { useMounted } from '@vueuse/core'
-import { useStoredPlanningSession } from '~/composables/usePlanningSession'
+import { useIsPlanning } from '~/composables/usePlanningSession'
 
 /* Tells at the top of a form that it cannot be submitted while this tab plans a task. */
-const session = useStoredPlanningSession()
-const isMounted = useMounted()
+const isPlanning = useIsPlanning()
 </script>
 
 <template>
   <NAlert
-    v-if="isMounted && session"
+    v-if="isPlanning"
     alert="border-warning"
     title="Not available while planning"
     description="Rooms and equipment cannot be part of a task. Finish planning to create one."

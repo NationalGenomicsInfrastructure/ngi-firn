@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relocationSteps } from '~/utils/tasks/planning'
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayContainer } from '~~/types/inventory'
 import { containerMoveTargetsQuery } from '~/utils/queries/inventory/containers'
@@ -9,6 +10,7 @@ const props = defineProps<{
 }>()
 
 const { showError } = useFirnToast()
+const { isPlanning, plan, isAddingSteps } = usePlanningSession()
 
 const isDialogOpen = ref(false)
 // Value encodes both parent kind and slug ("equipment:eq-abc"), since the move mutation
@@ -73,7 +75,7 @@ function onTargetUpdate(value: unknown) {
   }
 }
 
-const { mutateAsync: moveContainerAsync } = useMoveContainerMutation()
+const { mutateAsync: moveContainerAsync, isLoading } = useMoveContainerMutation()
 
 async function handleMove() {
   if (!selectedTarget.value) {
@@ -87,6 +89,17 @@ async function handleMove() {
 
   if ((newParentKind !== 'equipment' && newParentKind !== 'container') || !newParentSlug) {
     showError('Please select a valid destination parent.', 'Move container')
+    return
+  }
+
+  if (isPlanning.value) {
+    try {
+      await plan(relocationSteps('move', 'container', [props.container.slug], { kind: newParentKind, slug: newParentSlug }))
+      isDialogOpen.value = false
+    }
+    catch {
+      // The mutation surfaces the failure via a toast; keep the dialog open.
+    }
     return
   }
 
@@ -107,14 +120,16 @@ async function handleMove() {
 <template>
   <NDialog
     :open="isDialogOpen"
-    title="Move container"
-    description="Select a destination that accepts this container type."
+    :title="isPlanning ? 'Plan move' : 'Move container'"
+    :description="isPlanning
+      ? 'Select a destination that accepts this container type. The move is added to your task; nothing is moved yet.'
+      : 'Select a destination that accepts this container type.'"
     :una="{ dialogContent: '!w-[90vw] !max-w-[42rem]' }"
     @update:open="onDialogOpenChange"
   >
     <template #trigger>
       <NButton
-        label="Move"
+        :label="isPlanning ? 'Plan move' : 'Move'"
         size="sm"
         btn="soft-primary hover:outline-primary"
         leading="i-lucide-combine"
@@ -164,7 +179,8 @@ async function handleMove() {
           />
         </NDialogClose>
         <NButton
-          label="Move container"
+          :label="isPlanning ? 'Add step' : 'Move container'"
+          :loading="isLoading || isAddingSteps"
           btn="soft-success hover:outline-success"
           trailing="i-lucide-combine"
           :disabled="isMoveDisabled"

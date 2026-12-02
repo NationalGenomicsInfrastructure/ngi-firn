@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relocationSteps } from '~/utils/tasks/planning'
 import { placementActionFor } from '~~/schemas/inventory/metadata'
 import { getActionTypeMeta } from '~/utils/inventory/actionLog'
 import { useQuery as useQueryColada } from '@pinia/colada'
@@ -13,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{ done: [] }>()
 
 const { showError } = useFirnToast()
+const { isPlanning, plan, isAddingSteps } = usePlanningSession()
 
 const FORM_LABEL_STYLE = 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium'
 
@@ -29,12 +31,14 @@ const selectedTarget = ref<string | undefined>()
 const action = computed(() => (props.containers[0] && placementActionFor(props.containers[0].status)) ?? 'locate')
 const verb = computed(() => getActionTypeMeta(action.value).progressive)
 const unplacedAdjective = computed(() => action.value === 'place' ? 'expected' : 'lost')
+// A step needs a destination, so while planning there is nothing to leave to the server.
+const isAutoSelect = computed(() => autoSelect.value && !isPlanning.value)
 const slugs = computed(() => props.containers.map(c => c.slug))
 const count = computed(() => props.containers.length)
 
 // Only fetch candidate destinations while the dialog is open and the user wants to pick manually.
 const { state: targetsState, asyncStatus: targetsStatus } = useQueryColada(
-  () => ({ ...containerMoveTargetsBatchQuery(slugs.value), enabled: isOpen.value && !autoSelect.value })
+  () => ({ ...containerMoveTargetsBatchQuery(slugs.value), enabled: isOpen.value && !isAutoSelect.value })
 )
 
 const targetOptions = computed(() =>
@@ -50,18 +54,18 @@ const isLoadingTargets = computed(() => targetsStatus.value === 'loading')
 
 const isLocateDisabled = computed(() => {
   if (count.value === 0) return true
-  if (autoSelect.value) return false
+  if (isAutoSelect.value) return false
   return isLoadingTargets.value || targetOptions.value.length === 0 || selectedTarget.value == null
 })
 
-watch([isOpen, autoSelect], () => {
-  if (isOpen.value && !autoSelect.value && !selectedTarget.value) {
+watch([isOpen, isAutoSelect], () => {
+  if (isOpen.value && !isAutoSelect.value && !selectedTarget.value) {
     selectedTarget.value = targetOptions.value[0]?.value
   }
 })
 
 watch(targetOptions, (options) => {
-  if (!isOpen.value || autoSelect.value) return
+  if (!isOpen.value || isAutoSelect.value) return
   if (!selectedTarget.value && options.length > 0) {
     selectedTarget.value = options[0]?.value
   }
@@ -90,7 +94,7 @@ async function handleLocate() {
   let newParentSlug: string | null = null
   let newParentKind: 'equipment' | 'container' | null = null
 
-  if (!autoSelect.value) {
+  if (!isAutoSelect.value) {
     if (!selectedTarget.value) {
       showError('Please select a destination location.', `${verb.value} containers`)
       return
@@ -107,6 +111,13 @@ async function handleLocate() {
   }
 
   try {
+    if (isPlanning.value) {
+      await plan(relocationSteps(action.value, 'container', slugs.value, { kind: newParentKind!, slug: newParentSlug! }))
+      isOpen.value = false
+      emit('done')
+      return
+    }
+
     const result = await locateContainersAsync({
       action: action.value,
       containerSlug: slugs.value,
@@ -130,14 +141,16 @@ async function handleLocate() {
 <template>
   <NDialog
     :open="isOpen"
-    :title="`${verb} container${count === 1 ? '' : 's'}`"
-    :description="`Store the ${unplacedAdjective} container${count === 1 ? '' : 's'} — pick a destination or let the system choose one.`"
+    :title="isPlanning ? `Plan ${verb.toLowerCase()}` : `${verb} container${count === 1 ? '' : 's'}`"
+    :description="isPlanning
+      ? `Pick where the ${unplacedAdjective} container${count === 1 ? '' : 's'} will be stored.`
+      : `Store the ${unplacedAdjective} container${count === 1 ? '' : 's'} — pick a destination or let the system choose one.`"
     :una="{ dialogContent: '!w-[90vw] !max-w-[42rem]' }"
     @update:open="onDialogOpenChange"
   >
     <template #trigger>
       <NButton
-        :label="count === 1 ? verb : `${verb} (${count})`"
+        :label="`${isPlanning ? `Plan ${verb.toLowerCase()}` : verb}${count === 1 ? '' : ` (${count})`}`"
         size="sm"
         btn="soft-success hover:outline-success"
         leading="i-lucide-map-pin"
@@ -145,20 +158,34 @@ async function handleLocate() {
     </template>
 
     <div class="p-4 space-y-4">
-      <p class="text-muted text-sm">
+      <p
+        v-if="isPlanning"
+        class="text-muted text-sm"
+      >
+        Planning to store <span class="font-semibold">{{ count }}</span> {{ unplacedAdjective }} container{{ count === 1 ? '' : 's' }}.
+        The steps are added to your task; nothing is changed yet.
+      </p>
+      <p
+        v-else
+        class="text-muted text-sm"
+      >
         Storing <span class="font-semibold">{{ count }}</span> {{ unplacedAdjective }} container{{ count === 1 ? '' : 's' }} and making
         {{ count === 1 ? 'it' : 'them' }} <span class="font-semibold">available</span>.
       </p>
 
       <NFormGroup
         label="Auto-select location"
-        description="Let the system choose the first suitable free slot."
+        :description="isPlanning ? 'A planned step needs a destination.' : 'Let the system choose the first suitable free slot.'"
         :una="{ formGroupLabel: FORM_LABEL_STYLE, formGroupDescription: 'text-muted' }"
       >
-        <NSwitch v-model="autoSelect" />
+        <NSwitch
+          :model-value="isAutoSelect"
+          :disabled="isPlanning"
+          @update:model-value="(value: unknown) => autoSelect = value === true"
+        />
       </NFormGroup>
 
-      <template v-if="!autoSelect">
+      <template v-if="!isAutoSelect">
         <NAlert
           v-if="!isLoadingTargets && targetOptions.length === 0"
           alert="border-warning"
@@ -202,11 +229,11 @@ async function handleLocate() {
           />
         </NDialogClose>
         <NButton
-          :label="`Place ${count} container${count === 1 ? '' : 's'}`"
+          :label="isPlanning ? `Add ${count} step${count === 1 ? '' : 's'}` : `Place ${count} container${count === 1 ? '' : 's'}`"
           btn="soft-success hover:outline-success"
           trailing="i-lucide-map-pin"
           :disabled="isLocateDisabled"
-          :loading="isLoading"
+          :loading="isLoading || isAddingSteps"
           @click="handleLocate"
         />
       </div>

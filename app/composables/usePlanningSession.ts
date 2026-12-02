@@ -1,5 +1,5 @@
 import { useQuery } from '@pinia/colada'
-import { createSharedComposable, useSessionStorage } from '@vueuse/core'
+import { createSharedComposable, useMounted, useSessionStorage } from '@vueuse/core'
 import type { StepDefinitionSchemaInput } from '~~/schemas/tasks/steps'
 import { addTaskSteps } from '~/utils/mutations/tasks/steps'
 import { taskStepsQuery } from '~/utils/queries/tasks/steps'
@@ -27,11 +27,21 @@ export const useStoredPlanningSession = createSharedComposable(() =>
     flush: 'sync'
   }))
 
+/*
+ * Whether this tab plans a task, for rendering. The server knows no session, so it only turns true
+ * once the component is mounted, which keeps hydration consistent.
+ */
+export function useIsPlanning() {
+  const session = useStoredPlanningSession()
+  const isMounted = useMounted()
+  return computed(() => isMounted.value && session.value !== null)
+}
+
 export function usePlanningSession() {
   const session = useStoredPlanningSession()
 
   const taskSlug = computed(() => session.value?.taskSlug ?? '')
-  const isPlanning = computed(() => session.value !== null)
+  const isPlanning = useIsPlanning()
 
   const { state: taskState } = useQuery(() => ({
     ...taskQuery(taskSlug.value),
@@ -58,12 +68,12 @@ export function usePlanningSession() {
     session.value = null
   }
 
-  const { addTaskSteps: addSteps } = addTaskSteps()
+  const { mutateAsync: addStepsAsync, isLoading: isAddingSteps } = addTaskSteps()
 
-  /* Add steps to the task being planned. */
-  function plan(definitions: StepDefinitionSchemaInput[]) {
+  /* Add steps to the task being planned. Rejects when that failed; the reason has been shown. */
+  async function plan(definitions: StepDefinitionSchemaInput[]) {
     if (!session.value) return
-    addSteps({ taskSlug: session.value.taskSlug, steps: definitions })
+    await addStepsAsync({ taskSlug: session.value.taskSlug, steps: definitions })
   }
 
   return {
@@ -75,6 +85,7 @@ export function usePlanningSession() {
     isUnavailable,
     start,
     finish,
-    plan
+    plan,
+    isAddingSteps
   }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { type PlannableAlterAction, alterationSteps, plannableAlterActions } from '~/utils/tasks/planning'
 import type { DisplayInventoryItem } from '~~/types/inventory'
 import type { InventoryActionType, InventoryFlagType } from '~~/schemas/inventory/metadata'
 import { allowedActionsForStatus, isAlterAction, requiresLogComment } from '~~/schemas/inventory/metadata'
@@ -37,6 +38,8 @@ function actionLabel(action: InventoryActionType): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+const { isPlanning, plan, isAddingSteps } = usePlanningSession()
+
 const isOpen = ref(false)
 const selectedAction = ref<InventoryActionType>('note')
 const selectedFlag = ref<InventoryFlagType>('info')
@@ -50,7 +53,9 @@ const needsComment = computed(() => requiresLogComment(selectedAction.value))
 
 // Actions permitted for the WHOLE selection: the intersection of each item's
 // status-allowed alter actions. A mixed-status selection only offers what they all share.
+// While planning, the task actions are offered whatever the current status is.
 const commonAllowedActions = computed<Set<InventoryActionType>>(() => {
+  if (isPlanning.value) return new Set<InventoryActionType>(plannableAlterActions('item'))
   if (props.items.length === 0) return new Set<InventoryActionType>()
   let common: InventoryActionType[] | null = null
   for (const item of props.items) {
@@ -130,6 +135,15 @@ async function handleAlter() {
   if (count.value === 0) return
 
   try {
+    if (isPlanning.value) {
+      const slugs = props.items.map(c => c.slug)
+      await plan(alterationSteps(selectedAction.value as PlannableAlterAction, 'item', slugs, logComment.value))
+      isOpen.value = false
+      logComment.value = ''
+      emit('done')
+      return
+    }
+
     await alterItemsAsync({
       itemSlug: props.items.map(c => c.slug),
       performedAction: selectedAction.value,
@@ -153,13 +167,15 @@ function onDialogOpenChange(open: boolean) {
 <template>
   <NDialog
     :open="isOpen"
-    title="Apply action to items"
-    description="Perform a lifecycle action on every selected item at once."
+    :title="isPlanning ? 'Plan action' : 'Apply action to items'"
+    :description="isPlanning
+      ? 'Add an action on every selected item to your task. Nothing is changed yet.'
+      : 'Perform a lifecycle action on every selected item at once.'"
     @update:open="onDialogOpenChange"
   >
     <template #trigger>
       <NButton
-        :label="count === 1 ? 'Act' : `Act (${count})`"
+        :label="`${isPlanning ? 'Plan action' : 'Act'}${count === 1 ? '' : ` (${count})`}`"
         size="sm"
         btn="soft-primary hover:outline-primary"
         leading="i-lucide-activity"
@@ -168,7 +184,7 @@ function onDialogOpenChange(open: boolean) {
 
     <div class="p-4 space-y-4">
       <p class="text-muted text-sm">
-        Applying to <span class="font-semibold">{{ count }}</span> item{{ count === 1 ? '' : 's' }}.
+        {{ isPlanning ? 'Planning for' : 'Applying to' }} <span class="font-semibold">{{ count }}</span> item{{ count === 1 ? '' : 's' }}.
       </p>
 
       <NAlert
@@ -242,9 +258,7 @@ function onDialogOpenChange(open: boolean) {
           v-model="logComment"
           type="textarea"
           :rows="2"
-          :placeholder="needsComment
-            ? 'Who receives it? Appended to each item\'s action log'
-            : 'Optional — appended to each item\'s action log'"
+          :placeholder="`${needsComment ? 'Who receives it?' : 'Optional.'} ${isPlanning ? 'Noted on each step' : 'Appended to each item\'s action log'}`"
         />
       </NFormField>
     </div>
@@ -259,7 +273,7 @@ function onDialogOpenChange(open: boolean) {
           />
         </NDialogClose>
         <NButton
-          :label="isDispose
+          :label="isPlanning ? `Add ${count} step${count === 1 ? '' : 's'}` : isDispose
             ? `Dispose ${count} item${count === 1 ? '' : 's'}`
             : isConsign ? `Consign ${count} item${count === 1 ? '' : 's'}`
               : `Apply to ${count} item${count === 1 ? '' : 's'}`"
@@ -267,7 +281,7 @@ function onDialogOpenChange(open: boolean) {
           :leading="isDispose ? 'i-lucide-trash-2' : isConsign ? 'i-lucide-send' : undefined"
           :trailing="isDispose || isConsign ? undefined : 'i-lucide-check'"
           :disabled="count === 0 || actionOptions.length === 0 || (needsComment && !logComment.trim())"
-          :loading="isLoading"
+          :loading="isLoading || isAddingSteps"
           @click="handleAlter"
         />
       </div>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { useMounted } from '@vueuse/core'
-import { useStoredPlanningSession } from '~/composables/usePlanningSession'
+import { useIsPlanning } from '~/composables/usePlanningSession'
 
 /*
  * Wraps a control that cannot be planned. While this tab plans a task, the slot is told to disable
@@ -18,10 +17,8 @@ const props = withDefaults(defineProps<{
   fill: false
 })
 
-const session = useStoredPlanningSession()
-/* The server knows no session, so lock only once mounted to keep hydration consistent. */
-const isMounted = useMounted()
-const locked = computed(() => props.when && isMounted.value && session.value !== null)
+const isPlanning = useIsPlanning()
+const locked = computed(() => props.when && isPlanning.value)
 </script>
 
 <template>

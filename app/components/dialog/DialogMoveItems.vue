@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { relocationSteps } from '~/utils/tasks/planning'
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayInventoryItem } from '~~/types/inventory'
 import { itemMoveTargetsBatchQuery } from '~/utils/queries/inventory/items'
@@ -13,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{ done: [] }>()
 
 const { showError } = useFirnToast()
+const { isPlanning, plan, isAddingSteps } = usePlanningSession()
 
 const isOpen = ref(false)
 // Value encodes both parent kind and slug ("equipment:eq-abc"), since the move mutation needs
@@ -84,6 +86,13 @@ async function handleMove() {
   }
 
   try {
+    if (isPlanning.value) {
+      await plan(relocationSteps('move', 'item', slugs.value, { kind: newParentKind, slug: newParentSlug }))
+      isOpen.value = false
+      emit('done')
+      return
+    }
+
     const result = await moveItemsAsync({
       itemSlug: slugs.value,
       newParentSlug,
@@ -105,14 +114,16 @@ async function handleMove() {
 <template>
   <NDialog
     :open="isOpen"
-    title="Move items"
-    description="Select a destination that accepts every selected item."
+    :title="isPlanning ? 'Plan move' : 'Move items'"
+    :description="isPlanning
+      ? 'Select a destination that accepts every selected item. The move is added to your task; nothing is moved yet.'
+      : 'Select a destination that accepts every selected item.'"
     :una="{ dialogContent: '!w-[90vw] !max-w-[42rem]' }"
     @update:open="onDialogOpenChange"
   >
     <template #trigger>
       <NButton
-        :label="count === 1 ? 'Move' : `Move (${count})`"
+        :label="`${isPlanning ? 'Plan move' : 'Move'}${count === 1 ? '' : ` (${count})`}`"
         size="sm"
         btn="soft-primary hover:outline-primary"
         leading="i-lucide-combine"
@@ -121,7 +132,7 @@ async function handleMove() {
 
     <div class="p-4 space-y-4">
       <p class="text-muted text-sm">
-        Moving <span class="font-semibold">{{ count }}</span> item{{ count === 1 ? '' : 's' }} to a single shared destination.
+        {{ isPlanning ? 'Planning to move' : 'Moving' }} <span class="font-semibold">{{ count }}</span> item{{ count === 1 ? '' : 's' }} to a single shared destination.
       </p>
 
       <NAlert
@@ -163,11 +174,11 @@ async function handleMove() {
           />
         </NDialogClose>
         <NButton
-          :label="`Move ${count} item${count === 1 ? '' : 's'}`"
+          :label="isPlanning ? `Add ${count} step${count === 1 ? '' : 's'}` : `Move ${count} item${count === 1 ? '' : 's'}`"
           btn="soft-success hover:outline-success"
           trailing="i-lucide-combine"
           :disabled="isMoveDisabled"
-          :loading="isLoading"
+          :loading="isLoading || isAddingSteps"
           @click="handleMove"
         />
       </div>

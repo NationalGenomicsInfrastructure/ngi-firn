@@ -3,6 +3,7 @@ import type { GridDragPayload } from '~/composables/useGridDrag'
 import { gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
 import { moveContainer as useMoveContainerMutation } from '~/utils/mutations/inventory/containers'
 import { moveItem as useMoveItemMutation } from '~/utils/mutations/inventory/items'
+import { relocationSteps } from '~/utils/tasks/planning'
 
 /*
  * Confirmation for a drag-and-drop placement: moves the dragged container/item into the exact
@@ -20,6 +21,7 @@ const isOpen = defineModel<boolean>('open', { default: false })
 const { mutateAsync: moveContainerAsync } = useMoveContainerMutation()
 const { mutateAsync: moveItemAsync } = useMoveItemMutation()
 const isSubmitting = ref(false)
+const { isPlanning, plan } = usePlanningSession()
 
 const targetLabel = computed(() =>
   props.position ? gridLabel(props.position.row, props.position.column, props.position.level) : ''
@@ -36,6 +38,13 @@ async function confirm() {
   }
   isSubmitting.value = true
   try {
+    if (isPlanning.value) {
+      // A cell chosen by hand is part of the plan.
+      await plan(relocationSteps('move', props.payload.kind, [props.payload.slug], { kind: 'container', slug: props.parentSlug, position }))
+      isOpen.value = false
+      return
+    }
+
     const result = props.payload.kind === 'container'
       ? await moveContainerAsync({
           containerSlug: [props.payload.slug],
@@ -64,18 +73,18 @@ async function confirm() {
 <template>
   <NDialog
     v-model:open="isOpen"
-    :title="isReslot ? 'Move to another slot' : 'Place in this grid'"
-    description="Confirm the new position."
+    :title="isPlanning ? 'Plan move' : isReslot ? 'Move to another slot' : 'Place in this grid'"
+    :description="isPlanning ? 'Confirm the planned position.' : 'Confirm the new position.'"
   >
     <div class="p-4 space-y-2">
       <p class="text-sm">
-        Move
+        {{ isPlanning ? 'Add step: move' : 'Move' }}
         <span class="font-semibold">{{ payload?.label }}</span>
         {{ isReslot ? 'to slot' : 'into this grid, slot' }}
         <span class="font-semibold text-success">{{ targetLabel }}</span>?
       </p>
       <p class="text-xs text-muted">
-        The move is recorded in the action log.
+        {{ isPlanning ? 'The step is added to your task; nothing is moved yet.' : 'The move is recorded in the action log.' }}
       </p>
     </div>
 
@@ -88,7 +97,7 @@ async function confirm() {
           @click="isOpen = false"
         />
         <NButton
-          label="Confirm move"
+          :label="isPlanning ? 'Add step' : 'Confirm move'"
           btn="soft-success hover:outline-success"
           trailing="i-lucide-combine"
           :loading="isSubmitting"

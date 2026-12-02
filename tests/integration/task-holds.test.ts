@@ -13,6 +13,7 @@ import { couchDB } from '../../server/database/couchdb'
 import { EquipmentService } from '../../server/crud/inventory/equipment.server'
 import { ContainerService } from '../../server/crud/inventory/containers.server'
 import { ItemService } from '../../server/crud/inventory/items.server'
+import { alterationSteps, relocationSteps } from '../../app/utils/tasks/planning'
 import { RoomService } from '../../server/crud/inventory/rooms.server'
 import { getGridCells } from '../../server/crud/inventory/grid.server'
 import { TaskService } from '../../server/crud/tasks/tasks.server'
@@ -289,6 +290,61 @@ describe('steps of one activation compete for a destination like strangers', () 
     await expect(activateAll(task)).rejects.toThrow(/no free cell/i)
     expect(await stepStates(task)).toEqual(['planned', 'planned', 'planned'])
     expect(await reservationsOf(grid._id)).toBeNull()
+  })
+})
+
+describe('the steps the inventory dialogs plan can be carried out', () => {
+  it('re-slots an item and a container within their own grid, and consigns a container', async () => {
+    const itemGrid = await makeGridBox('HOLDTEST Dialog Item Grid', 1, 2)
+    const rack = await ContainerService.createContainer({
+      containerType: 'Compartment', classification: 'Sample', name: 'HOLDTEST Dialog Rack',
+      parentSlug: equip.slug, parentKind: 'equipment',
+      capacity: [{ layout: 'grid', childKind: 'container', type: 'Box', rows: 1, columns: 2, levels: 1 }]
+    }, owner)
+    createdIds.push(rack._id)
+    const makeBoxInRack = async (name: string, column: number) => {
+      const box = await ContainerService.createContainer({
+        containerType: 'Box', classification: 'Sample', name,
+        parentSlug: rack.slug, parentKind: 'container', position: { row: 1, column, level: 1 }
+      }, owner)
+      createdIds.push(box._id)
+      return box
+    }
+    const box = await makeBoxInRack('HOLDTEST Dialog Box', 1)
+    const shipped = await makeCountBox('HOLDTEST Dialog Shipment', 1)
+    const vial = await ItemService.createItem({
+      category: 'cryovial', name: 'HOLDTEST Dialog Vial',
+      parentSlug: itemGrid.slug, parentKind: 'container', position: { row: 1, column: 1, level: 1 }
+    }, owner)
+    createdIds.push(vial._id)
+
+    // Exactly what a drag onto the second cell and a consignment from the "Plan action" dialog submit.
+    const cell = { row: 1, column: 2, level: 1, label: 'A2' }
+    const definitions = [
+      ...relocationSteps('move', 'item', [vial.slug], { kind: 'container', slug: itemGrid.slug, position: cell }),
+      ...relocationSteps('move', 'container', [box.slug], { kind: 'container', slug: rack.slug, position: cell }),
+      ...alterationSteps('consign', 'container', [shipped.slug], 'To the owner')
+    ]
+    const task = await makePlannedTask('HOLDTEST dialog steps', definitions.map(d => d.payload))
+    // The consignment brings its receipt to-do.
+    expect(await stepStates(task)).toHaveLength(4)
+    const activationId = await activateAll(task)
+    const result = await TaskExecutionService.confirmBatch(owner, task.slug, {
+      activationId, operationId: opId('dialog-batch'), source: 'online'
+    })
+
+    // A batch leaves the receipt to-do open: it is ticked off when the recipient has answered.
+    expect(result.results.map(r => [r.status, r.message])).toEqual(Array(3).fill(['completed', null]))
+    expect((await stepStates(task)).filter(state => state === 'completed')).toHaveLength(3)
+    expect((await ItemService.getItemBySlug(vial.slug))?.position).toMatchObject({ row: 1, column: 2 })
+    expect((await ContainerService.getContainerBySlug(box.slug))?.positionParent).toMatchObject({ row: 1, column: 2 })
+    expect((await ContainerService.getContainerBySlug(shipped.slug))?.status).toBe('consigned')
+    for (const grid of [itemGrid, rack]) {
+      const fresh = (await ContainerService.getContainerBySlug(grid.slug))!
+      expect(fresh.capacity?.[0]?.stored).toBe(1)
+      expect(await reservationsOf(grid._id)).toBeNull()
+      expect(await getGridCells(fresh)).toMatchObject([{ row: 1, column: 2 }])
+    }
   })
 })
 
