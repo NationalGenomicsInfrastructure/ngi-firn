@@ -176,9 +176,9 @@ describe('steps of one activation compete for a destination like strangers', () 
       ...planned, _id: `${_id}-duplicate`, stepId: `${planned.stepId}_dup`, order: 1,
       payload: await resolveStepPayload(moveStep(second, grid, cell))
     }
-    await couchDB.createDocument(duplicate)
+    const { rev } = await couchDB.createDocument(duplicate)
     createdIds.push(duplicate._id)
-    task.steps.push(duplicate)
+    task.steps.push({ ...duplicate, _rev: rev })
 
     await expect(activateAll(task)).rejects.toThrow(/reserved/i)
 
