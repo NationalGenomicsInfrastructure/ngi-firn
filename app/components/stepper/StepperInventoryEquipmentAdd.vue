@@ -226,7 +226,7 @@ async function onValidatingSubmit() {
 </script>
 
 <template>
-  <TaskPlanningNotice />
+  <TaskPlanningNotice class="mb-6" />
 
   <NStepper
     ref="equipmentStepper"
