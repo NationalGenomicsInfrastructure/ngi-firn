@@ -316,6 +316,7 @@ Grid containers expose their exact occupied cells through `getGridOccupancy` (`I
 - New users self-request access; an admin must approve them. `NUXT_SESSION_PASSWORD` (≥ 32 chars) seals session cookies and signs tokens — rotating it invalidates all sessions.
 - Computers are shared: log users out with `useLogout()`, not `useUserSession().clear()` plus a client-side navigation, and keep logins full page loads. Both drop the previous user's cached data.
 - Never log the `cookie` or `authorization` request headers.
+- Check every redirect target taken from a request with `toLocalRedirect` (`server/security/redirects.server.ts`).
 
 ## Key Conventions
 

@@ -218,7 +218,7 @@ export default defineEventHandler(async (event: H3Event) => {
     const result = await tokenHandler.verifyFirnUserToken(token, 'User Login')
 ```
 
-On success, the endpoint converts the user to a session user and redirects to the provided `redirectUrl` (default `/firn`). On failure, it clears any session state and redirects to `/` with an appropriate status code.
+On success, the endpoint converts the user to a session user and redirects to the provided `redirectUrl` if it is a path on this site (default `/scan`). On failure, it clears any session state and redirects to `/` with an appropriate status code.
 
 ## Token lifecycle operations (tRPC)
 

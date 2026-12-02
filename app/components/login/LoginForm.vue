@@ -46,9 +46,6 @@ onMounted(() => {
 // Watch for step/state changes and update UI accordingly
 watch(() => route.query.step, (newLoginStep, oldLoginStep) => {
   if (newLoginStep && newLoginStep !== oldLoginStep) {
-    if (newLoginStep === 'clear') {
-      clear()
-    }
     if (newLoginStep === 'link-github') {
       activeTab.value = 'register'
       stage.value = 'link-github'

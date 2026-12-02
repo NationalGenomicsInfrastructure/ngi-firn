@@ -26,7 +26,7 @@ export default defineOAuthGoogleEventHandler({
           message: 'Only users from SciLifeLab can sign in'
         }
       })
-      return sendRedirect(event, '/?stage=clear', 401)
+      return sendRedirect(event, '/', 401)
     }
 
     const googleUser: GoogleUser = {
@@ -131,7 +131,7 @@ export default defineOAuthGoogleEventHandler({
           message: 'An error occurred while signing in with Google. Please try again or contact the admin.'
         }
       })
-      return sendRedirect(event, '/?stage=clear', 400)
+      return sendRedirect(event, '/', 400)
     }
   },
 
@@ -166,6 +166,6 @@ export default defineOAuthGoogleEventHandler({
         message: 'An error occurred while signing in with Google. Please try again or contact the admin.'
       }
     })
-    return sendRedirect(event, '/?stage=clear', 400)
+    return sendRedirect(event, '/', 400)
   }
 })

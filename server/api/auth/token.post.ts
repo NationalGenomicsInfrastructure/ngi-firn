@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { UserService } from '../../crud/users.server'
+import { toLocalRedirect } from '../../security/redirects.server'
 import { tokenHandler } from '../../security/tokens.server'
 import type { FirnUser } from '../../../types/auth'
 
@@ -62,7 +63,7 @@ export default defineEventHandler(async (event: H3Event) => {
         }
       })
       // retrieve the redirect URL from the request parameters
-      const redirectUrl = getQuery(event).redirectUrl as string || '/scan'
+      const redirectUrl = toLocalRedirect(getQuery(event).redirectUrl) ?? '/scan'
       return sendRedirect(event, redirectUrl, 201)
     }
     else {

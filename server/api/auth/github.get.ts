@@ -6,11 +6,12 @@
  *
  *   /api/auth/github?redirectUrl=/settings/tokens
  *
- * Only relative paths (starting with /) are accepted to prevent open redirects.
+ * Only paths on this site are accepted to prevent open redirects (see toLocalRedirect).
  */
 import type { H3Event } from 'h3'
 import { getCookie, getQuery, deleteCookie, setCookie } from 'h3'
 import { UserService } from '../../crud/users.server'
+import { toLocalRedirect } from '../../security/redirects.server'
 import type { GitHubUser, SessionUser, SessionUserSecure } from '../../../types/auth'
 
 const OAUTH_REDIRECT_COOKIE = 'oauth-github-redirect'
@@ -18,15 +19,12 @@ const OAUTH_COOKIE_MAX_AGE = 60 * 10 // 10 minutes, aligned with OAuth state
 
 /**
  * Get and clear the redirect URL stored when initiating the OAuth flow.
- * Only returns relative paths (starting with /) to prevent open redirects.
+ * Only returns paths on this site to prevent open redirects.
  */
 function getAndClearRedirectUrl(event: H3Event): string | null {
   const redirectUrl = getCookie(event, OAUTH_REDIRECT_COOKIE)
   deleteCookie(event, OAUTH_REDIRECT_COOKIE, { path: '/' })
-  if (redirectUrl && redirectUrl.startsWith('/') && !redirectUrl.startsWith('//')) {
-    return redirectUrl
-  }
-  return null
+  return toLocalRedirect(redirectUrl)
 }
 
 const githubHandler = defineOAuthGitHubEventHandler({
@@ -204,7 +202,7 @@ const githubHandler = defineOAuthGitHubEventHandler({
                   message: 'An error occurred while loading your Firn user account. Please log in with your Google account instead.'
                 }
               })
-              const redirectUrl = getAndClearRedirectUrl(event) ?? '/?stage=clear'
+              const redirectUrl = getAndClearRedirectUrl(event) ?? '/'
               return sendRedirect(event, redirectUrl, 401)
             }
           }
@@ -219,7 +217,7 @@ const githubHandler = defineOAuthGitHubEventHandler({
               message: 'An error occurred while loading your Firn user account. Please log in with your Google account instead.'
             }
           })
-          const redirectUrl = getAndClearRedirectUrl(event) ?? '/?stage=clear'
+          const redirectUrl = getAndClearRedirectUrl(event) ?? '/'
           return sendRedirect(event, redirectUrl, 401)
         }
       } // closes the FirnUser check
@@ -280,8 +278,8 @@ const githubHandler = defineOAuthGitHubEventHandler({
 export default defineEventHandler(async (event: H3Event) => {
   const query = getQuery<{ redirectUrl?: string, code?: string }>(event)
   if (query.redirectUrl && !query.code) {
-    const redirectUrl = String(query.redirectUrl)
-    if (redirectUrl.startsWith('/') && !redirectUrl.startsWith('//')) {
+    const redirectUrl = toLocalRedirect(query.redirectUrl)
+    if (redirectUrl) {
       setCookie(event, OAUTH_REDIRECT_COOKIE, redirectUrl, {
         httpOnly: true,
         secure: process.env.NODE_ENV !== 'development',
