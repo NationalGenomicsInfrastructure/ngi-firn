@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { relocationSteps } from '~/utils/tasks/planning'
-import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayContainer } from '~~/types/inventory'
-import { containerMoveTargetsQuery } from '~/utils/queries/inventory/containers'
 import { moveContainer as useMoveContainerMutation } from '~/utils/mutations/inventory/containers'
 
 const props = defineProps<{
@@ -17,15 +15,13 @@ const isDialogOpen = ref(false)
 // needs newParentKind and equipment/container slugs share no guaranteed namespace.
 const selectedTarget = ref<string | undefined>()
 
-const { state: targetsState, asyncStatus: targetsStatus } = useQueryColada(
-  () => containerMoveTargetsQuery(props.container.slug)
-)
+const { state: targetsState, asyncStatus: targetsStatus } = useContainerMoveTargets(() => [props.container.slug])
 
 const targetOptions = computed(() =>
   targetsState.value.status === 'success'
     ? targetsState.value.data.map(target => ({
         value: `${target.kind}:${target.slug}`,
-        label: `${target.name} · ${target.free} free · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}`
+        label: `${target.name} · ${target.free} free · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}${target.planned ? ' · planned' : ''}`
       }))
     : []
 )

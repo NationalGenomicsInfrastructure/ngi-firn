@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { relocationSteps } from '~/utils/tasks/planning'
-import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayInventoryItem } from '~~/types/inventory'
-import { itemMoveTargetsBatchQuery } from '~/utils/queries/inventory/items'
 import { moveItem as useMoveItemsMutation } from '~/utils/mutations/inventory/items'
 import { formatTemperature } from '~/utils/inventory/temperature'
 import type { MoveTargetOption } from '~/components/select/SelectMoveTarget.vue'
@@ -26,19 +24,14 @@ const count = computed(() => props.items.length)
 
 // Only fetch candidate destinations while the dialog is open — avoids a query on every
 // selection change in the underlying table.
-const { state: targetsState, asyncStatus: targetsStatus } = useQueryColada(
-  () => ({
-    ...itemMoveTargetsBatchQuery({ itemSlug: slugs.value }),
-    enabled: isOpen.value
-  })
-)
+const { state: targetsState, asyncStatus: targetsStatus } = useItemMoveTargets(() => slugs.value, () => isOpen.value)
 
 const targetOptions = computed<MoveTargetOption[]>(() =>
   targetsState.value.status === 'success'
     ? targetsState.value.data.map(target => ({
         value: `${target.kind}:${target.slug}`,
         kind: target.kind,
-        label: `${target.name}${target.classification ? ` [${target.classification}]` : ''} · ${target.free ?? 'Unlimited'} free · ${formatTemperature(target.temperatureCategory, target.temperatureCelsius)} · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}`
+        label: `${target.name}${target.classification ? ` [${target.classification}]` : ''} · ${target.free ?? 'Unlimited'} free · ${formatTemperature(target.temperatureCategory, target.temperatureCelsius)} · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}${target.planned ? ' · planned' : ''}`
       }))
     : []
 )

@@ -236,8 +236,11 @@ async function buildContainerDocument(
 }
 
 /* Write a new container document and read it back. */
-async function writeNewContainer(document: Omit<Container, '_id' | '_rev'>): Promise<Container> {
-  const created = await couchDB.createDocument({ ...document, _id: generateCouchDocId('container') })
+async function writeNewContainer(
+  document: Omit<Container, '_id' | '_rev'>,
+  documentId = generateCouchDocId('container')
+): Promise<Container> {
+  const created = await couchDB.createDocument({ ...document, _id: documentId })
   const container = await couchDB.getDocument<Container>(created.id)
   if (!isContainer(container)) {
     throw new Error('Failed to load container after creation.')
@@ -511,66 +514,12 @@ export const ContainerService = {
   },
 
   /*
-   * Find every parent (equipment or container) that can accept a move of this container:
-   * it must declare capacity for the container's type and still have a free slot. Sourced
-   * from the `capacity_by_accepted_category` view (key [childKind, type]); the container
-   * itself, its descendants and its current parent are excluded so the resulting list only
-   * contains valid, non-cyclic destinations. Deduped by slug, sorted by name.
-   */
-  async getMoveTargetsForContainer(containerSlug: string): Promise<ContainerMoveTarget[]> {
-    const existing = await this.getContainerBySlug(containerSlug)
-    if (!existing) {
-      throw new Error(`Container with identifier "${containerSlug}" not found.`)
-    }
-
-    const descendantIds = await this.collectDescendantIds(existing._id)
-    const currentParentId = existing.parent?.id ?? null
-
-    const result = await couchDB.queryView<
-      [string, string],
-      { free: number },
-      StorageEquipment | Container
-    >(
-      'firn-inventory',
-      'capacity_by_accepted_category',
-      {
-        key: ['container', existing.containerType],
-        include_docs: true,
-        reduce: false
-      }
-    )
-
-    const targets = new Map<string, ContainerMoveTarget>()
-    for (const row of result.rows) {
-      const doc = row.doc
-      if (!doc) continue
-      if (doc._id === existing._id) continue
-      if (currentParentId && doc._id === currentParentId) continue
-      if (descendantIds.has(doc._id)) continue
-
-      const free = (row.value?.free ?? 0) - reservedSlotCount(doc, 'container', existing.containerType)
-      if (free <= 0) continue
-
-      const slug = doc.slug
-      if (!slug || targets.has(slug)) continue
-
-      targets.set(slug, {
-        slug,
-        name: doc.name,
-        kind: doc.type === 'storageEquipment' ? 'equipment' : 'container',
-        free
-      })
-    }
-
-    return [...targets.values()].sort((a, b) => a.name.localeCompare(b.name))
-  },
-
-  /*
    * Candidate parents that can accept a WHOLE batch of containers at a single shared
    * destination. A candidate must accept every container type present in the batch and
    * still have enough free capacity for the number of containers of each type. Any selected
    * container, its descendants and its current parent(s) are excluded so the result only
-   * contains valid, non-cyclic destinations for all of them. Deduped by slug, sorted by name.
+   * contains valid, non-cyclic destinations for all of them. Sourced from the
+   * `capacity_by_accepted_category` view (key [childKind, type]); deduped by slug, sorted by name.
    *
    * `free` on each returned target is the minimum free capacity across the needed types — a
    * conservative "how many more still fit" hint for the UI.
@@ -892,9 +841,12 @@ export const ContainerService = {
     }
   },
 
-  /* Register a container that is expected but not received yet. It occupies no storage. */
-  async registerExpectedContainer(input: RegisterExpectedContainerSchemaInput, firnUser: FirnUser): Promise<Container> {
-    return writeNewContainer(await buildContainerDocument(input, firnUser, null))
+  /*
+   * Register a container that is expected but not received yet. It occupies no storage. A caller
+   * that must be able to find the document again after a crash supplies its id.
+   */
+  async registerExpectedContainer(input: RegisterExpectedContainerSchemaInput, firnUser: FirnUser, documentId?: string): Promise<Container> {
+    return writeNewContainer(await buildContainerDocument(input, firnUser, null), documentId)
   },
 
   /*

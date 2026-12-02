@@ -387,6 +387,7 @@ export type TaskOperationKind
     | 'handover'
     | 'cancel'
     | 'reconcile'
+    | 'addNewObject'
 
 /*
  * Durable operation state, mapping one-to-one onto what a retry does: `completed` replays the

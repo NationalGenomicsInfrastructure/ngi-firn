@@ -84,7 +84,7 @@ live in `schemas/inventory/metadata.ts`.
 `registerExpectedContainer`: no parent, no position, no parent counters, but a barcode, so the
 label can be printed before the delivery arrives. `placeItem` / `placeContainer` stores the object
 for the first time (`awaiting_placement` → `available`). An order that never arrives is deleted;
-it cannot be disposed.
+it cannot be disposed. While a task is being planned, the same steppers register the object the same way and add a `place` step to the task instead (see `docs/tasks.md`).
 
 **Outgoing.** `consign` goes through `alterItem` / `alterContainer`, requires a log comment naming
 the recipient, and frees the object's slot. `consigned` is terminal (only notes); an object that

@@ -67,6 +67,8 @@ const stepper = useTemplateRef('itemStepper')
 const { mutateAsync: createItemAsync } = createItem()
 const { mutateAsync: registerExpectedItemAsync } = registerExpectedItem()
 const notReceived = ref(false)
+const { isPlanning, planNewObject, isAddingObject } = usePlanningSession()
+const isRegisteredUnplaced = computed(() => notReceived.value && !isPlanning.value)
 const itemFormSchema = toTypedSchema(createItemSchema.omit({ parentSlug: true, parentKind: true, position: true, projectIds: true }))
 
 const defaultInitialValues: CreateItemFormValues = {
@@ -248,6 +250,19 @@ const onSubmit = handleSubmit(async (formValues) => {
     // authoritative.
     barcode: barcodeMode.value === 'existing' ? formValues.barcode : undefined
   }
+  if (isPlanning.value) {
+    try {
+      await planNewObject({
+        object: { kind: 'item', definition },
+        destination: { kind: props.parentKind, slug: props.parentSlug, position: chosenPosition.value }
+      })
+    }
+    catch {
+      return // The mutation has shown the reason; keep the entered values.
+    }
+    onRegistered()
+    return
+  }
   // Something not received yet has no parent or position; the server stores it nowhere.
   const result = notReceived.value
     ? await registerExpectedItemAsync(definition)
@@ -257,16 +272,18 @@ const onSubmit = handleSubmit(async (formValues) => {
         parentKind: props.parentKind,
         position: chosenPosition.value ?? undefined
       })
-  if (result) {
-    chosenPosition.value = null
-    notReceived.value = false
-    resetForm()
-    barcodeMode.value = 'generate'
-    barcodeStepError.value = ''
-    resetToFirstStep()
-    emit('created')
-  }
+  if (result) onRegistered()
 })
+
+function onRegistered() {
+  chosenPosition.value = null
+  notReceived.value = false
+  resetForm()
+  barcodeMode.value = 'generate'
+  barcodeStepError.value = ''
+  resetToFirstStep()
+  emit('created')
+}
 
 async function onValidatingSubmit() {
   await validate()
@@ -389,7 +406,7 @@ async function onValidatingSubmit() {
 
             <!-- Only rendered for grid parents that accept this kind of child. -->
             <InventoryGridSlotPicker
-              v-if="!notReceived"
+              v-if="!isRegisteredUnplaced"
               v-model="chosenPosition"
               :parent-slug="parentSlug"
               :parent-kind="parentKind"
@@ -659,6 +676,12 @@ async function onValidatingSubmit() {
                 </div>
               </div>
             </NCard>
+            <p
+              v-if="isPlanning"
+              class="text-sm text-muted"
+            >
+              The item is registered right away as awaiting placement, and a step placing it here is added to your task.
+            </p>
             <div class="flex justify-between">
               <div class="flex gap-2">
                 <slot name="cancel" />
@@ -672,7 +695,8 @@ async function onValidatingSubmit() {
               </div>
               <NButton
                 type="submit"
-                :label="props.submitLabel ?? 'Register item'"
+                :label="isPlanning ? 'Plan new item' : props.submitLabel ?? 'Register item'"
+                :loading="isAddingObject"
                 btn="soft-primary hover:outline-primary"
                 trailing="i-lucide-package-plus"
               />

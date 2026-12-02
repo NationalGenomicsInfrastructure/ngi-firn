@@ -2,9 +2,7 @@
 import { relocationSteps } from '~/utils/tasks/planning'
 import { placementActionFor } from '~~/schemas/inventory/metadata'
 import { getActionTypeMeta } from '~/utils/inventory/actionLog'
-import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayInventoryItem } from '~~/types/inventory'
-import { itemMoveTargetsBatchQuery } from '~/utils/queries/inventory/items'
 import { locateItem as useLocateItemsMutation } from '~/utils/mutations/inventory/items'
 import { formatTemperature } from '~/utils/inventory/temperature'
 
@@ -34,15 +32,13 @@ const slugs = computed(() => props.items.map(c => c.slug))
 const count = computed(() => props.items.length)
 
 // Item location requires an explicit destination parent.
-const { state: targetsState, asyncStatus: targetsStatus } = useQueryColada(
-  () => ({ ...itemMoveTargetsBatchQuery({ itemSlug: slugs.value }), enabled: isOpen.value })
-)
+const { state: targetsState, asyncStatus: targetsStatus } = useItemMoveTargets(() => slugs.value, () => isOpen.value)
 
 const targetOptions = computed(() =>
   targetsState.value.status === 'success'
     ? targetsState.value.data.map(target => ({
         value: `${target.kind}:${target.slug}`,
-        label: `${target.name} · ${target.free ?? 'Unlimited'} free · ${formatTemperature(target.temperatureCategory, target.temperatureCelsius)} · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}`
+        label: `${target.name} · ${target.free ?? 'Unlimited'} free · ${formatTemperature(target.temperatureCategory, target.temperatureCelsius)} · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}${target.planned ? ' · planned' : ''}`
       }))
     : []
 )

@@ -477,6 +477,8 @@ export interface ContainerMoveTarget {
   name: string
   kind: 'container' | 'equipment'
   free: number
+  /* Not stored yet: the planned task stores it first. Only offered while planning. */
+  planned?: boolean
 }
 
 /*
@@ -492,6 +494,8 @@ export interface ItemMoveTarget {
   classification: InventoryClassificationType | null
   temperatureCategory: TemperatureCategory | null
   temperatureCelsius: number | null
+  /* Not stored yet: the planned task stores it first. Only offered while planning. */
+  planned?: boolean
 }
 
 /* Trackable inventory entity with quantity/status and concrete placement in hierarchy. */

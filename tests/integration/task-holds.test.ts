@@ -299,7 +299,7 @@ describe('steps of one activation compete for a destination like strangers', () 
     const mover = await makeCountBox('HOLDTEST Reads Mover', 1)
     const probe = await makeCountBox('HOLDTEST Reads Probe Box', 1)
     const free = async () => [
-      (await ContainerService.getMoveTargetsForContainer(probe.slug)).find(t => t.slug === freezer.slug)?.free,
+      (await ContainerService.getMoveTargetsForContainers([probe.slug])).find(t => t.slug === freezer.slug)?.free,
       (await ContainerService.getMoveTargetsForContainers([probe.slug])).find(t => t.slug === freezer.slug)?.free
     ]
     const task = await makePlannedTask('HOLDTEST container reads', [{

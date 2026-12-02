@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { relocationSteps } from '~/utils/tasks/planning'
-import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayContainer } from '~~/types/inventory'
-import { containerMoveTargetsBatchQuery } from '~/utils/queries/inventory/containers'
 import { moveContainer as useMoveContainersMutation } from '~/utils/mutations/inventory/containers'
 import type { MoveTargetOption } from '~/components/select/SelectMoveTarget.vue'
 
@@ -25,16 +23,14 @@ const count = computed(() => props.containers.length)
 
 // Only fetch candidate destinations while the dialog is open — avoids a query on every
 // selection change in the underlying table.
-const { state: targetsState, asyncStatus: targetsStatus } = useQueryColada(
-  () => ({ ...containerMoveTargetsBatchQuery(slugs.value), enabled: isOpen.value })
-)
+const { state: targetsState, asyncStatus: targetsStatus } = useContainerMoveTargets(() => slugs.value, () => isOpen.value)
 
 const targetOptions = computed<MoveTargetOption[]>(() =>
   targetsState.value.status === 'success'
     ? targetsState.value.data.map(target => ({
         value: `${target.kind}:${target.slug}`,
         kind: target.kind,
-        label: `${target.name} · ${target.free} free · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}`
+        label: `${target.name} · ${target.free} free · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}${target.planned ? ' · planned' : ''}`
       }))
     : []
 )

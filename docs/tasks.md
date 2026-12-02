@@ -4,7 +4,7 @@ In the Firn application, a task is a shareable checklist of work - mostly for th
 
 A task consists of one or multiple steps. A step is either an inventory action (`checkout`, `return`, `move`, `locate`, `place`, `consign` or `dispose` one object) or a free-text ToDo. Steps have a checklist order and can depend on other steps of the same task.
 
-Planning the steps of a task changes nothing in the inventory yet. Somebody else may still use the space for another purpose, in which case a different destination is proposed. To carry out steps, someone activates the task. Now the activation reserves the objects and destinations involved, so nobody else can work on them and the inventory record changes when the physical work is confirmed.
+Planning the steps of a task moves nothing in the inventory yet. Somebody else may still use the space for another purpose, in which case a different destination is proposed. To carry out steps, someone activates the task. Now the activation reserves the objects and destinations involved, so nobody else can work on them and the inventory record changes when the physical work is confirmed.
 
 ## Task lifecycle
 
@@ -37,7 +37,9 @@ Archiving records a date (`archivedAt`) next to the status. An archived task dro
 
 The owner of an unfinished task can press **Record inventory actions as steps** below the steps table. The inventory pages then show an amber banner naming the task, with its steps and a **Done** button. The banner belongs to one browser tab and survives a reload. Other tabs, and every other page of the application, stay live.
 
-While the banner is shown, what is done on the inventory pages is added to the task as steps instead of being carried out, so nothing in the inventory changes. Writing to the inventory is refused on those pages: a control that cannot plan its change yet shows an error rather than changing anything. The scanner page `/scan` is the exception, because it is the live interface: it keeps applying what is scanned, and says so while a task is being planned.
+While the banner is shown, what is done on the inventory pages is added to the task as steps instead of being carried out, so nothing is moved. Writing to the inventory is refused on those pages: a control that cannot plan its change yet shows an error rather than changing anything. The scanner page `/scan` is the exception, because it is the live interface: it keeps applying what is scanned, and says so while a task is being planned.
+
+**New items and containers** can be part of a plan. Submitting **Add item** or **Add container** while planning registers the object as expected (`awaiting_placement`, with its barcode) and adds a `place` step to the chosen parent. This is the one thing planning writes to the inventory. A container planned this way can be filled by the same task: it is offered as a destination, and every step putting something into it depends on the step that places it. Removing the `place` step deliberately does not delete the object, because a step can be removed by mistake and a label may already be printed. It stays registered as expected: whoever comes across it can search for it, see that it has no position yet and place it directly.
 
 Planning ends with **Done**, or by itself when the task can no longer be planned (it was cancelled, archived or deleted).
 

@@ -206,7 +206,7 @@ function stepRemovalRefusal(step: PlannedStep, siblings: PlannedStep[]): Refusal
   const dependents = checklist.flatMap((other, index) =>
     !removed.has(other.stepId) && other.dependsOn.some(id => removed.has(id)) ? [`#${index + 1}`] : [])
   if (dependents.length === 0) return null
-  return `This step is required by ${dependents.join(', ')}. Change those prerequisites first.`
+  return `This step is required by ${dependents.join(', ')}. Remove those steps, or change their prerequisites or destination, first.`
 }
 
 /* Throw unless the step's definition may still be changed. */

@@ -2,9 +2,7 @@
 import { relocationSteps } from '~/utils/tasks/planning'
 import { placementActionFor } from '~~/schemas/inventory/metadata'
 import { getActionTypeMeta } from '~/utils/inventory/actionLog'
-import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayContainer } from '~~/types/inventory'
-import { containerMoveTargetsBatchQuery } from '~/utils/queries/inventory/containers'
 import { locateContainer as useLocateContainersMutation } from '~/utils/mutations/inventory/containers'
 
 const props = defineProps<{
@@ -37,15 +35,16 @@ const slugs = computed(() => props.containers.map(c => c.slug))
 const count = computed(() => props.containers.length)
 
 // Only fetch candidate destinations while the dialog is open and the user wants to pick manually.
-const { state: targetsState, asyncStatus: targetsStatus } = useQueryColada(
-  () => ({ ...containerMoveTargetsBatchQuery(slugs.value), enabled: isOpen.value && !isAutoSelect.value })
+const { state: targetsState, asyncStatus: targetsStatus } = useContainerMoveTargets(
+  () => slugs.value,
+  () => isOpen.value && !isAutoSelect.value
 )
 
 const targetOptions = computed(() =>
   targetsState.value.status === 'success'
     ? targetsState.value.data.map(target => ({
         value: `${target.kind}:${target.slug}`,
-        label: `${target.name} · ${target.free} free · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}`
+        label: `${target.name} · ${target.free} free · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}${target.planned ? ' · planned' : ''}`
       }))
     : []
 )

@@ -7,9 +7,11 @@
  *
  * QUERIES:
  * list - Every step of a task in checklist order
+ * planningMoveTargets - Destinations for a planned move, including containers the task will store
  *
  * MUTATIONS:
  * add - Append steps (inventory addressed by kind + slug)
+ * addNewObject - Register a new container or item as expected and add the step placing it
  * update - Edit a planned step's payload and/or dependencies
  * setDependencies - Replace a planned step's prerequisites
  * remove - Delete a planned step nothing depends on
@@ -21,7 +23,9 @@ import { taskProcedure } from './procedure'
 import { withTaskSlug } from '~~/schemas/tasks/common'
 import { taskBySlugSchema } from '~~/schemas/tasks/tasks'
 import {
+  addNewObjectSchema,
   addStepsSchema,
+  planningMoveTargetsSchema,
   removePlannedStepSchema,
   reorderStepsSchema,
   setStepDependenciesSchema,
@@ -29,6 +33,11 @@ import {
 } from '~~/schemas/tasks/steps'
 import type { DisplayTaskStep, TaskStepDocument } from '~~/types/productivity'
 import type { FirnUser } from '~~/types/auth'
+import type { ContainerMoveTarget, ItemMoveTarget } from '~~/types/inventory'
+
+async function plannedObjects() {
+  return await import('../../../crud/tasks/plannedObjects.server')
+}
 
 async function stepService() {
   return (await import('../../../crud/tasks/steps.server')).TaskStepService
@@ -45,6 +54,20 @@ export const taskStepsRouter = createTRPCRouter({
     .input(taskBySlugSchema)
     .query(async ({ input, ctx }): Promise<DisplayTaskStep[]> => {
       return (await stepService()).listSteps(ctx.firnUser, input.taskSlug)
+    }),
+
+  planningMoveTargets: taskProcedure
+    .input(withTaskSlug(planningMoveTargetsSchema))
+    .query(async ({ input, ctx }): Promise<(ItemMoveTarget | ContainerMoveTarget)[]> => {
+      return (await plannedObjects()).planningMoveTargets(ctx.firnUser, input.taskSlug, input)
+    }),
+
+  addNewObject: taskProcedure
+    .input(withTaskSlug(addNewObjectSchema))
+    .mutation(async ({ input, ctx }): Promise<DisplayTaskStep> => {
+      const step = await (await plannedObjects()).addNewObject(ctx.firnUser, input.taskSlug, input)
+      const [display] = await toDisplaySteps(ctx.firnUser, input.taskSlug, [step])
+      return display!
     }),
 
   add: taskProcedure

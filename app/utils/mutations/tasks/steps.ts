@@ -1,5 +1,6 @@
 import { defineMutation, useMutation, useQueryCache } from '@pinia/colada'
 import type {
+  AddNewObjectSchemaInput,
   AddStepsSchemaInput,
   RemovePlannedStepSchemaInput,
   ReorderStepsSchemaInput,
@@ -8,12 +9,16 @@ import type {
 } from '~~/schemas/tasks/steps'
 import type { DisplayTaskStep } from '~~/types/productivity'
 import { TASKS_QUERY_KEYS } from '~/utils/queries/tasks/tasks'
+import { INVENTORY_QUERY_KEYS } from '~/utils/queries/inventory'
+import { INVENTORY_CONTAINERS_QUERY_KEYS } from '~/utils/queries/inventory/containers'
+import { INVENTORY_ITEMS_QUERY_KEYS } from '~/utils/queries/inventory/items'
 import { invalidateTaskWork, upsertSteps } from '~/utils/mutations/tasks/cache'
 
 /*
  * Mutations planning a task's checklist (tasks.steps.* procedures).
  *
- * Planning never touches inventory: holds are only placed at activation. Removing and reordering
+ * Planning places no holds (activation does), and only addNewObject writes inventory: it registers
+ * the object it plans. Removing and reordering
  * planned steps are optimistic (cheap, purely local, fully reversible); adding and editing are
  * server-confirmed, because the server resolves the inventory references and display snapshots.
  * Every mutation refreshes the task detail and listings, whose progress is derived from steps.
@@ -58,6 +63,31 @@ export const addTaskSteps = defineMutation(() => {
     }
   })
   return { addTaskSteps: mutate, ...mutation }
+})
+
+export const addNewObjectStep = defineMutation(() => {
+  const { mutate, ...mutation } = useMutation({
+    mutation: (input: TaskScoped<AddNewObjectSchemaInput>) => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.tasks.steps.addNewObject.mutate(input)
+    },
+    onError(error: Error) {
+      showError(error.message, 'Step could not be added')
+    },
+    onSuccess(step, input) {
+      upsertSteps(input.taskSlug, [step])
+      showSuccess(`"${input.object.definition.name}" is registered as expected, and a step placing it has been added.`, 'Step added')
+    },
+    onSettled(_step, _error, input) {
+      const queryCache = useQueryCache()
+      invalidateTaskWork(input.taskSlug)
+      queryCache.invalidateQueries({
+        key: input.object.kind === 'item' ? INVENTORY_ITEMS_QUERY_KEYS.root : INVENTORY_CONTAINERS_QUERY_KEYS.root
+      })
+      queryCache.invalidateQueries({ key: INVENTORY_QUERY_KEYS.counts(), exact: true })
+    }
+  })
+  return { addNewObjectStep: mutate, ...mutation }
 })
 
 export const updateTaskStep = defineMutation(() => {

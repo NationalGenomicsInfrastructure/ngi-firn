@@ -41,6 +41,7 @@ import { invalidateStepsForDeletedResource } from './invalidation.server'
 import { resolveUserRefs, toUserRef } from '../users.server'
 import { TaskService } from './tasks.server'
 import { TaskStepService } from './steps.server'
+import { destinationClaimKind } from './destinations.server'
 import { TaskConflictError, TaskNotFoundError, TaskValidationError } from './common'
 import {
   type TaskRelocatingStepPayload,
@@ -494,32 +495,11 @@ function planDestinationClaim(
   const childKind: CapacityChildKind = payload.targetKind === 'item' ? 'item' : 'container'
   const category = target.type === INVENTORY_ITEM_TYPE ? target.category : target.containerType
   const requested = payload.destination.position
-  const capacityClaim: PlannedClaim = {
-    stepId, order, resource: parentRef, claimKind: 'capacity', position: null, category, childKind
-  }
-
-  if (parent.type === 'storageEquipment') {
-    if (requested) {
-      throw new TaskValidationError(`Step ${stepId} names a grid cell, but "${parent.name}" is storage equipment without a grid.`)
-    }
-    if (childKind === 'container' && !parent.capacity?.some(entry => entry.type === category)) {
-      throw new TaskValidationError(`"${parent.name}" does not accept containers of type "${category}" (step ${stepId}).`)
-    }
-    return capacityClaim
-  }
-
-  const entry = parent.capacity?.find(candidate => candidate.childKind === childKind && candidate.type === category)
-  if (!entry) {
-    throw new TaskValidationError(`"${parent.name}" does not accept ${childKind}s of type "${category}" (step ${stepId}).`)
-  }
-  if (entry.layout === 'grid') {
+  if (destinationClaimKind(parent, childKind, category, requested, ` (step ${stepId})`) === 'gridCell') {
     // With no cell requested, one is picked and reserved while the claim is acquired.
     return { stepId, order, resource: parentRef, claimKind: 'gridCell', position: requested ?? null, category: null, childKind: null }
   }
-  if (requested) {
-    throw new TaskValidationError(`Step ${stepId} names a grid cell, but "${parent.name}" stores "${category}" by count.`)
-  }
-  return capacityClaim
+  return { stepId, order, resource: parentRef, claimKind: 'capacity', position: null, category, childKind }
 }
 
 /*

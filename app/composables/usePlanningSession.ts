@@ -1,7 +1,7 @@
 import { useQuery } from '@pinia/colada'
 import { createSharedComposable, useMounted, useSessionStorage } from '@vueuse/core'
-import type { StepDefinitionSchemaInput } from '~~/schemas/tasks/steps'
-import { addTaskSteps } from '~/utils/mutations/tasks/steps'
+import type { AddNewObjectSchemaInput, StepDefinitionSchemaInput } from '~~/schemas/tasks/steps'
+import { addNewObjectStep, addTaskSteps } from '~/utils/mutations/tasks/steps'
 import { taskStepsQuery } from '~/utils/queries/tasks/steps'
 import { taskQuery } from '~/utils/queries/tasks/tasks'
 import { hasTrpcErrorCode } from '~/utils/errors'
@@ -83,6 +83,20 @@ export function usePlanningSession() {
     await addStepsAsync({ taskSlug: session.value.taskSlug, steps: definitions })
   }
 
+  const { mutateAsync: addObjectAsync, isLoading: isAddingObject } = addNewObjectStep()
+  /* The request that has not succeeded yet. Sending it again reuses its id, so it adds nothing twice. */
+  let pending: { request: string, operationId: string } | undefined
+
+  /* Register a new object and plan its placement. Rejects when that failed, like plan(). */
+  async function planNewObject(input: Pick<AddNewObjectSchemaInput, 'object' | 'destination'>) {
+    if (!session.value) return
+    const request = JSON.stringify([session.value.taskSlug, input])
+    if (pending?.request !== request) pending = { request, operationId: crypto.randomUUID() }
+    const step = await addObjectAsync({ ...input, taskSlug: session.value.taskSlug, operationId: pending.operationId })
+    pending = undefined
+    return step
+  }
+
   return {
     session: readonly(session),
     isPlanning,
@@ -93,6 +107,8 @@ export function usePlanningSession() {
     start,
     finish,
     plan,
-    isAddingSteps
+    isAddingSteps,
+    planNewObject,
+    isAddingObject
   }
 }

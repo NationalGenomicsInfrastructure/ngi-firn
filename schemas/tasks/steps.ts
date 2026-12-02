@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { inventoryStatusSchema } from '../inventory/metadata'
+import { registerExpectedContainerSchema } from '../inventory/container'
+import { registerExpectedItemSchema } from '../inventory/items'
 import {
+  operationIdSchema,
   optionalNoteSchema,
   stepIdSchema,
   taskContextRefSchema,
@@ -92,6 +95,25 @@ export const addStepsSchema = z.object({
   steps: z.array(stepDefinitionInputSchema).min(1, { message: 'At least one step is required' })
 })
 
+/*
+ * Plan an object that does not exist yet: it is registered as expected, and a `place` step to the
+ * destination is added. A retry with the same operationId adds nothing.
+ */
+export const addNewObjectSchema = z.object({
+  operationId: operationIdSchema,
+  object: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('container'), definition: registerExpectedContainerSchema }),
+    z.object({ kind: z.literal('item'), definition: registerExpectedItemSchema })
+  ]),
+  destination: taskDestinationInputSchema
+})
+
+/* The objects a planned move or placement is about, to ask where they could go. */
+export const planningMoveTargetsSchema = z.object({
+  targetKind: taskTargetKindSchema,
+  slugs: z.array(slugSchema).min(1)
+})
+
 /* Edit a planned step; only the provided fields change. */
 export const updatePlannedStepSchema = z.object({
   stepId: stepIdSchema,
@@ -118,6 +140,8 @@ export type TextStepPayloadInput = z.infer<typeof textStepPayloadInputSchema>
 export type StepPayloadInput = z.infer<typeof stepPayloadInputSchema>
 export type StepDefinitionSchemaInput = z.infer<typeof stepDefinitionInputSchema>
 export type AddStepsSchemaInput = z.infer<typeof addStepsSchema>
+export type AddNewObjectSchemaInput = z.infer<typeof addNewObjectSchema>
+export type PlanningMoveTargetsSchemaInput = z.infer<typeof planningMoveTargetsSchema>
 export type UpdatePlannedStepSchemaInput = z.infer<typeof updatePlannedStepSchema>
 export type SetStepDependenciesSchemaInput = z.infer<typeof setStepDependenciesSchema>
 export type RemovePlannedStepSchemaInput = z.infer<typeof removePlannedStepSchema>

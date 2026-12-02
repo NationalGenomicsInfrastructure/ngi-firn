@@ -19,7 +19,6 @@ export const INVENTORY_CONTAINERS_QUERY_KEYS = {
   actionLog: (slug: string) => [...INVENTORY_CONTAINERS_QUERY_KEYS.detailBySlug(slug), 'action-log'] as const,
   projectRefs: (slug: string) => [...INVENTORY_CONTAINERS_QUERY_KEYS.detailBySlug(slug), 'project-refs'] as const,
   acceptedChildren: (parentKind: ContainerParentKindType, parentSlug: string) => [...INVENTORY_CONTAINERS_QUERY_KEYS.root, 'accepted-children', parentKind, parentSlug] as const,
-  moveTargets: (containerSlug: string) => [...INVENTORY_CONTAINERS_QUERY_KEYS.root, 'move-targets', containerSlug] as const,
   moveTargetsBatch: (containerSlugs: string[]) => [...INVENTORY_CONTAINERS_QUERY_KEYS.root, 'move-targets-batch', ...[...containerSlugs].sort()] as const
 } as const
 
@@ -114,20 +113,9 @@ export const acceptedChildrenQuery = defineQueryOptions(
     }
   })
 )
-// Candidate destinations for moving a container: parents (equipment or container) that
-// accept its type and have a free slot, excluding itself, its descendants and its current
-// parent. Powers the move dialog's destination select.
-export const containerMoveTargetsQuery = defineQueryOptions(
-  (containerSlug: string) => ({
-    key: INVENTORY_CONTAINERS_QUERY_KEYS.moveTargets(containerSlug),
-    query: (): Promise<ContainerMoveTarget[]> => {
-      const { $trpc } = useNuxtApp()
-      return $trpc.inventory.containers.getMoveTargets.query({ containerSlug })
-    }
-  })
-)
-// Batch variant: candidate destinations that can accept EVERY selected container at once.
-// Powers the multi-select move dialog. The key sorts slugs so selection order is irrelevant.
+// Candidate destinations that can accept EVERY selected container at once: parents that take the
+// types and have free slots, excluding the containers, their descendants and current parents.
+// Powers the move, locate and place dialogs. The key sorts slugs so selection order is irrelevant.
 export const containerMoveTargetsBatchQuery = defineQueryOptions(
   (containerSlug: string[]) => ({
     key: INVENTORY_CONTAINERS_QUERY_KEYS.moveTargetsBatch(containerSlug),

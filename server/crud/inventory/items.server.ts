@@ -466,8 +466,11 @@ async function buildItemDocument(
 }
 
 /* Write a new item document and read it back. */
-async function writeNewItem(document: Omit<InventoryItem, '_id' | '_rev'>): Promise<InventoryItem> {
-  const created = await couchDB.createDocument({ ...document, _id: generateCouchDocId('item') })
+async function writeNewItem(
+  document: Omit<InventoryItem, '_id' | '_rev'>,
+  documentId = generateCouchDocId('item')
+): Promise<InventoryItem> {
+  const created = await couchDB.createDocument({ ...document, _id: documentId })
   const item = await ItemService.getItem(created.id)
   if (!item) {
     throw new Error('Failed to load inventory item after creation.')
@@ -742,9 +745,12 @@ export const ItemService = {
     }
   },
 
-  /* Register an item that is expected but not received yet. It occupies no storage. */
-  async registerExpectedItem(input: RegisterExpectedItemSchemaInput, firnUser: FirnUser): Promise<InventoryItem> {
-    return writeNewItem(await buildItemDocument(input, firnUser, null))
+  /*
+   * Register an item that is expected but not received yet. It occupies no storage. A caller that
+   * must be able to find the document again after a crash supplies its id.
+   */
+  async registerExpectedItem(input: RegisterExpectedItemSchemaInput, firnUser: FirnUser, documentId?: string): Promise<InventoryItem> {
+    return writeNewItem(await buildItemDocument(input, firnUser, null), documentId)
   },
 
   /* Update metadata only; moving an item belongs to the dedicated move workflow. */

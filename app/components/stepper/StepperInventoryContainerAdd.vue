@@ -87,6 +87,8 @@ const stepper = useTemplateRef('containerStepper')
 const { mutateAsync: createContainerAsync } = createContainer()
 const { mutateAsync: registerExpectedContainerAsync } = registerExpectedContainer()
 const notReceived = ref(false)
+const { isPlanning, planNewObject, isAddingObject } = usePlanningSession()
+const isRegisteredUnplaced = computed(() => notReceived.value && !isPlanning.value)
 
 const containerFormSchema = toTypedSchema(
   createContainerSchema.omit({
@@ -316,6 +318,23 @@ const onSubmit = handleSubmit(async (formValues) => {
     // server issues a fresh barcode.
     barcode: barcodeMode.value === 'existing' ? formValues.barcode : undefined
   }
+  if (isPlanning.value) {
+    try {
+      const step = await planNewObject({
+        object: { kind: 'container', definition },
+        destination: { kind: props.parentKind, slug: props.parentSlug, position: chosenPosition.value }
+      })
+      onRegistered()
+      // Go on to the new container, so that its content can be planned.
+      if (step?.payload.kind === 'inventory') {
+        await navigateTo(`/inventory/containers/${encodeURIComponent(step.payload.target.entity.slug)}/contents`)
+      }
+    }
+    catch {
+      // The mutation has shown the reason; keep the entered values.
+    }
+    return
+  }
   // Something not received yet has no parent or position; the server stores it nowhere.
   const result = notReceived.value
     ? await registerExpectedContainerAsync(definition)
@@ -325,16 +344,18 @@ const onSubmit = handleSubmit(async (formValues) => {
         parentKind: props.parentKind,
         position: chosenPosition.value ?? undefined
       })
-  if (result) {
-    chosenPosition.value = null
-    notReceived.value = false
-    resetForm()
-    barcodeMode.value = 'generate'
-    barcodeStepError.value = ''
-    resetToFirstStep()
-    emit('created')
-  }
+  if (result) onRegistered()
 })
+
+function onRegistered() {
+  chosenPosition.value = null
+  notReceived.value = false
+  resetForm()
+  barcodeMode.value = 'generate'
+  barcodeStepError.value = ''
+  resetToFirstStep()
+  emit('created')
+}
 
 async function onValidatingSubmit() {
   await validate()
@@ -507,7 +528,7 @@ async function onValidatingSubmit() {
 
             <!-- Only rendered for grid parents that accept this kind of child. -->
             <InventoryGridSlotPicker
-              v-if="!notReceived"
+              v-if="!isRegisteredUnplaced"
               v-model="chosenPosition"
               :parent-slug="parentSlug"
               :parent-kind="parentKind"
@@ -678,6 +699,12 @@ async function onValidatingSubmit() {
                 </div>
               </div>
             </NCard>
+            <p
+              v-if="isPlanning"
+              class="text-sm text-muted"
+            >
+              The container is registered right away as awaiting placement, and a step placing it here is added to your task.
+            </p>
 
             <div class="flex justify-between">
               <div class="flex gap-2">
@@ -692,7 +719,8 @@ async function onValidatingSubmit() {
               </div>
               <NButton
                 type="submit"
-                :label="props.submitLabel ?? 'Create container'"
+                :label="isPlanning ? 'Plan new container' : props.submitLabel ?? 'Create container'"
+                :loading="isAddingObject"
                 btn="soft-primary hover:outline-primary"
                 trailing="i-lucide-package-plus"
               />

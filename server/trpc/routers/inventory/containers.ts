@@ -36,7 +36,6 @@ import {
   alterContainerSchema,
   locateContainerSchema,
   acceptedChildrenSchema,
-  containerMoveTargetsSchema,
   containerMoveTargetsBatchSchema
 } from '~~/schemas/inventory/container'
 import type { GridOccupancyCell } from '../../../crud/inventory/grid.server'
@@ -99,13 +98,6 @@ export const containersRouter = createTRPCRouter({
     .query(async ({ input }): Promise<AcceptedChildCapacity[]> => {
       const { ContainerService } = await import('../../../crud/inventory/containers.server')
       return await ContainerService.getAcceptedChildCapacity(input.parentSlug, input.parentKind)
-    }),
-
-  getMoveTargets: authedProcedure
-    .input(containerMoveTargetsSchema)
-    .query(async ({ input }): Promise<ContainerMoveTarget[]> => {
-      const { ContainerService } = await import('../../../crud/inventory/containers.server')
-      return await ContainerService.getMoveTargetsForContainer(input.containerSlug)
     }),
 
   getMoveTargetsForContainers: authedProcedure

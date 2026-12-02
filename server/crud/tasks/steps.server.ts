@@ -8,7 +8,8 @@
  * executable definition is never edited in place.
  *
  * Like the task service, these operations perform NO inventory mutation. Storing an inventory step
- * records intent only; it does not move, reserve, or otherwise touch the referenced objects.
+ * records intent only; it does not move, reserve, or otherwise touch the referenced objects. (A step
+ * for an object that does not exist yet goes through plannedObjects.server.ts, which registers it.)
  */
 import { DateTime } from 'luxon'
 
@@ -99,6 +100,35 @@ function assertCellsUnplanned(others: TaskStepDocument[], payloads: TaskStepPayl
     }
     taken.set(cell, 'Another new step')
   }
+}
+
+/*
+ * The open steps that will store a container which is not stored yet (`place`, or `locate` for a
+ * lost one), keyed by the container's document id.
+ */
+export function plannedPlacements(steps: Pick<TaskStepDocument, 'stepId' | 'state' | 'payload'>[]): Map<string, string> {
+  const placements = new Map<string, string>()
+  for (const { stepId, state, payload } of steps) {
+    if (isOpenStepState(state)) recordPlacement(placements, stepId, payload)
+  }
+  return placements
+}
+
+function recordPlacement(placements: Map<string, string>, stepId: string, payload: TaskStepPayload): void {
+  if (payload.kind !== 'inventory' || payload.targetKind !== 'container') return
+  if (payload.action === 'place' || payload.action === 'locate') placements.set(payload.target.ref.id, stepId)
+}
+
+/* A step putting something into a container that another step stores first depends on that step. */
+function withPlacementDependency(
+  placements: Map<string, string>,
+  payload: TaskStepPayload,
+  dependsOn: string[]
+): string[] {
+  const placing = payload.kind === 'inventory' && hasDestination(payload)
+    ? placements.get(payload.destination.parent.ref.id)
+    : undefined
+  return [...new Set(placing ? [...dependsOn, placing] : dependsOn)]
 }
 
 /*
@@ -198,6 +228,7 @@ export const TaskStepService = {
     const adjacency = new Map<string, string[]>()
     for (const step of existing) adjacency.set(step.stepId, step.dependsOn)
 
+    const placements = plannedPlacements(existing)
     const now = DateTime.now().toISO()
     let order = existing.reduce((max, s) => Math.max(max, s.order), -1)
     const prepared: Array<Omit<TaskStepDocument, '_id' | '_rev'>> = []
@@ -223,7 +254,8 @@ export const TaskStepService = {
       return stepId
     }
     for (const def of definitions) {
-      const stepId = prepare(def.payload, [...new Set(def.dependsOn ?? [])])
+      const stepId = prepare(def.payload, withPlacementDependency(placements, def.payload, def.dependsOn ?? []))
+      recordPlacement(placements, stepId, def.payload)
       for (const followUp of def.followUps ?? []) prepare(followUp, [stepId], stepId)
     }
     // Validate the requested cells and the whole prospective graph before writing anything.
@@ -252,8 +284,12 @@ export const TaskStepService = {
     if (!step) throw new TaskNotFoundError('Step not found.')
     assertStepCanBeEdited(step)
 
-    const nextDependsOn = patch.dependsOn !== undefined ? [...new Set(patch.dependsOn)] : step.dependsOn
     const nextPayload = patch.payload ? await resolveStepPayload(patch.payload) : step.payload
+    const nextDependsOn = withPlacementDependency(
+      plannedPlacements(steps.filter(s => s.stepId !== stepId)),
+      nextPayload,
+      patch.dependsOn ?? step.dependsOn
+    )
     // The edited step keeps its place in the list, so the others are numbered as the user sees them.
     if (patch.payload) {
       assertCellsUnplanned(steps.map(s => s.stepId === stepId ? { ...s, payload: { kind: 'text', title: '', body: null, contextRefs: null } } : s), [nextPayload])

@@ -2,7 +2,7 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { GridPosition } from '~~/types/inventory'
 import { containerBySlugQuery, gridOccupancyQuery } from '~/utils/queries/inventory/containers'
-import { usePlannedCells } from '~/composables/usePlanningSession'
+import { useIsPlanning, usePlannedCells } from '~/composables/usePlanningSession'
 import { gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
 
 /*
@@ -36,6 +36,7 @@ const { state: occupancyState } = useQueryColada(() => ({
 }))
 const cells = computed(() => occupancyState.value.status === 'success' ? occupancyState.value.data : [])
 const planned = usePlannedCells(() => props.parentSlug)
+const isPlanning = useIsPlanning()
 
 const selected = computed<GridCoordinate[]>({
   get: () => position.value
@@ -72,7 +73,7 @@ const levels = computed(() => Array.from({ length: gridEntry.value?.levels ?? 1 
         />
       </template>
       <template v-else>
-        Click a free slot, or leave empty to use the first free slot.
+        Click a free slot, or leave empty {{ isPlanning ? 'to have one picked when the task is activated' : 'to use the first free slot' }}.
       </template>
     </p>
 
