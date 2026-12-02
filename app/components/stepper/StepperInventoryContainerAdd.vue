@@ -75,6 +75,12 @@ const items = computed(() => {
     })
   }
   steps.push({
+    title: 'Placement',
+    description: 'Choose where it goes',
+    icon: 'i-lucide-map-pin',
+    stage: 5
+  })
+  steps.push({
     title: 'Review',
     description: 'Confirm and create',
     icon: 'i-lucide-clipboard-check',
@@ -88,7 +94,6 @@ const { mutateAsync: createContainerAsync } = createContainer()
 const { mutateAsync: registerExpectedContainerAsync } = registerExpectedContainer()
 const notReceived = ref(false)
 const { isPlanning, planNewObject, isAddingObject } = usePlanningSession()
-const isRegisteredUnplaced = computed(() => notReceived.value && !isPlanning.value)
 
 const containerFormSchema = toTypedSchema(
   createContainerSchema.omit({
@@ -309,6 +314,11 @@ async function nextFromStep1() {
 // Optional explicit grid slot chosen in the slot picker (null → server auto-places).
 const chosenPosition = ref<GridPosition | null>(null)
 
+const placementSummary = computed(() => {
+  if (notReceived.value && !isPlanning.value) return 'Not received yet'
+  return chosenPosition.value ? `Slot ${chosenPosition.value.label}` : 'Automatic'
+})
+
 const onSubmit = handleSubmit(async (formValues) => {
   // The createContainer mutation toasts and navigates to the new container on
   // success and toasts on error; we only reset local state and notify the parent.
@@ -524,17 +534,6 @@ async function onValidatingSubmit() {
               </div>
             </NCard>
 
-            <FormFieldNotReceived v-model="notReceived" />
-
-            <!-- Only rendered for grid parents that accept this kind of child. -->
-            <InventoryGridSlotPicker
-              v-if="!isRegisteredUnplaced"
-              v-model="chosenPosition"
-              :parent-slug="parentSlug"
-              :parent-kind="parentKind"
-              child-kind="container"
-            />
-
             <div class="flex justify-between">
               <div>
                 <slot name="cancel" />
@@ -630,6 +629,38 @@ async function onValidatingSubmit() {
           </form>
 
           <form
+            v-else-if="item.stage === 5"
+            class="mx-auto p-4 space-y-4 w-full"
+            @submit.prevent="stepper?.nextStep()"
+          >
+            <FormInventoryPlacement
+              v-model:not-received="notReceived"
+              v-model:position="chosenPosition"
+              :parent-slug="parentSlug"
+              :parent-kind="parentKind"
+              child-kind="container"
+            />
+            <div class="flex justify-between">
+              <div class="flex gap-2">
+                <slot name="cancel" />
+                <NButton
+                  type="button"
+                  label="Previous"
+                  btn="soft-gray hover:outline-gray"
+                  leading="i-lucide-arrow-left"
+                  @click="stepper?.prevStep()"
+                />
+              </div>
+              <NButton
+                type="submit"
+                label="Next"
+                btn="soft-primary hover:outline-primary"
+                trailing="i-lucide-arrow-right"
+              />
+            </div>
+          </form>
+
+          <form
             v-else
             class="mx-auto p-4 space-y-4 w-full"
             @submit.prevent="onValidatingSubmit()"
@@ -687,6 +718,14 @@ async function onValidatingSubmit() {
                   </p>
                   <p class="font-medium">
                     {{ formatTemperature(values.temperatureCategory ?? null, values.temperatureCelsius ?? null) }}
+                  </p>
+                </div>
+                <div>
+                  <p class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium mb-0.5">
+                    Placement
+                  </p>
+                  <p class="font-medium">
+                    {{ placementSummary }}
                   </p>
                 </div>
                 <div>

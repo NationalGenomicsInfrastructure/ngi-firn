@@ -59,6 +59,7 @@ const items = computed(() => {
   if (barcodeMode.value === 'existing') {
     steps.push({ title: 'Barcode', description: 'Scan the existing label', icon: 'i-lucide-scan-barcode', stage: 4 })
   }
+  steps.push({ title: 'Placement', description: 'Choose where it goes', icon: 'i-lucide-map-pin', stage: 5 })
   steps.push({ title: 'Review', description: 'Confirm and register', icon: 'i-lucide-clipboard-check', stage: 3 })
   return steps
 })
@@ -68,7 +69,6 @@ const { mutateAsync: createItemAsync } = createItem()
 const { mutateAsync: registerExpectedItemAsync } = registerExpectedItem()
 const notReceived = ref(false)
 const { isPlanning, planNewObject, isAddingObject } = usePlanningSession()
-const isRegisteredUnplaced = computed(() => notReceived.value && !isPlanning.value)
 const itemFormSchema = toTypedSchema(createItemSchema.omit({ parentSlug: true, parentKind: true, position: true, projectIds: true }))
 
 const defaultInitialValues: CreateItemFormValues = {
@@ -242,6 +242,11 @@ async function nextFromStep1() {
 // Optional explicit grid slot chosen in the slot picker (null → server auto-places).
 const chosenPosition = ref<GridPosition | null>(null)
 
+const placementSummary = computed(() => {
+  if (notReceived.value && !isPlanning.value) return 'Not received yet'
+  return chosenPosition.value ? `Slot ${chosenPosition.value.label}` : 'Automatic'
+})
+
 const onSubmit = handleSubmit(async (formValues) => {
   const definition = {
     ...formValues,
@@ -401,17 +406,6 @@ async function onValidatingSubmit() {
                 />
               </NFormField>
             </NCard>
-
-            <FormFieldNotReceived v-model="notReceived" />
-
-            <!-- Only rendered for grid parents that accept this kind of child. -->
-            <InventoryGridSlotPicker
-              v-if="!isRegisteredUnplaced"
-              v-model="chosenPosition"
-              :parent-slug="parentSlug"
-              :parent-kind="parentKind"
-              child-kind="item"
-            />
             <div class="flex justify-between">
               <div>
                 <slot name="cancel" />
@@ -614,6 +608,38 @@ async function onValidatingSubmit() {
           </form>
 
           <form
+            v-else-if="item.stage === 5"
+            class="mx-auto p-4 space-y-4 w-full"
+            @submit.prevent="stepper?.nextStep()"
+          >
+            <FormInventoryPlacement
+              v-model:not-received="notReceived"
+              v-model:position="chosenPosition"
+              :parent-slug="parentSlug"
+              :parent-kind="parentKind"
+              child-kind="item"
+            />
+            <div class="flex justify-between">
+              <div class="flex gap-2">
+                <slot name="cancel" />
+                <NButton
+                  type="button"
+                  label="Previous"
+                  btn="soft-gray hover:outline-gray"
+                  leading="i-lucide-arrow-left"
+                  @click="stepper?.prevStep()"
+                />
+              </div>
+              <NButton
+                type="submit"
+                label="Next"
+                btn="soft-primary hover:outline-primary"
+                trailing="i-lucide-arrow-right"
+              />
+            </div>
+          </form>
+
+          <form
             v-else
             class="mx-auto p-4 space-y-4 w-full"
             @submit.prevent="onValidatingSubmit()"
@@ -665,6 +691,13 @@ async function onValidatingSubmit() {
                     Temperature
                   </p><p class="font-medium">
                     {{ formatTemperature(values.temperatureCategory ?? null, values.temperatureCelsius ?? null) }}
+                  </p>
+                </div>
+                <div>
+                  <p :class="EQUIPMENT_FORM_LABEL_STYLE">
+                    Placement
+                  </p><p class="font-medium">
+                    {{ placementSummary }}
                   </p>
                 </div>
                 <div>

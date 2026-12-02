@@ -7,7 +7,8 @@ import { gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
 
 /*
  * Lets the user choose a free cell of a grid container for a NEW child (Add container / Add item).
- * Renders nothing unless the parent is a grid container whose single grid entry accepts `childKind`.
+ * Renders the `no-grid` slot unless the parent is a grid container whose single grid entry accepts
+ * `childKind`.
  * Leaving the selection empty keeps the server default (first free slot).
  */
 const props = defineProps<{
@@ -29,6 +30,10 @@ const gridEntry = computed(() => {
   const entry = parentState.value.data?.capacity?.find(e => e.layout === 'grid')
   return entry?.layout === 'grid' && entry.childKind === props.childKind ? entry : null
 })
+
+/* Whether it is settled that there is no grid, as opposed to the parent still loading. */
+const hasNoGrid = computed(() =>
+  gridEntry.value == null && (props.parentKind === 'equipment' || parentState.value.status === 'success'))
 
 const { state: occupancyState } = useQueryColada(() => ({
   ...gridOccupancyQuery(props.parentSlug),
@@ -119,4 +124,8 @@ const levels = computed(() => Array.from({ length: gridEntry.value?.levels ?? 1 
       mode="select"
     />
   </div>
+  <slot
+    v-else-if="hasNoGrid"
+    name="no-grid"
+  />
 </template>
