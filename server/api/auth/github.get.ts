@@ -256,7 +256,8 @@ const githubHandler = defineOAuthGitHubEventHandler({
       console.error('- Referer:', event.node.req.headers.referer)
       console.error('- Query parameters:', getQuery(event))
       console.error('- Request headers:', {
-        'cookie': event.node.req.headers.cookie,
+        // Presence only: the cookie header carries the session, which must never reach the logs.
+        'has-cookie': Boolean(event.node.req.headers.cookie),
         'x-forwarded-for': event.node.req.headers['x-forwarded-for'],
         'x-real-ip': event.node.req.headers['x-real-ip']
       })
