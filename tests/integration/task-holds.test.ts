@@ -13,6 +13,8 @@ import { couchDB } from '../../server/database/couchdb'
 import { EquipmentService } from '../../server/crud/inventory/equipment.server'
 import { ContainerService } from '../../server/crud/inventory/containers.server'
 import { ItemService } from '../../server/crud/inventory/items.server'
+import { RoomService } from '../../server/crud/inventory/rooms.server'
+import { getGridCells } from '../../server/crud/inventory/grid.server'
 import { TaskService } from '../../server/crud/tasks/tasks.server'
 import { TaskStepService } from '../../server/crud/tasks/steps.server'
 import { TaskActivationService, findActivation } from '../../server/crud/tasks/activation.server'
@@ -31,6 +33,7 @@ const usedOpIds: string[] = []
 
 let owner: FirnUser
 let roomId: string
+let roomSlug: string
 let equip: StorageEquipment
 let source: Container
 
@@ -129,6 +132,7 @@ beforeAll(async () => {
   const base = await setupBaseFixture()
   owner = base.user
   roomId = base.room._id
+  roomSlug = base.room.slug
   createdIds.push(...base.createdIds)
 
   equip = await EquipmentService.createEquipment({
@@ -204,6 +208,76 @@ describe('steps of one activation compete for a destination like strangers', () 
     expect((await ItemService.getItemBySlug(first.slug))?.position).toMatchObject({ row: 1, column: 1 })
     expect((await ItemService.getItemBySlug(second.slug))?.position).toMatchObject({ row: 1, column: 2 })
     expect(await reservationsOf(grid._id)).toBeNull()
+  })
+
+  it('serves a requested cell before a position-less step listed ahead of it', async () => {
+    const grid = await makeGridBox('HOLDTEST Pinned First', 1, 2)
+    const anywhere = await makeVial('HOLDTEST Pinned First A')
+    const pinned = await makeVial('HOLDTEST Pinned First B')
+    const task = await makePlannedTask('HOLDTEST pinned first', [
+      moveStep(anywhere, grid),
+      moveStep(pinned, grid, { row: 1, column: 1, level: 1 })
+    ])
+    await activateAll(task)
+
+    const held = await TaskStepService.listSteps(owner, task.slug)
+    const cells = held.map(s => s.payload.kind === 'inventory' ? s.payload.destination?.position : null)
+    expect(cells.map(c => [c?.row, c?.column])).toEqual([[1, 2], [1, 1]])
+  })
+
+  it('subtracts reserved space from every read that reports free space', async () => {
+    const grid = await makeGridBox('HOLDTEST Reads Grid', 1, 2)
+    const box = await makeCountBox('HOLDTEST Reads Count', 1)
+    const first = await makeVial('HOLDTEST Reads A')
+    const second = await makeVial('HOLDTEST Reads B')
+    const probe = await makeVial('HOLDTEST Reads Probe')
+    const offered = async () => new Map((await ItemService.getMoveTargetsForItem(probe.slug)).map(t => [t.slug, t.free]))
+
+    const task = await makePlannedTask('HOLDTEST reads', [moveStep(first, grid), moveStep(second, box)])
+    // Planned steps reserve nothing.
+    expect((await offered()).get(grid.slug)).toBe(2)
+    expect((await offered()).get(box.slug)).toBe(1)
+    await activateAll(task)
+
+    expect((await offered()).get(grid.slug)).toBe(1)
+    expect((await offered()).has(box.slug)).toBe(false)
+    expect(await ContainerService.getAcceptedChildCapacity(grid.slug, 'container'))
+      .toMatchObject([{ stored: 0, reserved: 1, free: 1 }])
+    expect(await ContainerService.getAcceptedChildCapacity(box.slug, 'container'))
+      .toMatchObject([{ stored: 0, reserved: 1, free: 0 }])
+    expect(await getGridCells((await ContainerService.getContainerBySlug(grid.slug))!))
+      .toMatchObject([{ row: 1, column: 1, type: 'reserved', slug: null }])
+  })
+
+  it('subtracts reserved container space from move targets and the equipment projection', async () => {
+    const freezer = await EquipmentService.createEquipment({
+      parentSlug: roomSlug,
+      equipmentType: 'Freezer',
+      name: 'HOLDTEST Reads Freezer',
+      capacity: [{ type: 'Compartment', capacity: 2 }],
+      temperatureCategory: 'deep_freezer'
+    })
+    createdIds.push(freezer._id)
+    const mover = await makeCountBox('HOLDTEST Reads Mover', 1)
+    const probe = await makeCountBox('HOLDTEST Reads Probe Box', 1)
+    const free = async () => [
+      (await ContainerService.getMoveTargetsForContainer(probe.slug)).find(t => t.slug === freezer.slug)?.free,
+      (await ContainerService.getMoveTargetsForContainers([probe.slug])).find(t => t.slug === freezer.slug)?.free
+    ]
+    const task = await makePlannedTask('HOLDTEST container reads', [{
+      kind: 'inventory',
+      action: 'move',
+      target: { kind: 'container', slug: mover.slug },
+      destination: { kind: 'equipment', slug: freezer.slug, position: null }
+    }])
+    expect(await free()).toEqual([2, 2])
+    await activateAll(task)
+
+    expect(await free()).toEqual([1, 1])
+    const held = (await EquipmentService.getEquipmentBySlug(freezer.slug))!
+    const room = (await RoomService.getRoomBySlug(roomSlug))!
+    expect(EquipmentService.convertToDisplayStorageEquipment(held, room).capacity)
+      .toMatchObject([{ type: 'Compartment', stored: 0, reserved: 1 }])
   })
 
   it('refuses a third position-less step when the grid has only two free cells', async () => {

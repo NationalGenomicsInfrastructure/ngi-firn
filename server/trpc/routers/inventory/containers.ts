@@ -6,7 +6,7 @@
  * getContainerBySlug - Fetch a single container by slug (recent action log, project slug/name hints)
  * getContainersByEquipment - List all containers inside a given piece of storage equipment
  * getContainersByParent - List direct children of a container parent
- * getGridOccupancy - List the exact occupied slots (level/row/column + occupant slug/type) of a grid container
+ * getGridOccupancy - List the taken slots (level/row/column) of a grid container: occupied ones with their occupant, reserved ones without
  * getContainerActionLog - Fetch the full action log for a container (on demand)
  * getContainerProjectRefs - Fetch fully resolved InventoryProjectRef[] for a container (on demand, fetches from projects DB)
  *
@@ -119,10 +119,10 @@ export const containersRouter = createTRPCRouter({
     .input(z.object({ slug: z.string().min(1) }))
     .query(async ({ input }): Promise<GridOccupancyCell[]> => {
       const { ContainerService } = await import('../../../crud/inventory/containers.server')
-      const { getGridOccupancy } = await import('../../../crud/inventory/grid.server')
+      const { getGridCells } = await import('../../../crud/inventory/grid.server')
       const container = await ContainerService.getContainerBySlug(input.slug)
       if (!container) return []
-      return await getGridOccupancy(container._id)
+      return await getGridCells(container)
     }),
 
   getContainerActionLog: authedProcedure

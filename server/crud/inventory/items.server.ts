@@ -27,6 +27,7 @@ import {
   executionReceiptFields,
   findFirstFreeUnheldGridSlot
 } from './reservations.server'
+import { reservedSlotCount } from './reservationState'
 import type {
   Container,
   DisplayInventoryActionLogEntry,
@@ -630,16 +631,12 @@ export const ItemService = {
         requiredTemperature,
         { category: parent.temperatureCategory, celsius: parent.temperatureCelsius }
       )
-      const fitsCapacity = [...neededByCategory].every(([category, count]) => {
-        const entry = parent.itemCapacity?.find(capacity => capacity.category === category)
-        return !entry || entry.capacity - entry.stored >= count
-      })
+      // Unbounded without a capacity entry; otherwise what is neither stored nor reserved.
+      const freeFor = (category: string) => allocatableCount(parent, category, 'item') ?? Number.POSITIVE_INFINITY
+      const fitsCapacity = [...neededByCategory].every(([category, count]) => freeFor(category) >= count)
       if (parent.isActive && temperatureMatches && fitsCapacity && !excludedParentIds.has(parent._id)) {
         const free = parent.itemCapacity && parent.itemCapacity.length > 0
-          ? Math.min(...[...neededByCategory].map(([category]) => {
-              const entry = parent.itemCapacity?.find(capacity => capacity.category === category)
-              return entry ? entry.capacity - entry.stored : Number.POSITIVE_INFINITY
-            }))
+          ? Math.min(...[...neededByCategory.keys()].map(freeFor))
           : null
         targets.set(parent.slug, {
           slug: parent.slug,
@@ -677,7 +674,7 @@ export const ItemService = {
           requiredTemperature,
           { category: container.temperatureCategory, celsius: container.temperatureCelsius }
         )) continue
-        const free = row.value?.free ?? 0
+        const free = Math.max(0, (row.value?.free ?? 0) - reservedSlotCount(container, 'item', category))
         if (!candidates.has(container.slug)) {
           candidates.set(container.slug, { doc: container, free })
         }

@@ -70,6 +70,7 @@ import {
   executionReceiptFields,
   findFirstFreeUnheldGridSlot
 } from './reservations.server'
+import { reservedSlotCount } from './reservationState'
 import { BarcodeService } from './barcodes.server'
 import {
   buildAlterActionNotes,
@@ -443,7 +444,8 @@ export const ContainerService = {
    * Project a parent's own capacity array into the child categories it accepts, with the
    * remaining free slot count for each. Authoritative and view-free: each stored capacity
    * entry carries a server-owned `stored` counter (maintained by adjustStoredCount /
-   * adjustOccupancy), so free = max(0, total - stored). Equipment parents only accept
+   * adjustOccupancy), so free = max(0, total - stored - reserved), where `reserved` is what
+   * activated task work holds on this parent. Equipment parents only accept
    * containers (childKind 'container', count layout). Consumers filter by childKind.
    */
   async getAcceptedChildCapacity(
@@ -454,14 +456,18 @@ export const ContainerService = {
 
     if (parent.kind === 'equipment') {
       const capacity = parent.doc.capacity ?? []
-      return capacity.map(entry => ({
-        childKind: 'container' as const,
-        type: entry.type,
-        layout: 'count' as const,
-        total: entry.capacity,
-        stored: entry.stored,
-        free: Math.max(0, entry.capacity - entry.stored)
-      }))
+      return capacity.map((entry) => {
+        const reserved = reservedSlotCount(parent.doc, 'container', entry.type)
+        return {
+          childKind: 'container' as const,
+          type: entry.type,
+          layout: 'count' as const,
+          total: entry.capacity,
+          stored: entry.stored,
+          reserved,
+          free: Math.max(0, entry.capacity - entry.stored - reserved)
+        }
+      })
     }
 
     const capacity = parent.doc.capacity ?? []
@@ -469,13 +475,15 @@ export const ContainerService = {
       const total = entry.layout === 'grid'
         ? entry.rows * entry.columns * (entry.levels ?? 1)
         : entry.capacity
+      const reserved = reservedSlotCount(parent.doc, entry.childKind, entry.type)
       return {
         childKind: entry.childKind,
         type: entry.type,
         layout: entry.layout,
         total,
         stored: entry.stored,
-        free: Math.max(0, total - entry.stored)
+        reserved,
+        free: Math.max(0, total - entry.stored - reserved)
       }
     })
   },
@@ -540,7 +548,7 @@ export const ContainerService = {
       if (currentParentId && doc._id === currentParentId) continue
       if (descendantIds.has(doc._id)) continue
 
-      const free = row.value?.free ?? 0
+      const free = (row.value?.free ?? 0) - reservedSlotCount(doc, 'container', existing.containerType)
       if (free <= 0) continue
 
       const slug = doc.slug
@@ -616,7 +624,7 @@ export const ContainerService = {
         const doc = row.doc
         if (!doc || !doc.slug) continue
         if (excludedIds.has(doc._id)) continue
-        const free = row.value?.free ?? 0
+        const free = Math.max(0, (row.value?.free ?? 0) - reservedSlotCount(doc, 'container', type))
         // Keep the first row per slug (a candidate emits at most one entry per type).
         if (!bySlug.has(doc.slug)) {
           bySlug.set(doc.slug, { doc, free })

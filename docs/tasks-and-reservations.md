@@ -20,6 +20,12 @@ A step with `followUpOf` (the receipt to-do of a consignment) is pulled into the
 
 Parent-side claims (a grid cell, a capacity unit) are excluded from occupancy checks only for the exact step that owns them. Another step of the same activation must still see them as taken, otherwise two steps can end up in one cell. A target hold is the exception: it is shared by all steps of one activation via `stepIds`, because they act on the same object.
 
+## Reserved space is not free space
+
+A read that answers "how much room is there?" must subtract live parent-side claims, or it offers space that the write guards then refuse. Use `reservedSlotCount` (`reservationState.ts`), or `allocatableCount` / `allocatableGridSlots`. The stored `stored` counters and the `capacity_by_accepted_category` and `grid_occupancy` views know physical occupancy only. This covers accepted children (`free`, `reserved`), move targets, grid cells (`getGridCells` adds `reserved` entries) and the equipment display projection (`reserved` per capacity entry). Reservations are shown without naming a task. Planned steps of a task that is not activated reserve nothing.
+
+At activation, requested grid cells are claimed before cells are picked for steps that named none, so a position-less step cannot take a cell a later step asked for.
+
 ## Placement must be hold-aware
 
 Any code that places inventory (create, move, locate, batch moves, auto-placement) must respect holds. Use `findFirstFreeUnheldGridSlot`, `allocatableCount` and `allocatableGridSlots`, and pass `executionAllowance(execution)` through the occupancy adjusters so a step can use its own claim. Never release a reservation before the write it protects has committed, or another request can take the slot in between.
@@ -58,7 +64,7 @@ Task queries live in `app/utils/queries/tasks/` and task mutations in `app/utils
 
 Task work changes the inventory, so the workflow mutations refresh inventory caches through the helpers in `app/utils/mutations/tasks/cache.ts`:
 
-- **Activate and skip** change holds only. `invalidateHoldSensitive` refreshes capacity, grid occupancy, move targets and accepted children, all of which subtract held claims. Inventory details stay as they are, because the inventory `Display*` types do not show holds.
+- **Activate and skip** change holds only. `invalidateHoldSensitive` refreshes capacity, grid occupancy, move targets, accepted children and equipment details, all of which subtract or show held claims. Container and item details stay as they are, because their `Display*` types do not show holds.
 - **Confirm, batch confirm, cancel and reconcile** record physical work. `invalidatePhysical` also refreshes item and container lists, details, action logs and the counts. A move's source parent is not in the step payload, so the item and container roots are refreshed whole.
 - **Inventory deletes** go the other way. They cancel task steps on the server (`invalidateStepsAfterDelete`), so the item, container and equipment delete mutations invalidate `TASKS_QUERY_KEYS.root`.
 

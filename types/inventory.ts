@@ -310,6 +310,11 @@ export interface StorageEquipment extends BaseDocument {
   updatedAt: string
 }
 
+/* Added to the capacity entries of a display projection: slots held for activated task work. */
+export interface ReservedSlots {
+  reserved: number
+}
+
 /*
  * Client-safe projection of a StorageEquipment document.
  * Strips CouchDB-internal fields (_id, _rev, document type discriminator, schema version).
@@ -324,8 +329,8 @@ export interface DisplayStorageEquipment {
   label: string | null
   description: string | null
   /* One entry per container type; `stored` is the server-owned occupancy counter. */
-  capacity: EquipmentCapacityEntry[] | null
-  itemCapacity: EquipmentItemCapacityEntry[] | null
+  capacity: (EquipmentCapacityEntry & ReservedSlots)[] | null
+  itemCapacity: (EquipmentItemCapacityEntry & ReservedSlots)[] | null
   temperatureCategory: TemperatureCategory | null
   temperatureCelsius: number | null
   /* Optional IDs for remote temperature sensor integration (SensorPush). */
@@ -455,7 +460,9 @@ export interface AcceptedChildCapacity {
   total: number
   /* Occupied slots. */
   stored: number
-  /* Remaining slots, clamped to >= 0. */
+  /* Slots held for activated task work. */
+  reserved: number
+  /* Remaining slots (neither occupied nor reserved), clamped to >= 0. */
   free: number
 }
 
@@ -463,7 +470,7 @@ export interface AcceptedChildCapacity {
  * A candidate destination for moving a container: a parent (equipment or container) that
  * accepts this container's type and still has at least one free slot. Sourced from the
  * `capacity_by_accepted_category` view; the container itself, its descendants, and its
- * current parent are excluded upstream. `free` is the remaining slot count for this type.
+ * current parent are excluded upstream. `free` counts slots of this type neither occupied nor reserved.
  */
 export interface ContainerMoveTarget {
   slug: string
@@ -472,7 +479,10 @@ export interface ContainerMoveTarget {
   free: number
 }
 
-/* A candidate destination for moving one or more items. `free: null` means unbounded equipment capacity. */
+/*
+ * A candidate destination for moving one or more items. `free` counts slots neither occupied nor
+ * reserved; null means unbounded equipment capacity.
+ */
 export interface ItemMoveTarget {
   slug: string
   name: string

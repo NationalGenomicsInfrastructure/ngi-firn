@@ -13,6 +13,7 @@
  * OCCUPANCY QUERIES:
  * isSlotOccupied(parentDocumentId, position) - Check whether a specific grid slot is already occupied via the grid_occupancy view
  * getGridOccupancy(parentDocumentId) - List every occupied slot of a parent grid in one range query
+ * getGridCells(parent) - The taken slots of a grid for display: occupied ones plus those reserved by task work
  */
 
 /*
@@ -25,7 +26,9 @@
 
 import type { ContainerCapacity, ContainerCapacityEntry } from '~~/schemas/inventory/container'
 import { couchDB } from '~~/server/database/couchdb'
+import { liveGridCellClaims } from './reservationState'
 import type {
+  Container,
   GridPosition,
   GridDimensions
 } from '../../../types/inventory'
@@ -102,8 +105,11 @@ export interface GridOccupancyCell {
   column: number
   slug: string | null
   name: string | null
-  /* Document type of the occupant: a nested container or an inventory item. */
-  type: 'container' | 'inventoryItem'
+  /*
+   * Document type of the occupant: a nested container or an inventory item. `reserved` marks an
+   * empty slot held for activated task work; it names neither an object nor a task.
+   */
+  type: 'container' | 'inventoryItem' | 'reserved'
 }
 
 /*
@@ -151,4 +157,18 @@ export async function findFirstFreeGridSlot(
     }
   }
   return null
+}
+
+/* The slots of a grid container that cannot be picked: occupied ones, then reserved empty ones. */
+export async function getGridCells(parent: Container): Promise<GridOccupancyCell[]> {
+  const occupied = await getGridOccupancy(parent._id)
+  const slotKey = (slot: { level?: number, row: number, column: number }) => `${slot.level ?? 1}:${slot.row}:${slot.column}`
+  const taken = new Set(occupied.map(slotKey))
+  const reserved: GridOccupancyCell[] = []
+  for (const { position } of liveGridCellClaims(parent)) {
+    // A step that is just being confirmed still holds the claim on the slot it already fills.
+    if (taken.has(slotKey(position))) continue
+    reserved.push({ level: position.level ?? 1, row: position.row, column: position.column, slug: null, name: null, type: 'reserved' })
+  }
+  return [...occupied, ...reserved]
 }

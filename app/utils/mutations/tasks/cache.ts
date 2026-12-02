@@ -109,12 +109,16 @@ export function inventoryRefsOf(steps: DisplayTaskStep[]): SerializedEntityRef[]
 
 /*
  * Refresh the inventory reads that subtract task holds: capacity and grid occupancy of the parents
- * involved, and every move-target / accepted-children / accepted-capacity lookup. Target details
- * need no refresh, because the inventory Display* projections do not expose hold state.
+ * involved (equipment carries its reserved counts in its detail), and every move-target /
+ * accepted-children / accepted-capacity lookup. Containers and items need no detail refresh,
+ * because their Display* projections do not expose hold state.
  */
 export function invalidateHoldSensitive(refs: SerializedEntityRef[]): void {
   const queryCache = useQueryCache()
   for (const ref of refs) {
+    if (ref.kind === 'equipment') {
+      queryCache.invalidateQueries({ key: INVENTORY_EQUIPMENT_QUERY_KEYS.detailBySlug(ref.slug), exact: true })
+    }
     if (ref.kind !== 'container') continue
     queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.capacity(ref.slug), exact: true })
     queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.occupancy(ref.slug), exact: true })
@@ -136,10 +140,5 @@ export function invalidatePhysical(refs: SerializedEntityRef[]): void {
   invalidateHoldSensitive(refs)
   queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.root })
   queryCache.invalidateQueries({ key: INVENTORY_ITEMS_QUERY_KEYS.root })
-  for (const ref of refs) {
-    if (ref.kind === 'equipment') {
-      queryCache.invalidateQueries({ key: INVENTORY_EQUIPMENT_QUERY_KEYS.detailBySlug(ref.slug), exact: true })
-    }
-  }
   queryCache.invalidateQueries({ key: INVENTORY_QUERY_KEYS.counts(), exact: true })
 }

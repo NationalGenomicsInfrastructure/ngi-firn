@@ -2,6 +2,7 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { ContainerCapacityEntry } from '~~/schemas/inventory/container'
 import type { AcceptedChildCapacity } from '~~/types/inventory'
+import type { GridOccupancyCell } from '~~/server/crud/inventory/grid.server'
 import { useGridDrag, type GridDragPayload, type GridDropDetail } from '~/composables/useGridDrag'
 import { getChildTypeMeta } from '~/utils/inventory/item'
 import { containerCapacitySummaryQuery, gridOccupancyQuery } from '~/utils/queries/inventory/containers'
@@ -59,14 +60,15 @@ const tiles = computed(() => {
   return entries
     .map((entry) => {
       const meta = getChildTypeMeta(entry.childKind, entry.type)
-      const status = statusOf(entry.stored, entry.total)
+      const status = statusOf(entry.stored + entry.reserved, entry.total)
       return {
         key: `${entry.childKind}-${entry.type}`,
         label: meta.label,
         icon: meta.icon,
         stored: entry.stored,
         total: entry.total,
-        free: Math.max(entry.total - entry.stored, 0),
+        reserved: entry.reserved,
+        free: entry.free,
         status,
         progress: entry.total === 0 ? 'gray' : STATUS_PROGRESS[status]
       }
@@ -75,6 +77,13 @@ const tiles = computed(() => {
 })
 
 // ---- grid layout ----------------------------------------------------------
+
+const { state: occupancyState } = useQueryColada(() => ({
+  ...gridOccupancyQuery(props.slug),
+  enabled: isGrid.value
+}))
+const cells = computed(() => occupancyState.value.status === 'success' ? occupancyState.value.data : [])
+const reservedCount = computed(() => cells.value.filter(cell => cell.type === 'reserved').length)
 
 const grid = computed(() => {
   const entry = gridEntry.value
@@ -90,9 +99,10 @@ const grid = computed(() => {
     levels: entry.levels,
     stored: entry.stored,
     total,
-    free: Math.max(total - entry.stored, 0),
+    reserved: reservedCount.value,
+    free: Math.max(total - entry.stored - reservedCount.value, 0),
     percent,
-    status: statusOf(entry.stored, total)
+    status: statusOf(entry.stored + reservedCount.value, total)
   }
 })
 
@@ -104,19 +114,13 @@ const ringDash = computed(() => {
   return `${filled} ${RING_CIRCUMFERENCE}`
 })
 
-const { state: occupancyState } = useQueryColada(() => ({
-  ...gridOccupancyQuery(props.slug),
-  enabled: isGrid.value
-}))
-const cells = computed(() => occupancyState.value.status === 'success' ? occupancyState.value.data : [])
-
 const levelTabs = computed(() => {
   const g = grid.value
   if (!g) return []
   const perLevel = g.rows * g.columns
   return Array.from({ length: g.levels }, (_, i) => ({
     level: i + 1,
-    stored: cells.value.filter(cell => cell.level === i + 1).length,
+    stored: cells.value.filter(cell => cell.level === i + 1 && cell.type !== 'reserved').length,
     total: perLevel
   }))
 })
@@ -158,8 +162,9 @@ function onDrop(detail: GridDropDetail) {
   const target: GridCoordinate = { level: detail.level, row: detail.row, column: detail.column }
   const occupant = cells.value.find(cell => cellKey(cell) === cellKey(target))
   if (occupant) {
-    if (occupant.slug !== detail.payload.slug) {
-      showError(`Slot ${gridLabel(target.row, target.column, target.level)} is already occupied.`, 'Cannot move here')
+    if (occupant.type === 'reserved' || occupant.slug !== detail.payload.slug) {
+      const state = occupant.type === 'reserved' ? 'reserved' : 'already occupied'
+      showError(`Slot ${gridLabel(target.row, target.column, target.level)} is ${state}.`, 'Cannot move here')
     }
     return
   }
@@ -168,7 +173,7 @@ function onDrop(detail: GridDropDetail) {
   isPlacementOpen.value = true
 }
 
-function onOpenCell(cell: { slug: string | null, type: 'container' | 'inventoryItem' }) {
+function onOpenCell(cell: GridOccupancyCell) {
   if (!cell.slug) return
   router.push(cell.type === 'container'
     ? `/inventory/containers/${cell.slug}/details`
@@ -262,7 +267,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
             size="sm"
           />
           <p class="text-xs text-muted">
-            {{ tile.total === 0 ? 'Not accepted here' : tile.free === 0 ? 'No free space' : `${tile.free} free` }}
+            {{ tile.total === 0 ? 'Not accepted here' : tile.free === 0 ? 'No free space' : `${tile.free} free` }}{{ tile.reserved ? ` · ${tile.reserved} reserved` : '' }}
           </p>
         </div>
       </div>
@@ -317,7 +322,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
               positions occupied
             </p>
             <div class="flex items-center gap-2">
-              <span class="text-sm font-medium">{{ grid.free }} free</span>
+              <span class="text-sm font-medium">{{ grid.free }} free{{ grid.reserved ? ` · ${grid.reserved} reserved` : '' }}</span>
               <NBadge
                 v-if="STATUS_LABEL[grid.status]"
                 :label="STATUS_LABEL[grid.status]!"

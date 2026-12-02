@@ -39,6 +39,7 @@ import {
   assertCapacityEditKeepsClaims,
   assertCountCapacityNotOverHeld
 } from './reservations.server'
+import { reservedSlotCount } from './reservationState'
 import { invalidateStepsAfterDelete } from '../tasks/invalidation.server'
 import type { FirnUser } from '../../../types/auth'
 import type {
@@ -462,8 +463,12 @@ export const EquipmentService = {
       name: equipment.name,
       label: equipment.label,
       description: equipment.description,
-      capacity: equipment.capacity,
-      itemCapacity: equipment.itemCapacity ?? null,
+      capacity: equipment.capacity?.map(entry => ({
+        ...entry, reserved: reservedSlotCount(equipment, 'container', entry.type)
+      })) ?? null,
+      itemCapacity: equipment.itemCapacity?.map(entry => ({
+        ...entry, reserved: reservedSlotCount(equipment, 'item', entry.category)
+      })) ?? null,
       temperatureCategory: equipment.temperatureCategory,
       temperatureCelsius: equipment.temperatureCelsius,
       temperatureSensorId: equipment.temperatureSensorId,

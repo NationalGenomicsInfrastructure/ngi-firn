@@ -59,7 +59,7 @@ import { runOperation } from './operations.server'
 /* A hold to acquire for the activation, resolved before any resource is written. */
 interface PlannedClaim {
   stepId: string
-  /* Checklist order of the step, so earlier steps are served first (e.g. get the first free cell). */
+  /* Checklist order of the step, so that among equal claims earlier steps are served first. */
   order: number
   resource: TypedDocumentReference<Container | InventoryItem | StorageEquipment>
   claimKind: TaskReservationKind
@@ -522,11 +522,15 @@ function planDestinationClaim(
   return capacityClaim
 }
 
-/* Deterministic acquisition order (resource id, then kind, then checklist order of the step). */
+/*
+ * Deterministic acquisition order: resource id, then kind, then requested grid cells before those
+ * still to be picked (so no step is handed a cell another one asked for), then checklist order.
+ */
 function orderClaims(claims: PlannedClaim[]): PlannedClaim[] {
   return [...claims].sort((a, b) => {
     if (a.resource.id !== b.resource.id) return a.resource.id < b.resource.id ? -1 : 1
     if (a.claimKind !== b.claimKind) return a.claimKind < b.claimKind ? -1 : 1
+    if (!a.position !== !b.position) return a.position ? -1 : 1
     return a.order - b.order
   })
 }

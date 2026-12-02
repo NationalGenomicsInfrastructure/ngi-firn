@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { EquipmentCapacityEntry } from '~~/schemas/inventory/equipment'
+import type { DisplayStorageEquipment } from '~~/types/inventory'
 import {
   CONTAINER_TYPE_LABELS,
   CONTAINER_TYPE_ICONS,
@@ -7,7 +7,7 @@ import {
 } from '~/utils/inventory/equipment'
 
 const props = defineProps<{
-  capacity: EquipmentCapacityEntry[] | null
+  capacity: DisplayStorageEquipment['capacity']
 }>()
 
 interface CapacityBarRow {
@@ -15,6 +15,7 @@ interface CapacityBarRow {
   label: string
   icon: string
   stored: number
+  reserved: number
   total: number
   percent: number
   progress: string
@@ -33,11 +34,12 @@ const rows = computed<CapacityBarRow[]>(() => {
 
       const total = entry.capacity
       const stored = entry.stored
-      const percent = total > 0 ? (stored / total) * 100 : 0
+      const taken = stored + entry.reserved
+      const percent = total > 0 ? (taken / total) * 100 : 0
 
       let progress = 'success'
       if (total === 0) progress = 'gray'
-      else if (stored >= total) progress = 'error'
+      else if (taken >= total) progress = 'error'
       else if (percent >= 80) progress = 'yellow'
 
       return {
@@ -45,6 +47,7 @@ const rows = computed<CapacityBarRow[]>(() => {
         label: CONTAINER_TYPE_LABELS[type],
         icon: CONTAINER_TYPE_ICONS[type],
         stored,
+        reserved: entry.reserved,
         total,
         percent,
         progress,
@@ -90,7 +93,7 @@ const isEmpty = computed(() => rows.value.length === 0)
             class="text-sm font-medium tabular-nums shrink-0"
             :class="row.valueClass"
           >
-            {{ row.stored }} / {{ row.total }}
+            {{ row.stored }} / {{ row.total }}{{ row.reserved ? ` · ${row.reserved} reserved` : '' }}
           </span>
         </div>
         <NProgress

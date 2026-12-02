@@ -123,6 +123,20 @@ export function heldGridCellCount(resource: Pick<HoldableResource, 'reservations
 }
 
 /*
+ * Slots of a parent that live claims reserve for children of one kind and category: cells when the
+ * parent stores them in its grid, counted units otherwise.
+ */
+export function reservedSlotCount(
+  parent: Container | StorageEquipment,
+  childKind: 'container' | 'item',
+  category: string
+): number {
+  const inGrid = parent.type === 'container'
+    && !!parent.capacity?.some(entry => entry.layout === 'grid' && entry.childKind === childKind && entry.type === category)
+  return inGrid ? heldGridCellCount(parent) : heldCapacityCount(parent, category)
+}
+
+/*
  * Total count of live capacity claims for a category (optionally excluding one step's own claim).
  * Used by the hold-aware allocator to subtract independently held capacity from a parent's free slots.
  */

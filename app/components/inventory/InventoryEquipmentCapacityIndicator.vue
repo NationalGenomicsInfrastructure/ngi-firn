@@ -3,16 +3,15 @@ import {
   CONTAINER_TYPE_OPTIONS,
   CONTAINER_TYPE_LABELS,
   CONTAINER_TYPE_ICONS,
-  resolveContainerTypeFromSelect,
-  type CapacityRow
+  resolveContainerTypeFromSelect
 } from '~/utils/inventory/equipment'
 import type { ContainerType } from '~~/schemas/inventory/container'
-import type { EquipmentItemCapacityEntry } from '~~/schemas/inventory/equipment'
+import type { DisplayStorageEquipment } from '~~/types/inventory'
 import { ITEM_TYPE_ICONS, ITEM_TYPE_LABELS } from '~/utils/inventory/item'
 
 const props = defineProps<{
-  capacity: CapacityRow[] | null
-  itemCapacity: EquipmentItemCapacityEntry[] | null
+  capacity: DisplayStorageEquipment['capacity']
+  itemCapacity: DisplayStorageEquipment['itemCapacity']
 }>()
 
 interface CapacityDisplayRow {
@@ -28,18 +27,11 @@ const capacityRows = computed<CapacityDisplayRow[]>(() => {
     return []
   }
 
-  const byType = new Map<ContainerType, { capacity: number, stored?: number }>()
+  const byType = new Map<ContainerType, NonNullable<DisplayStorageEquipment['capacity']>[number]>()
 
-  for (const rawRow of props.capacity) {
-    const type = resolveContainerTypeFromSelect(rawRow.type)
-    if (!type) {
-      continue
-    }
-
-    const maybeStored = (rawRow as CapacityRow & { stored?: unknown }).stored
-    const stored = typeof maybeStored === 'number' && Number.isFinite(maybeStored) ? maybeStored : undefined
-
-    byType.set(type, { capacity: rawRow.capacity, stored })
+  for (const row of props.capacity) {
+    const type = resolveContainerTypeFromSelect(row.type)
+    if (type) byType.set(type, row)
   }
 
   return [...CONTAINER_TYPE_OPTIONS]
@@ -47,20 +39,21 @@ const capacityRows = computed<CapacityDisplayRow[]>(() => {
     .map(option => option.value)
     .filter(type => byType.has(type))
     .map((type) => {
-      const row = byType.get(type)
-      const capacity = row?.capacity ?? 0
-      const stored = row?.stored
-      const value = stored == null ? `${capacity}` : `${stored} / ${capacity}`
+      const row = byType.get(type)!
 
       return {
         type,
         label: CONTAINER_TYPE_LABELS[type],
         icon: CONTAINER_TYPE_ICONS[type],
-        value,
-        valueClass: capacity === 0 ? 'text-muted' : undefined
+        value: occupancyText(row),
+        valueClass: row.capacity === 0 ? 'text-muted' : undefined
       }
     })
 })
+
+function occupancyText({ stored, capacity, reserved }: { stored: number, capacity: number, reserved: number }): string {
+  return `${stored} / ${capacity}${reserved ? ` · ${reserved} reserved` : ''}`
+}
 
 const itemCapacityRows = computed(() =>
   (props.itemCapacity ?? [])
@@ -68,7 +61,7 @@ const itemCapacityRows = computed(() =>
       type: entry.category,
       label: ITEM_TYPE_LABELS[entry.category],
       icon: ITEM_TYPE_ICONS[entry.category],
-      value: `${entry.stored} / ${entry.capacity}`,
+      value: occupancyText(entry),
       valueClass: entry.capacity === 0 ? 'text-muted' : undefined
     }))
     .sort((a, b) => a.label.localeCompare(b.label))

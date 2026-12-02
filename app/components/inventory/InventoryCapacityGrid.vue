@@ -74,6 +74,7 @@ function tooltip(row: number, column: number): string {
   const label = gridLabel(row, column, props.level)
   const occupant = occupantAt(row, column)
   if (!occupant) return `${label} — free`
+  if (occupant.type === 'reserved') return `${label} — reserved`
   const kind = occupant.type === 'container' ? 'container' : 'item'
   return `${label} — ${occupant.name ?? 'unnamed'} (${kind})`
 }
@@ -123,6 +124,9 @@ function cellClass(row: number, column: number): string {
       ? 'bg-error-400 border-error-600'
       : 'bg-success-300 border-success-600 ring-2 ring-success-400'
   }
+  if (occupantAt(row, column)?.type === 'reserved') {
+    return 'bg-primary-200 dark:bg-primary-900 border-dashed border-primary-400 dark:border-primary-600'
+  }
   if (occupied) {
     return payload.value?.slug === occupantAt(row, column)?.slug && isDragging.value
       ? 'bg-primary-300 border-primary-400 opacity-50'
@@ -132,7 +136,9 @@ function cellClass(row: number, column: number): string {
 }
 
 function cursorClass(row: number, column: number): string {
-  const occupied = occupantAt(row, column) != null
+  const occupant = occupantAt(row, column)
+  if (occupant?.type === 'reserved') return ''
+  const occupied = occupant != null
   if (props.mode === 'drag' && occupied) return 'cursor-grab touch-none'
   if (props.mode === 'select' && !occupied) return 'cursor-pointer'
   if (occupied && props.mode !== 'view') return 'cursor-pointer'
