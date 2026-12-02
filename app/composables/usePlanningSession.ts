@@ -1,4 +1,5 @@
 import { useQuery } from '@pinia/colada'
+import { createSharedComposable, useSessionStorage } from '@vueuse/core'
 import type { StepDefinitionSchemaInput } from '~~/schemas/tasks/steps'
 import { addTaskSteps } from '~/utils/mutations/tasks/steps'
 import { taskStepsQuery } from '~/utils/queries/tasks/steps'
@@ -6,8 +7,8 @@ import { taskQuery } from '~/utils/queries/tasks/tasks'
 import { hasTrpcErrorCode } from '~/utils/errors'
 import {
   type PlanningSession,
-  readPlanningSession,
-  writePlanningSession
+  PLANNING_SESSION_KEY,
+  planningSessionSerializer
 } from '~/utils/tasks/planningSession'
 
 /*
@@ -16,15 +17,18 @@ import {
  * task this tab plans, and the tRPC client plugin refuses inventory writes while one is active.
  */
 
-// One state for the whole app, read from sessionStorage on first use in the browser.
-const session = ref<PlanningSession | null>(null)
-let loaded = false
+/*
+ * One ref for all components in the browser; on the server every call gets its own, so nothing is
+ * shared between requests. It writes synchronously because the tRPC link reads the storage directly.
+ */
+export const useStoredPlanningSession = createSharedComposable(() =>
+  useSessionStorage<PlanningSession | null>(PLANNING_SESSION_KEY, null, {
+    serializer: planningSessionSerializer,
+    flush: 'sync'
+  }))
 
 export function usePlanningSession() {
-  if (import.meta.client && !loaded) {
-    session.value = readPlanningSession()
-    loaded = true
-  }
+  const session = useStoredPlanningSession()
 
   const taskSlug = computed(() => session.value?.taskSlug ?? '')
   const isPlanning = computed(() => session.value !== null)
@@ -48,12 +52,10 @@ export function usePlanningSession() {
 
   function start(next: PlanningSession) {
     session.value = next
-    writePlanningSession(next)
   }
 
   function finish() {
     session.value = null
-    writePlanningSession(null)
   }
 
   const { addTaskSteps: addSteps } = addTaskSteps()

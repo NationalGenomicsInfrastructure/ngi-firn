@@ -1,9 +1,11 @@
+import type { Serializer } from '@vueuse/core'
+
 /*
  * The planning session: which task this browser tab is currently planning in the inventory.
  *
- * It lives in sessionStorage, so it belongs to one tab, survives a reload and ends with the tab. It
- * is kept apart from the Vue state (composables/usePlanningSession.ts) because the tRPC client
- * plugin must read it too, outside any component.
+ * It lives in sessionStorage, so it belongs to one tab, survives a reload and ends with the tab.
+ * Components use composables/usePlanningSession.ts; the tRPC client plugin, which runs outside
+ * them, reads the stored value with readPlanningSession().
  */
 
 export interface PlanningSession {
@@ -14,30 +16,33 @@ export interface PlanningSession {
 
 export const PLANNING_SESSION_KEY = 'firn:planning-session'
 
+/* Anything that is not a complete session reads as "not planning". */
+export const planningSessionSerializer: Serializer<PlanningSession | null> = {
+  read(raw) {
+    try {
+      const stored = JSON.parse(raw) as Partial<PlanningSession> | null
+      return typeof stored?.taskSlug === 'string' && typeof stored.title === 'string'
+        ? { taskSlug: stored.taskSlug, title: stored.title }
+        : null
+    }
+    catch {
+      return null
+    }
+  },
+  write: session => JSON.stringify(session)
+}
+
 /* The one inventory write that stays live while planning: /scan applies what was scanned at once. */
 const LIVE_PROCEDURE = 'inventory.barcodes.applyBarcodeScan'
 
 export function readPlanningSession(): PlanningSession | null {
   if (!import.meta.client) return null
   try {
-    const stored = JSON.parse(sessionStorage.getItem(PLANNING_SESSION_KEY) ?? 'null') as Partial<PlanningSession> | null
-    return typeof stored?.taskSlug === 'string' && typeof stored.title === 'string'
-      ? { taskSlug: stored.taskSlug, title: stored.title }
-      : null
+    return planningSessionSerializer.read(sessionStorage.getItem(PLANNING_SESSION_KEY) ?? 'null')
   }
   catch {
+    // Storage can be blocked; that must not make the tRPC link fail every inventory write.
     return null
-  }
-}
-
-export function writePlanningSession(session: PlanningSession | null): void {
-  if (!import.meta.client) return
-  try {
-    if (session) sessionStorage.setItem(PLANNING_SESSION_KEY, JSON.stringify(session))
-    else sessionStorage.removeItem(PLANNING_SESSION_KEY)
-  }
-  catch {
-    // Storage can be unavailable (private windows); planning then ends with the page.
   }
 }
 

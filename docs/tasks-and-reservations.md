@@ -68,7 +68,7 @@ The mutation wrapper generates the `operationId` before calling `mutate`, so the
 
 ## Planning mode and the safety net
 
-A tab plans a task while `PLANNING_SESSION_KEY` holds a session in `sessionStorage` (`app/utils/tasks/planningSession.ts`; the state and its actions are `usePlanningSession`). The banner is `TaskPlanningBar`, rendered client-only in `layouts/private.vue`, and `pages/scan.vue` shows a notice instead because it has its own layout.
+A tab plans a task while `PLANNING_SESSION_KEY` holds a session in `sessionStorage` (`app/utils/tasks/planningSession.ts`). The state and its actions are `usePlanningSession`, which holds it in a VueUse `useSessionStorage` ref shared through `createSharedComposable`. `plugins/planning-session.client.ts` ends the session whenever nobody is logged in, because lab computers are shared; logout paths need no extra call. The banner is `TaskPlanningBar`, rendered client-only in `layouts/private.vue`, and `pages/scan.vue` shows a notice instead because it has its own layout.
 
 `app/plugins/trpc.ts` has a link that rejects every `inventory.*` mutation while a session exists, except `inventory.barcodes.applyBarcodeScan` (`/scan` is always live). Read the session through `readPlanningSession()` there, never through the composable: the link runs outside components. A control that writes to the inventory must either plan its change as a step or be hidden while planning; the link only makes the omission fail instead of moving a sample. A new inventory procedure is covered automatically as long as it lives under `inventory.`.
 
