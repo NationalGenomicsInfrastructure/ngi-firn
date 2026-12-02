@@ -59,14 +59,19 @@ const room = computed(() => roomState.value.status === 'success' ? roomState.val
         <h4 class="text-xs uppercase tracking-wide text-primary-700 dark:text-primary-300 font-medium">
           or
         </h4>
-        <NButton
-          leading="i-lucide-building-2"
-          btn="soft-primary hover:outline-primary"
-          size="sm"
-          to="/inventory/rooms/add"
+        <TaskPlanningLock
+          v-slot="{ locked }"
         >
-          Create a new room
-        </NButton>
+          <NButton
+            leading="i-lucide-building-2"
+            btn="soft-primary hover:outline-primary"
+            size="sm"
+            :to="locked ? undefined : '/inventory/rooms/add'"
+            :disabled="locked"
+          >
+            Create a new room
+          </NButton>
+        </TaskPlanningLock>
       </div>
     </NCard>
 

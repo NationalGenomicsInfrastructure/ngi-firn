@@ -66,71 +66,74 @@ function onCreated() {
 </script>
 
 <template>
-  <NDialog
-    :open="isOpen"
-    :title="`Clone ${sourceLabel}`"
-    :description="dialogDescription"
-    :una="{ dialogContent: '!w-[95vw] !max-w-5xl max-h-[90vh] overflow-y-auto' }"
-    @update:open="onDialogOpenChange"
-  >
-    <template #trigger>
-      <NButton
-        label="Clone"
-        size="sm"
-        btn="soft-primary hover:outline-primary"
-        leading="i-lucide-copy-plus"
-      />
-    </template>
-
-    <div
-      v-if="isOpen"
-      class="p-2 sm:p-4"
+  <TaskPlanningLock v-slot="{ locked }">
+    <NDialog
+      :open="isOpen"
+      :title="`Clone ${sourceLabel}`"
+      :description="dialogDescription"
+      :una="{ dialogContent: '!w-[95vw] !max-w-5xl max-h-[90vh] overflow-y-auto' }"
+      @update:open="onDialogOpenChange"
     >
-      <StepperInventoryEquipmentAdd
-        v-if="source.kind === 'equipment' && equipmentInitialValues"
-        :room-slug="source.entity.parentRoom.slug"
-        :initial-values="equipmentInitialValues"
-        submit-label="Create clone"
-        @created="onCreated"
-      />
+      <template #trigger>
+        <NButton
+          label="Clone"
+          size="sm"
+          btn="soft-primary hover:outline-primary"
+          leading="i-lucide-copy-plus"
+          :disabled="locked"
+        />
+      </template>
 
-      <StepperInventoryContainerAdd
-        v-else-if="source.kind === 'container' && containerParent && containerInitialValues"
-        :parent-slug="containerParent.slug"
-        :parent-kind="containerParent.kind"
-        :initial-values="containerInitialValues"
-        submit-label="Create clone"
-        @created="onCreated"
-      />
+      <div
+        v-if="isOpen"
+        class="p-2 sm:p-4"
+      >
+        <StepperInventoryEquipmentAdd
+          v-if="source.kind === 'equipment' && equipmentInitialValues"
+          :room-slug="source.entity.parentRoom.slug"
+          :initial-values="equipmentInitialValues"
+          submit-label="Create clone"
+          @created="onCreated"
+        />
 
-      <StepperInventoryItemAdd
-        v-else-if="source.kind === 'item' && itemParent && itemInitialValues"
-        :parent-slug="itemParent.slug"
-        :parent-kind="itemParent.kind"
-        :initial-values="itemInitialValues"
-        submit-label="Create clone"
-        @created="onCreated"
-      />
+        <StepperInventoryContainerAdd
+          v-else-if="source.kind === 'container' && containerParent && containerInitialValues"
+          :parent-slug="containerParent.slug"
+          :parent-kind="containerParent.kind"
+          :initial-values="containerInitialValues"
+          submit-label="Create clone"
+          @created="onCreated"
+        />
 
-      <NAlert
-        v-else
-        alert="border-warning"
-        title="Clone unavailable"
-        description="This entity has no current parent to receive the clone."
-        icon="i-lucide-map-pin-off"
-      />
-    </div>
+        <StepperInventoryItemAdd
+          v-else-if="source.kind === 'item' && itemParent && itemInitialValues"
+          :parent-slug="itemParent.slug"
+          :parent-kind="itemParent.kind"
+          :initial-values="itemInitialValues"
+          submit-label="Create clone"
+          @created="onCreated"
+        />
 
-    <template #footer>
-      <div class="flex justify-start w-full">
-        <NDialogClose>
-          <NButton
-            label="Cancel"
-            btn="soft-gray hover:outline-gray"
-            leading="i-lucide-x"
-          />
-        </NDialogClose>
+        <NAlert
+          v-else
+          alert="border-warning"
+          title="Clone unavailable"
+          description="This entity has no current parent to receive the clone."
+          icon="i-lucide-map-pin-off"
+        />
       </div>
-    </template>
-  </NDialog>
+
+      <template #footer>
+        <div class="flex justify-start w-full">
+          <NDialogClose>
+            <NButton
+              label="Cancel"
+              btn="soft-gray hover:outline-gray"
+              leading="i-lucide-x"
+            />
+          </NDialogClose>
+        </div>
+      </template>
+    </NDialog>
+  </TaskPlanningLock>
 </template>

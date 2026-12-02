@@ -90,14 +90,19 @@ const avatar = computed(() => isActive.value ? 'outline-primary' : 'outline-gray
           label="View project"
           :to="`/projects/details/${project.projectId}`"
         />
-        <NButton
-          size="sm"
-          :btn="confirmingUnlink ? 'solid-error' : 'soft-error hover:outline-error'"
-          :leading="confirmingUnlink ? 'i-lucide-triangle-alert' : 'i-lucide-unlink'"
-          :label="confirmingUnlink ? 'Tap again' : 'Unlink'"
-          :loading="unlinking"
-          @click="onUnlink"
-        />
+        <TaskPlanningLock
+          v-slot="{ locked }"
+        >
+          <NButton
+            size="sm"
+            :btn="confirmingUnlink ? 'solid-error' : 'soft-error hover:outline-error'"
+            :leading="confirmingUnlink ? 'i-lucide-triangle-alert' : 'i-lucide-unlink'"
+            :label="confirmingUnlink ? 'Tap again' : 'Unlink'"
+            :loading="unlinking"
+            :disabled="locked"
+            @click="onUnlink"
+          />
+        </TaskPlanningLock>
       </div>
     </div>
   </div>

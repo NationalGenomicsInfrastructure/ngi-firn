@@ -31,12 +31,18 @@ definePageMeta({
             leading="i-lucide-building-2"
             to="/inventory/rooms"
           />
-          <NButton
-            label="Register room"
-            btn="soft-primary hover:outline-primary"
-            leading="i-lucide-house-plus"
-            to="/inventory/rooms/add"
-          />
+          <TaskPlanningLock
+            v-slot="{ locked }"
+            fill
+          >
+            <NButton
+              label="Register room"
+              btn="soft-primary hover:outline-primary"
+              leading="i-lucide-house-plus"
+              :to="locked ? undefined : '/inventory/rooms/add'"
+              :disabled="locked"
+            />
+          </TaskPlanningLock>
         </div>
       </NCard>
 
@@ -52,12 +58,18 @@ definePageMeta({
             leading="i-lucide-shelving-unit"
             to="/inventory/equipment"
           />
-          <NButton
-            label="Create equipment"
-            btn="soft-primary hover:outline-primary"
-            leading="i-lucide-between-horizontal-end"
-            to="/inventory/equipment/add"
-          />
+          <TaskPlanningLock
+            v-slot="{ locked }"
+            fill
+          >
+            <NButton
+              label="Create equipment"
+              btn="soft-primary hover:outline-primary"
+              leading="i-lucide-between-horizontal-end"
+              :to="locked ? undefined : '/inventory/equipment/add'"
+              :disabled="locked"
+            />
+          </TaskPlanningLock>
         </div>
       </NCard>
 

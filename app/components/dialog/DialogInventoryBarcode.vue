@@ -188,14 +188,18 @@ function onDialogOpenChange(open: boolean) {
             leading="i-lucide-x"
           />
         </NDialogClose>
-        <NButton
-          :label="barcode ? 'Re-issue barcode' : 'Issue barcode'"
-          :btn="barcode ? 'soft-error hover:outline-error' : 'soft-primary hover:outline-primary'"
-          leading="i-lucide-scan-barcode"
-          :loading="isLoading"
-          :disabled="Boolean(barcode) && !confirmReissue"
-          @click="handleAssign"
-        />
+        <TaskPlanningLock
+          v-slot="{ locked }"
+        >
+          <NButton
+            :label="barcode ? 'Re-issue barcode' : 'Issue barcode'"
+            :btn="barcode ? 'soft-error hover:outline-error' : 'soft-primary hover:outline-primary'"
+            leading="i-lucide-scan-barcode"
+            :loading="isLoading"
+            :disabled="(Boolean(barcode) && !confirmReissue) || locked"
+            @click="handleAssign"
+          />
+        </TaskPlanningLock>
       </div>
     </template>
   </NDialog>

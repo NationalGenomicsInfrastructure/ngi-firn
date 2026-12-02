@@ -25,7 +25,8 @@ const data = {
         },
         {
           title: 'Add room',
-          url: '/inventory/rooms/add'
+          url: '/inventory/rooms/add',
+          notPlannable: true
         }
       ]
     },
@@ -41,7 +42,8 @@ const data = {
         },
         {
           title: 'Add equipment',
-          url: '/inventory/equipment/add'
+          url: '/inventory/equipment/add',
+          notPlannable: true
         }
       ]
     },

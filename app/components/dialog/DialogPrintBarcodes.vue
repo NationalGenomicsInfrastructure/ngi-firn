@@ -166,14 +166,19 @@ function onDialogOpenChange(open: boolean) {
           :label="`Issue barcodes for these ${missing.length} entities`"
           @update:model-value="value => confirmIssue = value === true"
         />
-        <NButton
+        <TaskPlanningLock
           v-if="confirmIssue"
-          :label="`Issue ${missing.length} barcode${missing.length === 1 ? '' : 's'}`"
-          btn="soft-primary hover:outline-primary"
-          leading="i-lucide-scan-barcode"
-          :loading="isIssuing"
-          @click="handleIssue"
-        />
+          v-slot="{ locked }"
+        >
+          <NButton
+            :label="`Issue ${missing.length} barcode${missing.length === 1 ? '' : 's'}`"
+            btn="soft-primary hover:outline-primary"
+            leading="i-lucide-scan-barcode"
+            :loading="isIssuing"
+            :disabled="locked"
+            @click="handleIssue"
+          />
+        </TaskPlanningLock>
       </template>
     </div>
 

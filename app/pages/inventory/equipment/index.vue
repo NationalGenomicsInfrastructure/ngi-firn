@@ -23,13 +23,18 @@ const isLoading = computed(() => equipmentStatus.value === 'loading')
     />
 
     <div class="mt-6 flex justify-end">
-      <NButton
-        leading="i-lucide-between-horizontal-end"
-        btn="soft-primary hover:outline-primary"
-        size="sm"
-        label="Add storage equipment"
-        to="/inventory/equipment/add"
-      />
+      <TaskPlanningLock
+        v-slot="{ locked }"
+      >
+        <NButton
+          leading="i-lucide-between-horizontal-end"
+          btn="soft-primary hover:outline-primary"
+          size="sm"
+          label="Add storage equipment"
+          :to="locked ? undefined : '/inventory/equipment/add'"
+          :disabled="locked"
+        />
+      </TaskPlanningLock>
     </div>
 
     <div class="mt-6">

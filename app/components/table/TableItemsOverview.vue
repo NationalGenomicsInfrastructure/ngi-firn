@@ -343,15 +343,20 @@ async function handleUnlink() {
       <span class="flex-1 text-sm text-muted">{{ selectedItems.length }} item(s) selected.</span>
       <div class="flex flex-wrap gap-3 justify-end">
         <DialogPrintBarcodes :entities="selectedPrintables" />
-        <NButton
+        <TaskPlanningLock
           v-if="unlinkProjectId"
-          label="Unlink from project"
-          size="sm"
-          btn="soft-error hover:outline-error"
-          leading="i-lucide-unlink"
-          :loading="isUnlinking"
-          @click="handleUnlink"
-        />
+          v-slot="{ locked }"
+        >
+          <NButton
+            label="Unlink from project"
+            size="sm"
+            btn="soft-error hover:outline-error"
+            leading="i-lucide-unlink"
+            :loading="isUnlinking"
+            :disabled="locked"
+            @click="handleUnlink"
+          />
+        </TaskPlanningLock>
         <DialogLinkProject
           :entities="selectedLinkables"
           @done="clearSelection"

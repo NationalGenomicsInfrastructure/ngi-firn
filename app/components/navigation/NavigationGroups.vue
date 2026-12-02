@@ -10,6 +10,8 @@ defineProps<{
       title: string
       url: string
       badge?: 'new' | 'hot' | 'beta' | 'deprecated'
+      /* Leads to a page whose action cannot be part of a task. */
+      notPlannable?: boolean
     }[]
   }[]
 }>()
@@ -49,19 +51,30 @@ defineProps<{
                 v-for="subItem in item.items"
                 :key="subItem.title"
               >
-                <NSidebarMenuSubButton as-child>
-                  <NLink :to="subItem.url">
-                    <span>{{ subItem.title }}</span>
-                    <NBadge
-                      v-if="subItem.badge"
-                      size="10px"
-                      :badge="subItem.badge === 'new' ? 'solid-lime' : subItem.badge === 'hot' ? 'solid-orange' : subItem.badge === 'beta' ? 'solid-blue' : 'solid-red'"
-                      class="ml-auto capitalize"
+                <TaskPlanningLock
+                  v-slot="{ locked }"
+                  :when="subItem.notPlannable ?? false"
+                  fill
+                >
+                  <NSidebarMenuSubButton as-child>
+                    <NLink
+                      :to="subItem.url"
+                      :class="{ 'pointer-events-none opacity-50': locked }"
+                      :tabindex="locked ? -1 : undefined"
+                      :aria-disabled="locked || undefined"
                     >
-                      {{ subItem.badge }}
-                    </NBadge>
-                  </NLink>
-                </NSidebarMenuSubButton>
+                      <span>{{ subItem.title }}</span>
+                      <NBadge
+                        v-if="subItem.badge"
+                        size="10px"
+                        :badge="subItem.badge === 'new' ? 'solid-lime' : subItem.badge === 'hot' ? 'solid-orange' : subItem.badge === 'beta' ? 'solid-blue' : 'solid-red'"
+                        class="ml-auto capitalize"
+                      >
+                        {{ subItem.badge }}
+                      </NBadge>
+                    </NLink>
+                  </NSidebarMenuSubButton>
+                </TaskPlanningLock>
               </NSidebarMenuSubItem>
             </NSidebarMenuSub>
           </NCollapsibleContent>

@@ -93,70 +93,75 @@ async function handleMove() {
 </script>
 
 <template>
-  <NDialog
-    :open="isDialogOpen"
-    title="Move equipment"
-    description="Select a destination room for this equipment."
-    @update:open="onDialogOpenChange"
+  <TaskPlanningLock
+    v-slot="{ locked }"
   >
-    <template #trigger>
-      <NButton
-        label="Move"
-        size="sm"
-        btn="soft-primary hover:outline-primary"
-        leading="i-lucide-combine"
-      />
-    </template>
-
-    <div class="p-4 space-y-4">
-      <NAlert
-        v-if="!isLoadingRooms && roomOptions.length === 0"
-        alert="border-warning"
-        title="No destination available"
-        description="No other rooms are available for moving this equipment."
-        icon="i-lucide-map-pin-off"
-      />
-
-      <NFormField
-        v-else-if="!isLoadingRooms"
-        name="targetRoom"
-        label="Destination room"
-        :una="{ formLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
-      >
-        <NSelect
-          :model-value="selectedRoomSlug"
-          :items="roomOptions"
-          by="value"
-          @update:model-value="onTargetRoomUpdate"
-        />
-      </NFormField>
-
-      <NAlert
-        v-else
-        alert="border-gray"
-        title="Loading rooms..."
-        description="Fetching available destination rooms."
-        icon="i-lucide-loader-2"
-      />
-    </div>
-
-    <template #footer>
-      <div class="flex flex-col flex-col-reverse gap-4 sm:flex-row sm:justify-between shrink-0 w-full">
-        <NDialogClose>
-          <NButton
-            label="Cancel"
-            btn="soft-gray hover:outline-gray"
-            leading="i-lucide-x"
-          />
-        </NDialogClose>
+    <NDialog
+      :open="isDialogOpen"
+      title="Move equipment"
+      description="Select a destination room for this equipment."
+      @update:open="onDialogOpenChange"
+    >
+      <template #trigger>
         <NButton
-          label="Move to room"
-          btn="soft-success hover:outline-success"
-          trailing="i-lucide-combine"
-          :disabled="isMoveDisabled"
-          @click="handleMove"
+          label="Move"
+          size="sm"
+          btn="soft-primary hover:outline-primary"
+          leading="i-lucide-combine"
+          :disabled="locked"
+        />
+      </template>
+
+      <div class="p-4 space-y-4">
+        <NAlert
+          v-if="!isLoadingRooms && roomOptions.length === 0"
+          alert="border-warning"
+          title="No destination available"
+          description="No other rooms are available for moving this equipment."
+          icon="i-lucide-map-pin-off"
+        />
+
+        <NFormField
+          v-else-if="!isLoadingRooms"
+          name="targetRoom"
+          label="Destination room"
+          :una="{ formLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
+        >
+          <NSelect
+            :model-value="selectedRoomSlug"
+            :items="roomOptions"
+            by="value"
+            @update:model-value="onTargetRoomUpdate"
+          />
+        </NFormField>
+
+        <NAlert
+          v-else
+          alert="border-gray"
+          title="Loading rooms..."
+          description="Fetching available destination rooms."
+          icon="i-lucide-loader-2"
         />
       </div>
-    </template>
-  </NDialog>
+
+      <template #footer>
+        <div class="flex flex-col flex-col-reverse gap-4 sm:flex-row sm:justify-between shrink-0 w-full">
+          <NDialogClose>
+            <NButton
+              label="Cancel"
+              btn="soft-gray hover:outline-gray"
+              leading="i-lucide-x"
+            />
+          </NDialogClose>
+          <NButton
+            label="Move to room"
+            btn="soft-success hover:outline-success"
+            trailing="i-lucide-combine"
+            :disabled="isMoveDisabled"
+            @click="handleMove"
+          />
+        </div>
+      </template>
+    </NDialog>
+  </TaskPlanningLock>
 </template>

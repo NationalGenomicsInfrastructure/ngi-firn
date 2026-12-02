@@ -226,6 +226,8 @@ async function onValidatingSubmit() {
 </script>
 
 <template>
+  <TaskPlanningNotice />
+
   <NStepper
     ref="equipmentStepper"
     :items="items"
@@ -541,12 +543,17 @@ async function onValidatingSubmit() {
               leading="i-lucide-arrow-left"
               @click="stepper?.prevStep()"
             />
-            <NButton
-              type="submit"
-              :label="props.submitLabel ?? 'Create equipment'"
-              btn="soft-primary hover:outline-primary"
-              trailing="i-lucide-layers-plus"
-            />
+            <TaskPlanningLock
+              v-slot="{ locked }"
+            >
+              <NButton
+                type="submit"
+                :label="props.submitLabel ?? 'Create equipment'"
+                btn="soft-primary hover:outline-primary"
+                trailing="i-lucide-layers-plus"
+                :disabled="locked"
+              />
+            </TaskPlanningLock>
           </div>
         </form>
       </div>

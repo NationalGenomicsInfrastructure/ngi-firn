@@ -99,196 +99,201 @@ function onDialogOpenChange(open: boolean) {
 </script>
 
 <template>
-  <NDialog
-    :open="isOpen"
-    title="Link to project"
-    :_dialog-content="{ class: DIALOG_CONTENT_STYLE }"
-    description="Associate the selected items and containers with a project from the projects database."
-    @update:open="onDialogOpenChange"
+  <TaskPlanningLock
+    v-slot="{ locked }"
   >
-    <template #trigger>
-      <NButton
-        :label="count === 1 ? 'Link to Project' : `Link to Project (${count})`"
-        size="sm"
-        btn="soft-primary hover:outline-primary"
-        leading="i-lucide-folder-kanban"
-      />
-    </template>
+    <NDialog
+      :open="isOpen"
+      title="Link to project"
+      :_dialog-content="{ class: DIALOG_CONTENT_STYLE }"
+      description="Associate the selected items and containers with a project from the projects database."
+      @update:open="onDialogOpenChange"
+    >
+      <template #trigger>
+        <NButton
+          :label="count === 1 ? 'Link to Project' : `Link to Project (${count})`"
+          size="sm"
+          btn="soft-primary hover:outline-primary"
+          leading="i-lucide-folder-kanban"
+          :disabled="locked"
+        />
+      </template>
 
-    <div class="p-4 space-y-4">
-      <NTabs v-model="activeTab">
-        <NTabsList
-          v-if="bookmarks.length > 0"
-          class="mx-auto"
-        >
-          <NTabsTrigger value="bookmarks">
-            <NIcon name="i-radix-icons-star-filled" />
-            Bookmarks ({{ bookmarks.length }})
-          </NTabsTrigger>
-          <NTabsTrigger value="search">
-            <NIcon name="i-lucide-search" />
-            Search
-          </NTabsTrigger>
-        </NTabsList>
-        <NTabsContent
-          v-if="bookmarks.length > 0"
-          value="bookmarks"
-          :class="TAB_CONTENT_STYLE"
-        >
-          <ul
-            class="divide-y divide-border rounded-md border border-border"
-            role="radiogroup"
-            aria-label="Bookmarked projects"
+      <div class="p-4 space-y-4">
+        <NTabs v-model="activeTab">
+          <NTabsList
+            v-if="bookmarks.length > 0"
+            class="mx-auto"
           >
-            <li
-              v-for="bookmark in bookmarks"
-              :key="bookmark.projectId"
-            >
-              <button
-                type="button"
-                role="radio"
-                :aria-checked="bookmark.projectId === selectedProjectId"
-                class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
-                :class="bookmark.projectId === selectedProjectId ? 'bg-primary-50 dark:bg-primary-950' : ''"
-                @click="selectedProjectId = bookmark.projectId"
-              >
-                <NIcon
-                  :name="bookmark.projectId === selectedProjectId ? 'i-lucide-circle-dot' : 'i-lucide-circle'"
-                  class="shrink-0"
-                />
-                <span class="min-w-0 truncate">
-                  <span class="font-semibold">{{ bookmark.projectId }}</span>
-                  <span
-                    v-if="bookmark.projectName"
-                    class="text-muted"
-                  > · {{ bookmark.projectName }}</span>
-                </span>
-              </button>
-            </li>
-          </ul>
-        </NTabsContent>
-        <NTabsContent
-          value="search"
-          :class="[TAB_CONTENT_STYLE, 'space-y-4']"
-        >
-          <NInput
-            :model-value="queryInput"
-            placeholder="Project ID, name, application, people…"
-            leading="i-lucide-search"
-            aria-label="Search projects"
-            @update:model-value="queryInput = ($event as string) ?? ''"
-          />
-
-          <p
-            v-if="isDegraded"
-            class="text-xs text-muted"
+            <NTabsTrigger value="bookmarks">
+              <NIcon name="i-radix-icons-star-filled" />
+              Bookmarks ({{ bookmarks.length }})
+            </NTabsTrigger>
+            <NTabsTrigger value="search">
+              <NIcon name="i-lucide-search" />
+              Search
+            </NTabsTrigger>
+          </NTabsList>
+          <NTabsContent
+            v-if="bookmarks.length > 0"
+            value="bookmarks"
+            :class="TAB_CONTENT_STYLE"
           >
-            Search index unavailable: matching project ID prefixes and names only.
-          </p>
-          <NAlert
-            v-if="isError"
-            alert="border-error"
-            title="Error loading projects"
-            :description="error != null ? String(error) : 'Something went wrong. Please try again.'"
-            icon="i-lucide-alert-circle"
-          />
-          <NAlert
-            v-else-if="responseData && !responseData.available"
-            alert="border-warning"
-            title="Projects database is not available."
-            description="Please try again later."
-            icon="i-lucide-database-off"
-          />
-          <NAlert
-            v-else-if="isLoading && !responseData"
-            alert="border-gray"
-            title="Loading projects..."
-            icon="i-lucide-loader-2"
-          />
-          <template v-else-if="results">
-            <p
-              v-if="projects.length === 0"
-              class="text-sm text-muted"
-            >
-              No projects match the search.
-            </p>
             <ul
-              v-else
               class="divide-y divide-border rounded-md border border-border"
               role="radiogroup"
-              aria-label="Projects"
+              aria-label="Bookmarked projects"
             >
               <li
-                v-for="project in projects"
-                :key="project.project_id"
+                v-for="bookmark in bookmarks"
+                :key="bookmark.projectId"
               >
                 <button
                   type="button"
                   role="radio"
-                  :aria-checked="project.project_id === selectedProjectId"
-                  class="flex w-full items-start gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
-                  :class="project.project_id === selectedProjectId ? 'bg-primary-50 dark:bg-primary-950' : ''"
-                  @click="selectedProjectId = project.project_id"
+                  :aria-checked="bookmark.projectId === selectedProjectId"
+                  class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
+                  :class="bookmark.projectId === selectedProjectId ? 'bg-primary-50 dark:bg-primary-950' : ''"
+                  @click="selectedProjectId = bookmark.projectId"
                 >
                   <NIcon
-                    :name="project.project_id === selectedProjectId ? 'i-lucide-circle-dot' : 'i-lucide-circle'"
-                    class="mt-0.5 shrink-0"
+                    :name="bookmark.projectId === selectedProjectId ? 'i-lucide-circle-dot' : 'i-lucide-circle'"
+                    class="shrink-0"
                   />
-                  <span class="min-w-0">
-                    <span class="font-semibold">{{ project.project_id }}</span>
-                    <span class="text-muted"> · {{ project.project_name }}</span>
-                    <span class="block text-xs text-muted truncate">
-                      {{ [project.application, project.status].filter(Boolean).join(' · ') }}
-                    </span>
+                  <span class="min-w-0 truncate">
+                    <span class="font-semibold">{{ bookmark.projectId }}</span>
+                    <span
+                      v-if="bookmark.projectName"
+                      class="text-muted"
+                    > · {{ bookmark.projectName }}</span>
                   </span>
                 </button>
               </li>
             </ul>
-            <div
-              v-if="canShowMore"
-              class="flex justify-center"
+          </NTabsContent>
+          <NTabsContent
+            value="search"
+            :class="[TAB_CONTENT_STYLE, 'space-y-4']"
+          >
+            <NInput
+              :model-value="queryInput"
+              placeholder="Project ID, name, application, people…"
+              leading="i-lucide-search"
+              aria-label="Search projects"
+              @update:model-value="queryInput = ($event as string) ?? ''"
+            />
+
+            <p
+              v-if="isDegraded"
+              class="text-xs text-muted"
             >
-              <NButton
-                size="sm"
-                btn="soft-primary"
-                leading="i-lucide-chevrons-down"
-                label="Show more"
-                :loading="isLoading"
-                @click="showMore()"
-              />
-            </div>
-          </template>
-        </NTabsContent>
-      </NTabs>
+              Search index unavailable: matching project ID prefixes and names only.
+            </p>
+            <NAlert
+              v-if="isError"
+              alert="border-error"
+              title="Error loading projects"
+              :description="error != null ? String(error) : 'Something went wrong. Please try again.'"
+              icon="i-lucide-alert-circle"
+            />
+            <NAlert
+              v-else-if="responseData && !responseData.available"
+              alert="border-warning"
+              title="Projects database is not available."
+              description="Please try again later."
+              icon="i-lucide-database-off"
+            />
+            <NAlert
+              v-else-if="isLoading && !responseData"
+              alert="border-gray"
+              title="Loading projects..."
+              icon="i-lucide-loader-2"
+            />
+            <template v-else-if="results">
+              <p
+                v-if="projects.length === 0"
+                class="text-sm text-muted"
+              >
+                No projects match the search.
+              </p>
+              <ul
+                v-else
+                class="divide-y divide-border rounded-md border border-border"
+                role="radiogroup"
+                aria-label="Projects"
+              >
+                <li
+                  v-for="project in projects"
+                  :key="project.project_id"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    :aria-checked="project.project_id === selectedProjectId"
+                    class="flex w-full items-start gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
+                    :class="project.project_id === selectedProjectId ? 'bg-primary-50 dark:bg-primary-950' : ''"
+                    @click="selectedProjectId = project.project_id"
+                  >
+                    <NIcon
+                      :name="project.project_id === selectedProjectId ? 'i-lucide-circle-dot' : 'i-lucide-circle'"
+                      class="mt-0.5 shrink-0"
+                    />
+                    <span class="min-w-0">
+                      <span class="font-semibold">{{ project.project_id }}</span>
+                      <span class="text-muted"> · {{ project.project_name }}</span>
+                      <span class="block text-xs text-muted truncate">
+                        {{ [project.application, project.status].filter(Boolean).join(' · ') }}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+              <div
+                v-if="canShowMore"
+                class="flex justify-center"
+              >
+                <NButton
+                  size="sm"
+                  btn="soft-primary"
+                  leading="i-lucide-chevrons-down"
+                  label="Show more"
+                  :loading="isLoading"
+                  @click="showMore()"
+                />
+              </div>
+            </template>
+          </NTabsContent>
+        </NTabs>
 
-      <p
-        v-if="selectedProjectId"
-        class="text-sm text-muted"
-      >
-        <span class="font-semibold">{{ toLink }}</span>
-        {{ toLink === 1 ? 'entity' : 'entities' }} will be linked to
-        <span class="font-semibold">{{ selectedProjectId }}</span>{{ alreadyLinked > 0 ? `; ${alreadyLinked} already linked.` : '.' }}
-      </p>
-    </div>
-
-    <template #footer>
-      <div class="flex flex-col flex-col-reverse gap-4 sm:flex-row sm:justify-between shrink-0 w-full">
-        <NDialogClose>
-          <NButton
-            label="Close"
-            btn="soft-gray hover:outline-gray"
-            leading="i-lucide-x"
-          />
-        </NDialogClose>
-        <NButton
-          label="Link to project"
-          btn="soft-primary hover:outline-primary"
-          leading="i-lucide-link"
-          :loading="isLinking"
-          :disabled="!selectedProjectId || toLink === 0"
-          @click="handleLink"
-        />
+        <p
+          v-if="selectedProjectId"
+          class="text-sm text-muted"
+        >
+          <span class="font-semibold">{{ toLink }}</span>
+          {{ toLink === 1 ? 'entity' : 'entities' }} will be linked to
+          <span class="font-semibold">{{ selectedProjectId }}</span>{{ alreadyLinked > 0 ? `; ${alreadyLinked} already linked.` : '.' }}
+        </p>
       </div>
-    </template>
-  </NDialog>
+
+      <template #footer>
+        <div class="flex flex-col flex-col-reverse gap-4 sm:flex-row sm:justify-between shrink-0 w-full">
+          <NDialogClose>
+            <NButton
+              label="Close"
+              btn="soft-gray hover:outline-gray"
+              leading="i-lucide-x"
+            />
+          </NDialogClose>
+          <NButton
+            label="Link to project"
+            btn="soft-primary hover:outline-primary"
+            leading="i-lucide-link"
+            :loading="isLinking"
+            :disabled="!selectedProjectId || toLink === 0"
+            @click="handleLink"
+          />
+        </div>
+      </template>
+    </NDialog>
+  </TaskPlanningLock>
 </template>

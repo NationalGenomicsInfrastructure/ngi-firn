@@ -514,15 +514,20 @@ const canMoveSelection = computed(() =>
       </div>
       <div class="flex flex-wrap gap-3 justify-end">
         <DialogPrintBarcodes :entities="selectedPrintables" />
-        <NButton
+        <TaskPlanningLock
           v-if="unlinkProjectId"
-          label="Unlink from project"
-          size="sm"
-          btn="soft-error hover:outline-error"
-          leading="i-lucide-unlink"
-          :loading="isUnlinking"
-          @click="handleUnlink"
-        />
+          v-slot="{ locked }"
+        >
+          <NButton
+            label="Unlink from project"
+            size="sm"
+            btn="soft-error hover:outline-error"
+            leading="i-lucide-unlink"
+            :loading="isUnlinking"
+            :disabled="locked"
+            @click="handleUnlink"
+          />
+        </TaskPlanningLock>
         <DialogLinkProject
           :entities="selectedLinkables"
           @done="clearSelection"

@@ -82,6 +82,8 @@ async function onValidating() {
     class="mx-auto max-w-xl p-4 space-y-4"
     @submit.prevent="onValidating()"
   >
+    <TaskPlanningNotice />
+
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <NFormField
         name="name"
@@ -176,14 +178,20 @@ async function onValidating() {
         <NCheckbox label="Active?" />
       </NFormField>
 
-      <NButton
-        type="submit"
-        btn="soft-success hover:outline-success"
-        leading="i-lucide-house-plus"
-        class="w-full my-4"
+      <TaskPlanningLock
+        v-slot="{ locked }"
+        fill
       >
-        Create room
-      </NButton>
+        <NButton
+          type="submit"
+          btn="soft-success hover:outline-success"
+          leading="i-lucide-house-plus"
+          class="w-full my-4"
+          :disabled="locked"
+        >
+          Create room
+        </NButton>
+      </TaskPlanningLock>
     </div>
   </form>
 </template>
