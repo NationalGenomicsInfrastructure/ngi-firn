@@ -158,7 +158,7 @@ const parentNotFound = computed(() => hasSlug.value && !isLoading.value && !isEr
         v-if="equipment"
         :equipment="equipment"
       />
-      <InventoryContainerChildrenSection
+      <InventoryContainerContainerSection
         v-else-if="container"
         :container="container"
       />
