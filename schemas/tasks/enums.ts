@@ -47,6 +47,15 @@ export const taskStepStateSchema = z.enum([
   'needs_reconciliation'
 ])
 
+export function isTerminalStepState(state: z.infer<typeof taskStepStateSchema>): boolean {
+  return state === 'completed' || state === 'skipped' || state === 'cancelled'
+}
+
+/* A step that has not reached a terminal state: it may still be activated, executed or reconciled. */
+export function isOpenStepState(state: z.infer<typeof taskStepStateSchema>): boolean {
+  return !isTerminalStepState(state)
+}
+
 /* Terminal result recorded for a resolved step. */
 export const taskStepResultSchema = z.enum(['completed', 'skipped', 'cancelled', 'failed'])
 

@@ -24,6 +24,8 @@ Parent-side claims (a grid cell, a capacity unit) are excluded from occupancy ch
 
 A read that answers "how much room is there?" must subtract live parent-side claims, or it offers space that the write guards then refuse. Use `reservedSlotCount` (`reservationState.ts`), or `allocatableCount` / `allocatableGridSlots`. The stored `stored` counters and the `capacity_by_accepted_category` and `grid_occupancy` views know physical occupancy only. This covers accepted children (`free`, `reserved`), move targets, grid cells (`getGridCells` adds `reserved` entries) and the equipment display projection (`reserved` per capacity entry). Reservations are shown without naming a task. Planned steps of a task that is not activated reserve nothing.
 
+Within one task, two open steps cannot ask for the same grid cell (`assertCellsUnplanned` in `steps.server.ts`, applied by `insertSteps` and on update), and the grids mark the cells the planned task targets (`plannedCells`). One consequence: while the step filling a cell is still open, the task cannot plan to empty that cell and fill it again.
+
 At activation, requested grid cells are claimed before cells are picked for steps that named none, so a position-less step cannot take a cell a later step asked for.
 
 ## Placement must be hold-aware

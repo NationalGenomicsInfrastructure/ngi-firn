@@ -2,6 +2,7 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { GridPosition } from '~~/types/inventory'
 import { containerBySlugQuery, gridOccupancyQuery } from '~/utils/queries/inventory/containers'
+import { usePlannedCells } from '~/composables/usePlanningSession'
 import { gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
 
 /*
@@ -34,6 +35,7 @@ const { state: occupancyState } = useQueryColada(() => ({
   enabled: gridEntry.value != null
 }))
 const cells = computed(() => occupancyState.value.status === 'success' ? occupancyState.value.data : [])
+const planned = usePlannedCells(() => props.parentSlug)
 
 const selected = computed<GridCoordinate[]>({
   get: () => position.value
@@ -100,6 +102,7 @@ const levels = computed(() => Array.from({ length: gridEntry.value?.levels ?? 1 
           :level="level"
           :parent-slug="parentSlug"
           :cells="cells"
+          :planned="planned"
           mode="select"
         />
       </NTabsContent>
@@ -111,6 +114,7 @@ const levels = computed(() => Array.from({ length: gridEntry.value?.levels ?? 1 
       :columns="gridEntry.columns"
       :parent-slug="parentSlug"
       :cells="cells"
+      :planned="planned"
       mode="select"
     />
   </div>

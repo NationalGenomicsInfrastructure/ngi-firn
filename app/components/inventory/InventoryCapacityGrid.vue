@@ -2,6 +2,7 @@
 import type { GridOccupancyCell } from '~~/server/crud/inventory/grid.server'
 import type { GridDropDetail } from '~/composables/useGridDrag'
 import { useGridDrag } from '~/composables/useGridDrag'
+import type { PlannedCell } from '~/utils/tasks/planning'
 import { cellKey, gridLabel, rowToLetters, sameCell, type GridCoordinate } from '~/utils/inventory/grid'
 
 /*
@@ -9,6 +10,7 @@ import { cellKey, gridLabel, rowToLetters, sameCell, type GridCoordinate } from 
  *  - view:   read-only, hover tooltips.
  *  - drag:   occupied cells can be dragged (pointer events, mouse + touch) and any cell is a drop target.
  *  - select: free cells can be toggled (click) to choose a position, e.g. when creating a child.
+ * While a task is planned, the cells it already targets show the step number and cannot be picked.
  */
 const props = withDefaults(defineProps<{
   rows: number
@@ -17,6 +19,8 @@ const props = withDefaults(defineProps<{
   /* Slug of the grid container; scopes drops and identifies the drag source. */
   parentSlug: string
   cells: GridOccupancyCell[]
+  /* Cells targeted by steps of the task being planned. */
+  planned?: PlannedCell[]
   mode?: 'view' | 'drag' | 'select'
   /* Select mode: how many cells may be selected at once (1 behaves like a radio group). */
   maxSelect?: number
@@ -24,6 +28,7 @@ const props = withDefaults(defineProps<{
   size?: 'sm' | 'lg'
 }>(), {
   level: 1,
+  planned: () => [],
   mode: 'view',
   maxSelect: 1,
   size: 'sm'
@@ -59,6 +64,11 @@ function occupantAt(row: number, column: number) {
   return occupantByKey.value.get(cellKey(coordinate(row, column)))
 }
 
+function plannedAt(row: number, column: number) {
+  const target = coordinate(row, column)
+  return props.planned.find(cell => sameCell(cell, target))
+}
+
 function isSelected(row: number, column: number) {
   const target = coordinate(row, column)
   return selected.value.some(entry => sameCell(entry, target))
@@ -73,6 +83,8 @@ function isDropHover(row: number, column: number) {
 function tooltip(row: number, column: number): string {
   const label = gridLabel(row, column, props.level)
   const occupant = occupantAt(row, column)
+  const plan = plannedAt(row, column)
+  if (plan && !occupant) return `${label} — planned in step ${plan.step}`
   if (!occupant) return `${label} — free`
   if (occupant.type === 'reserved') return `${label} — reserved`
   const kind = occupant.type === 'container' ? 'container' : 'item'
@@ -94,7 +106,7 @@ function onPointerDown(event: PointerEvent, row: number, column: number) {
 function onClick(row: number, column: number) {
   const occupant = occupantAt(row, column)
   if (props.mode === 'select') {
-    if (occupant) return
+    if (occupant || plannedAt(row, column)) return
     const target = coordinate(row, column)
     if (isSelected(row, column)) {
       selected.value = selected.value.filter(entry => !sameCell(entry, target))
@@ -120,7 +132,7 @@ function cellClass(row: number, column: number): string {
   const occupied = occupantAt(row, column) != null
   if (isSelected(row, column)) return 'bg-success-500 border-success-600 ring-2 ring-success-300'
   if (isDropHover(row, column)) {
-    return occupied
+    return occupied || plannedAt(row, column)
       ? 'bg-error-400 border-error-600'
       : 'bg-success-300 border-success-600 ring-2 ring-success-400'
   }
@@ -132,6 +144,7 @@ function cellClass(row: number, column: number): string {
       ? 'bg-primary-300 border-primary-400 opacity-50'
       : 'bg-primary-500 dark:bg-primary-600 border-primary-600 dark:border-primary-500'
   }
+  if (plannedAt(row, column)) return 'bg-amber-100 dark:bg-amber-950 border-dashed border-amber-500'
   return 'bg-transparent border-primary-200 dark:border-primary-800'
 }
 
@@ -140,7 +153,7 @@ function cursorClass(row: number, column: number): string {
   if (occupant?.type === 'reserved') return ''
   const occupied = occupant != null
   if (props.mode === 'drag' && occupied) return 'cursor-grab touch-none'
-  if (props.mode === 'select' && !occupied) return 'cursor-pointer'
+  if (props.mode === 'select' && !occupied) return plannedAt(row, column) ? 'cursor-not-allowed' : 'cursor-pointer'
   if (occupied && props.mode !== 'view') return 'cursor-pointer'
   return ''
 }
@@ -195,7 +208,13 @@ function cursorClass(row: number, column: number): string {
               :aria-label="tooltip(row, col)"
               @pointerdown="onPointerDown($event, row, col)"
               @click="onClick(row, col)"
-            />
+            >
+              <span
+                v-if="plannedAt(row, col)"
+                class="flex h-full items-center justify-center font-semibold leading-none tabular-nums text-amber-900 dark:text-amber-100"
+                :class="lg ? 'text-xs' : 'text-[9px]'"
+              >{{ plannedAt(row, col)?.step }}</span>
+            </div>
           </NTooltip>
         </div>
       </div>

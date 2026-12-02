@@ -33,12 +33,13 @@ import {
   stepsRemovedWith
 } from '../../auth/taskPolicy'
 import { resolveUserRefs } from '../users.server'
+import { deriveGridLabel } from '../inventory/grid.server'
 import {
   TaskNotFoundError,
   TaskValidationError
 } from './common'
 import { liveObjectRef, resolveStepPayload } from './references.server'
-import { hasDestination } from './stepState.server'
+import { hasDestination, isOpenStepState } from './stepState.server'
 import { TaskService, inventoryKind, refToEntityStub } from './tasks.server'
 
 /*
@@ -67,6 +68,37 @@ function receiptFollowUp(payload: TaskStepPayload): TaskStepPayload[] {
     body: payload.notes,
     contextRefs: [{ ...ref, slug, name }]
   }]
+}
+
+/* The grid cell a step asks for, as a key; null when it names none. */
+function requestedCell(payload: TaskStepPayload): string | null {
+  if (payload.kind !== 'inventory' || !hasDestination(payload)) return null
+  const { parent, position } = payload.destination
+  return position ? `${parent.ref.id}:${position.level ?? 1}:${position.row}:${position.column}` : null
+}
+
+/*
+ * Refuse a payload asking for a grid cell that another open step of the task already asks for: only
+ * one of them could ever hold it. Different tasks may plan the same cell, since planning reserves
+ * nothing; the second activation is refused.
+ */
+function assertCellsUnplanned(others: TaskStepDocument[], payloads: TaskStepPayload[]): void {
+  const taken = new Map<string, string>()
+  others.forEach((step, index) => {
+    const cell = isOpenStepState(step.state) ? requestedCell(step.payload) : null
+    if (cell) taken.set(cell, `Step ${index + 1}`)
+  })
+  for (const payload of payloads) {
+    const cell = requestedCell(payload)
+    if (!cell || payload.kind !== 'inventory' || !hasDestination(payload)) continue
+    const by = taken.get(cell)
+    if (by) {
+      const { parent, position } = payload.destination
+      const slot = position!.label ?? deriveGridLabel(position!.row, position!.column, position!.level)
+      throw new TaskValidationError(`${by} of this task already puts something into slot ${slot} of "${parent.name}". Choose another cell or remove that step.`)
+    }
+    taken.set(cell, 'Another new step')
+  }
 }
 
 /*
@@ -194,7 +226,8 @@ export const TaskStepService = {
       const stepId = prepare(def.payload, [...new Set(def.dependsOn ?? [])])
       for (const followUp of def.followUps ?? []) prepare(followUp, [stepId], stepId)
     }
-    // Validate the whole prospective graph before writing anything.
+    // Validate the requested cells and the whole prospective graph before writing anything.
+    assertCellsUnplanned(existing, definitions.map(def => def.payload))
     validateDependencyGraph(adjacency)
 
     const created: TaskStepDocument[] = []
@@ -221,6 +254,10 @@ export const TaskStepService = {
 
     const nextDependsOn = patch.dependsOn !== undefined ? [...new Set(patch.dependsOn)] : step.dependsOn
     const nextPayload = patch.payload ? await resolveStepPayload(patch.payload) : step.payload
+    // The edited step keeps its place in the list, so the others are numbered as the user sees them.
+    if (patch.payload) {
+      assertCellsUnplanned(steps.map(s => s.stepId === stepId ? { ...s, payload: { kind: 'text', title: '', body: null, contextRefs: null } } : s), [nextPayload])
+    }
 
     const adjacency = new Map<string, string[]>()
     for (const s of steps) adjacency.set(s.stepId, s.stepId === stepId ? nextDependsOn : s.dependsOn)
@@ -288,8 +325,7 @@ export const TaskStepService = {
   async toDisplayStep(step: TaskStepDocument): Promise<DisplayTaskStep> {
     // While a step is still open its objects may be renamed or moved (a reservation never blocks
     // that), so names and paths are resolved live. A resolved step keeps what was recorded.
-    const open = step.state !== 'completed' && step.state !== 'skipped' && step.state !== 'cancelled'
-    const payload = projectPayload(open ? await withLiveRefs(step.payload) : step.payload)
+    const payload = projectPayload(isOpenStepState(step.state) ? await withLiveRefs(step.payload) : step.payload)
     let outcome: DisplayTaskStep['outcome'] = null
     if (step.outcome) {
       const performedBy = step.outcome.performedBy

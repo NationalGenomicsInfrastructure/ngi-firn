@@ -4,7 +4,7 @@ import type { ContainerCapacityEntry } from '~~/schemas/inventory/container'
 import type { AcceptedChildCapacity } from '~~/types/inventory'
 import type { GridOccupancyCell } from '~~/server/crud/inventory/grid.server'
 import { useGridDrag, type GridDragPayload, type GridDropDetail } from '~/composables/useGridDrag'
-import { useIsPlanning } from '~/composables/usePlanningSession'
+import { useIsPlanning, usePlannedCells } from '~/composables/usePlanningSession'
 import { getChildTypeMeta } from '~/utils/inventory/item'
 import { containerCapacitySummaryQuery, gridOccupancyQuery } from '~/utils/queries/inventory/containers'
 import { cellKey, gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
@@ -22,6 +22,7 @@ const props = defineProps<{
 
 const { showError } = useFirnToast()
 const isPlanning = useIsPlanning()
+const planned = usePlannedCells(() => props.slug)
 const router = useRouter()
 
 const gridEntry = computed(() => {
@@ -168,6 +169,11 @@ function onDrop(detail: GridDropDetail) {
       const state = occupant.type === 'reserved' ? 'reserved' : 'already occupied'
       showError(`Slot ${gridLabel(target.row, target.column, target.level)} is ${state}.`, 'Cannot move here')
     }
+    return
+  }
+  const plan = planned.value.find(cell => cellKey(cell) === cellKey(target))
+  if (plan) {
+    showError(`Slot ${gridLabel(target.row, target.column, target.level)} is already planned in step ${plan.step}.`, 'Cannot plan this move')
     return
   }
   dragPayload.value = detail.payload
@@ -339,7 +345,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
       <!-- Grid -->
       <div class="flex-[1.2] basis-96 min-w-0 space-y-4 p-6">
         <p class="text-muted">
-          Hover a cell for its occupant. Drag an occupied cell onto a free slot to {{ isPlanning ? 'plan its move' : 'move it' }}.
+          Hover a cell for its occupant. Drag an occupied cell onto a free slot to {{ isPlanning ? 'plan its move. Numbered cells are targeted by that step of your task' : 'move it' }}.
         </p>
 
         <NTabs
@@ -369,6 +375,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
               :level="tab.level"
               :parent-slug="slug"
               :cells="cells"
+              :planned="planned"
               mode="drag"
               size="lg"
               @drop="onDrop"
@@ -383,6 +390,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
           :columns="grid.columns"
           :parent-slug="slug"
           :cells="cells"
+          :planned="planned"
           mode="drag"
           size="lg"
           @drop="onDrop"

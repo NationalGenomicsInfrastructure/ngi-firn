@@ -11,6 +11,7 @@
  * invalidation.server.ts) when a delete has to cancel task steps, without creating an import cycle.
  */
 import { isRelocatingAction, type RelocatingAction } from '../../../schemas/inventory/metadata'
+import { isOpenStepState, isTerminalStepState } from '../../../schemas/tasks/enums'
 import { couchDB, isCouchConflict } from '../../database/couchdb'
 import type {
   TaskActivationDocument,
@@ -52,14 +53,7 @@ export async function loadActivationsForTask(taskId: string): Promise<TaskActiva
     .filter((d): d is TaskActivationDocument => !!d && d.type === 'taskActivation')
 }
 
-export function isTerminalStepState(state: TaskStepState): boolean {
-  return state === 'completed' || state === 'skipped' || state === 'cancelled'
-}
-
-/* A step that has not reached a terminal state: it may still be activated, executed or reconciled. */
-export function isOpenStepState(state: TaskStepState): boolean {
-  return !isTerminalStepState(state)
-}
+export { isOpenStepState, isTerminalStepState }
 
 /* An inventory step that puts its target somewhere (move, locate, place). */
 export type TaskRelocatingStepPayload = Extract<TaskInventoryStepPayload, { action: RelocatingAction }>

@@ -1,11 +1,13 @@
 import { type RelocatingAction, isAlterAction } from '~~/schemas/inventory/metadata'
 import type { TaskDestinationInput, TaskTargetKind } from '~~/schemas/tasks/common'
-import { type TaskInventoryAction, taskInventoryActionSchema } from '~~/schemas/tasks/enums'
+import { type TaskInventoryAction, isOpenStepState, taskInventoryActionSchema } from '~~/schemas/tasks/enums'
 import type { InventoryStepPayloadInput, StepDefinitionSchemaInput } from '~~/schemas/tasks/steps'
+import type { DisplayTaskStep } from '~~/types/productivity'
+import type { GridCoordinate } from '~/utils/inventory/grid'
 
 /*
- * What the inventory dialogs submit while a task is planned: the one conversion from their input to
- * step definitions, one step per selected object. A planned step never sets `expectedStatus`; the
+ * Between the inventory UI and the steps of the planned task. What the dialogs submit is converted
+ * to step definitions here and nowhere else, one step per selected object. A planned step never sets `expectedStatus`; the
  * status is simulated and checked when the task is activated.
  */
 
@@ -42,4 +44,19 @@ export function alterationSteps(
     // plannableAlterActions offers `dispose` for items only; the schema cannot be told that here.
     payload: { kind: 'inventory', action, target: { kind, slug }, notes: note.trim() || null } as InventoryStepPayloadInput
   }))
+}
+
+/* A grid cell an open step of the planned task puts something into, with that step's list number. */
+export interface PlannedCell extends GridCoordinate {
+  step: number
+}
+
+/* The cells of one container the task already targets; `steps` is the whole checklist in order. */
+export function plannedCells(steps: DisplayTaskStep[], containerSlug: string): PlannedCell[] {
+  return steps.flatMap(({ payload, state }, index) => {
+    if (payload.kind !== 'inventory' || !isOpenStepState(state)) return []
+    const { parent, position } = payload.destination ?? {}
+    if (!position || parent?.entity.kind !== 'container' || parent.entity.slug !== containerSlug) return []
+    return [{ level: position.level ?? 1, row: position.row, column: position.column, step: index + 1 }]
+  })
 }

@@ -5,6 +5,7 @@ import { addTaskSteps } from '~/utils/mutations/tasks/steps'
 import { taskStepsQuery } from '~/utils/queries/tasks/steps'
 import { taskQuery } from '~/utils/queries/tasks/tasks'
 import { hasTrpcErrorCode } from '~/utils/errors'
+import { plannedCells } from '~/utils/tasks/planning'
 import {
   type PlanningSession,
   PLANNING_SESSION_KEY,
@@ -35,6 +36,12 @@ export function useIsPlanning() {
   const session = useStoredPlanningSession()
   const isMounted = useMounted()
   return computed(() => isMounted.value && session.value !== null)
+}
+
+/* The cells of a container the task planned in this tab already targets; empty when not planning. */
+export function usePlannedCells(containerSlug: () => string) {
+  const { steps } = usePlanningSession()
+  return computed(() => plannedCells(steps.value ?? [], containerSlug()))
 }
 
 export function usePlanningSession() {

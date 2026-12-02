@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { alterationSteps, plannableAlterActions, relocationSteps } from '../../app/utils/tasks/planning'
+import { alterationSteps, plannableAlterActions, plannedCells, relocationSteps } from '../../app/utils/tasks/planning'
 import { isBlockedWhilePlanning, planningSessionSerializer } from '../../app/utils/tasks/planningSession'
 import { addStepsSchema } from '../../schemas/tasks/steps'
+import type { DisplayTaskStep } from '../../types/productivity'
 
 describe('planningSessionSerializer', () => {
   it('reads back what it wrote', () => {
@@ -58,5 +59,20 @@ describe('steps planned from the inventory dialogs', () => {
       { action: 'consign', target: { kind: 'container', slug: 'box-2' }, notes: 'To the owner' }
     ])
     expect(steps.every(step => step.payload.kind === 'inventory' && step.payload.expectedStatus === undefined)).toBe(true)
+  })
+})
+
+describe('plannedCells', () => {
+  const move = (slug: string, column: number | null, state = 'planned') => ({
+    state,
+    payload: {
+      kind: 'inventory',
+      destination: { parent: { entity: { kind: 'container', slug } }, position: column ? { row: 1, column } : null }
+    }
+  }) as unknown as DisplayTaskStep
+
+  it('lists the cells open steps target in one container, numbered like the checklist', () => {
+    const steps = [move('box-1', 1, 'completed'), move('box-2', 2), move('box-1', null), move('box-1', 3)]
+    expect(plannedCells(steps, 'box-1')).toEqual([{ level: 1, row: 1, column: 3, step: 4 }])
   })
 })

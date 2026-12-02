@@ -13,6 +13,7 @@ import { couchDB } from '../../server/database/couchdb'
 import { EquipmentService } from '../../server/crud/inventory/equipment.server'
 import { ContainerService } from '../../server/crud/inventory/containers.server'
 import { ItemService } from '../../server/crud/inventory/items.server'
+import { resolveStepPayload } from '../../server/crud/tasks/references.server'
 import { alterationSteps, relocationSteps } from '../../app/utils/tasks/planning'
 import { RoomService } from '../../server/crud/inventory/rooms.server'
 import { getGridCells } from '../../server/crud/inventory/grid.server'
@@ -168,7 +169,16 @@ describe('steps of one activation compete for a destination like strangers', () 
     const first = await makeVial('HOLDTEST Same Cell A')
     const second = await makeVial('HOLDTEST Same Cell B')
     const cell = { row: 1, column: 1, level: 1 }
-    const task = await makePlannedTask('HOLDTEST same cell', [moveStep(first, grid, cell), moveStep(second, grid, cell)])
+    const task = await makePlannedTask('HOLDTEST same cell', [moveStep(first, grid, cell)])
+    // Planning refuses a second step for the cell; write it directly to see that activation does too.
+    const { _id, _rev, ...planned } = task.steps[0]!
+    const duplicate = {
+      ...planned, _id: `${_id}-duplicate`, stepId: `${planned.stepId}_dup`, order: 1,
+      payload: await resolveStepPayload(moveStep(second, grid, cell))
+    }
+    await couchDB.createDocument(duplicate)
+    createdIds.push(duplicate._id)
+    task.steps.push(duplicate)
 
     await expect(activateAll(task)).rejects.toThrow(/reserved/i)
 
@@ -176,6 +186,33 @@ describe('steps of one activation compete for a destination like strangers', () 
     expect(await reservationsOf(grid._id)).toBeNull()
     expect(await reservationsOf(first._id)).toBeNull()
     expect(await reservationsOf(second._id)).toBeNull()
+  })
+
+  it('refuses to plan a second step of a task for the same cell, but lets another task plan it', async () => {
+    const grid = await makeGridBox('HOLDTEST Planned Cell', 1, 2)
+    const first = await makeVial('HOLDTEST Planned Cell A')
+    const second = await makeVial('HOLDTEST Planned Cell B')
+    const cell = { row: 1, column: 1, level: 1 }
+    const other = { row: 1, column: 2, level: 1 }
+    const add = async (slug: string, ...payloads: StepPayloadInput[]) => {
+      const steps = await TaskStepService.addSteps(owner, slug, payloads.map(payload => ({ payload })))
+      for (const step of steps) createdIds.push(step._id)
+      return steps
+    }
+    const task = await makePlannedTask('HOLDTEST planned cell', [moveStep(first, grid, cell)])
+
+    await expect(add(task.slug, moveStep(second, grid, cell))).rejects.toThrow(/step 1 .* slot A1/i)
+    await expect(add(task.slug, moveStep(first, grid, other), moveStep(second, grid, other))).rejects.toThrow(/another new step/i)
+    expect(await stepStates(task)).toHaveLength(1)
+
+    const [added] = await add(task.slug, moveStep(second, grid, other))
+    // A step may be saved with its own cell, but not moved onto a taken one.
+    await TaskStepService.updatePlannedStep(owner, task.slug, added!.stepId, { payload: moveStep(second, grid, other) })
+    await expect(TaskStepService.updatePlannedStep(owner, task.slug, added!.stepId, { payload: moveStep(second, grid, cell) }))
+      .rejects.toThrow(/step 1 /i)
+
+    const rival = await makePlannedTask('HOLDTEST rival cell', [moveStep(second, grid, cell)])
+    expect(rival.steps).toHaveLength(1)
   })
 
   it('refuses two steps that need the last unit of count capacity', async () => {
