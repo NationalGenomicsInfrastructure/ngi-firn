@@ -56,6 +56,10 @@ const itemParent = computed<{ slug: string, kind: 'equipment' | 'container' } | 
     : null
 })
 
+/* Without a current parent there is nowhere to put the clone, and no stepper is shown. */
+const canClone = computed(() =>
+  props.source.kind === 'equipment' || containerParent.value !== null || itemParent.value !== null)
+
 function onDialogOpenChange(open: boolean) {
   isOpen.value = open
 }
@@ -94,7 +98,11 @@ function onCreated() {
           :initial-values="equipmentInitialValues"
           submit-label="Create clone"
           @created="onCreated"
-        />
+        >
+          <template #cancel>
+            <DialogCancelButton />
+          </template>
+        </StepperInventoryEquipmentAdd>
 
         <StepperInventoryContainerAdd
           v-else-if="source.kind === 'container' && containerParent && containerInitialValues"
@@ -103,7 +111,11 @@ function onCreated() {
           :initial-values="containerInitialValues"
           submit-label="Create clone"
           @created="onCreated"
-        />
+        >
+          <template #cancel>
+            <DialogCancelButton />
+          </template>
+        </StepperInventoryContainerAdd>
 
         <StepperInventoryItemAdd
           v-else-if="source.kind === 'item' && itemParent && itemInitialValues"
@@ -112,7 +124,11 @@ function onCreated() {
           :initial-values="itemInitialValues"
           submit-label="Create clone"
           @created="onCreated"
-        />
+        >
+          <template #cancel>
+            <DialogCancelButton />
+          </template>
+        </StepperInventoryItemAdd>
 
         <NAlert
           v-else
@@ -123,15 +139,13 @@ function onCreated() {
         />
       </div>
 
-      <template #footer>
+      <!-- The steppers show "Cancel" in their own button row. -->
+      <template
+        v-if="!canClone"
+        #footer
+      >
         <div class="flex justify-start w-full">
-          <NDialogClose>
-            <NButton
-              label="Cancel"
-              btn="soft-gray hover:outline-gray"
-              leading="i-lucide-x"
-            />
-          </NDialogClose>
+          <DialogCancelButton />
         </div>
       </template>
     </NDialog>

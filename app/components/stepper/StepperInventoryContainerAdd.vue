@@ -514,7 +514,10 @@ async function onValidatingSubmit() {
               child-kind="container"
             />
 
-            <div class="flex justify-end">
+            <div class="flex justify-between">
+              <div>
+                <slot name="cancel" />
+              </div>
               <NButton
                 type="submit"
                 label="Next"
@@ -542,13 +545,16 @@ async function onValidatingSubmit() {
             </NCard>
 
             <div class="flex justify-between">
-              <NButton
-                type="button"
-                label="Previous"
-                btn="soft-gray hover:outline-gray"
-                leading="i-lucide-arrow-left"
-                @click="stepper?.prevStep()"
-              />
+              <div class="flex gap-2">
+                <slot name="cancel" />
+                <NButton
+                  type="button"
+                  label="Previous"
+                  btn="soft-gray hover:outline-gray"
+                  leading="i-lucide-arrow-left"
+                  @click="stepper?.prevStep()"
+                />
+              </div>
               <NButton
                 type="submit"
                 label="Next"
@@ -583,13 +589,16 @@ async function onValidatingSubmit() {
               </p>
             </NCard>
             <div class="flex justify-between">
-              <NButton
-                type="button"
-                label="Previous"
-                btn="soft-gray hover:outline-gray"
-                leading="i-lucide-arrow-left"
-                @click="stepper?.prevStep()"
-              />
+              <div class="flex gap-2">
+                <slot name="cancel" />
+                <NButton
+                  type="button"
+                  label="Previous"
+                  btn="soft-gray hover:outline-gray"
+                  leading="i-lucide-arrow-left"
+                  @click="stepper?.prevStep()"
+                />
+              </div>
               <NButton
                 type="submit"
                 label="Next"
@@ -671,13 +680,16 @@ async function onValidatingSubmit() {
             </NCard>
 
             <div class="flex justify-between">
-              <NButton
-                type="button"
-                label="Previous"
-                btn="soft-gray hover:outline-gray"
-                leading="i-lucide-arrow-left"
-                @click="stepper?.prevStep()"
-              />
+              <div class="flex gap-2">
+                <slot name="cancel" />
+                <NButton
+                  type="button"
+                  label="Previous"
+                  btn="soft-gray hover:outline-gray"
+                  leading="i-lucide-arrow-left"
+                  @click="stepper?.prevStep()"
+                />
+              </div>
               <NButton
                 type="submit"
                 :label="props.submitLabel ?? 'Create container'"
@@ -689,5 +701,12 @@ async function onValidatingSubmit() {
         </div>
       </template>
     </NStepper>
+
+    <div
+      v-if="isLoadingAcceptance || isAcceptanceError || acceptanceBlocked"
+      class="mt-4"
+    >
+      <slot name="cancel" />
+    </div>
   </div>
 </template>
