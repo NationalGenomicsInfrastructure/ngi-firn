@@ -51,6 +51,14 @@ This is especially important for icons coming from:
 - utility field builders (for example room/project info field arrays)
 - badge style maps used via dynamic `:icon` bindings
 
+### An avatar image is huge, but its fallback looks fine
+
+An `NAvatar` image covers the neighbouring elements, while an avatar without an image only looks a bit small. The avatar has no size rule. `square="7"` is a plain HTML attribute, styled by UnoCSS as `[square~="7"]`, and that rule is only generated when the literal appears in a scanned template. A bound value (`:square="size"`) generates nothing. The image (`h-full w-full`) then takes its natural size.
+
+Because the rule is global once generated, the avatar can look correct as soon as any other loaded file contains the same literal, for example in a production build or after visiting another page in dev.
+
+Fix: write the value literally (see `app/components/avatar/AvatarFirn.vue`), or add `'[square~="7"]'` to the `safelist` in `uno.config.ts`.
+
 ### A badge icon renders but its colour is missing
 
 This is the colour analog of the missing-icon issue above, with a subtly different root cause. Symptom: an `NBadge` shows the correct **icon and label, but no colour** — while some other colours on the same page render fine. Frequently only a couple of colours "work" (for example `red`, `success`, `gray`) and the rest (for example `emerald`, `amber`, `indigo`, `yellow`) do not, which looks arbitrary.
