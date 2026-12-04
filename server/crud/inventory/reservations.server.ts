@@ -40,7 +40,7 @@ import {
   liveTargetHold,
   normalizeReservations
 } from './reservationState'
-import { deriveGridLabel, isSlotOccupied, isWithinGrid } from './grid.server'
+import { deriveGridLabel, getGridOccupancy, isSlotOccupied, isWithinGrid } from './grid.server'
 
 /* A few retries absorb the rare concurrent edit; beyond that a 409 surfaces to the caller. */
 const MAX_CAS_ATTEMPTS = 3
@@ -116,8 +116,57 @@ async function mutateHoldable<T extends HoldableResource>(
   throw lastConflict ?? new ReservationConflictError('Could not acquire a stable revision to record the reservation.')
 }
 
+function cellKey(position: { row: number, column: number, level?: number }): string {
+  return `${position.level ?? 1}:${position.row}:${position.column}`
+}
+
 function samePosition(a: GridPosition, b: { row: number, column: number, level?: number }): boolean {
   return a.row === b.row && a.column === b.column && (a.level ?? 1) === (b.level ?? 1)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Claim rules
+//
+// Why a claim cannot be taken, or null when it can. The acquire functions throw these and the
+// activation preview collects them, so both judge a claim the same way.
+// ---------------------------------------------------------------------------------------------
+
+/* An object is held once: another activation's live target hold refuses it. */
+export function targetHoldRefusal(resource: Pick<HoldableResource, 'reservations'>, activationId: string): string | null {
+  const hold = liveTargetHold(resource)
+  return hold && hold.activationId !== activationId ? new ReservationConflictError().message : null
+}
+
+/* The grid cell must be physically free (`occupied`) and not reserved by another step. */
+export function gridCellRefusal(
+  parent: HoldableResource,
+  position: GridPosition,
+  occupied: boolean,
+  owner: ClaimOwner
+): string | null {
+  const grid = parent.type === 'container' ? parent.capacity?.find(entry => entry.layout === 'grid') : undefined
+  if (!grid || grid.layout !== 'grid') return 'The destination has no grid in which a cell could be reserved.'
+  if (!isWithinGrid(position, { rows: grid.rows, columns: grid.columns, levels: grid.levels ?? 1 })) {
+    return 'The destination cell lies outside the grid of its container.'
+  }
+  if (occupied) return 'The destination cell is already occupied.'
+  if (isGridCellHeld(parent, position, owner)) return 'The destination cell is already reserved by planned task work.'
+  return null
+}
+
+/* Stored plus independently reserved units must leave room for `count` more. */
+export function capacityRefusal(
+  parent: Container | StorageEquipment,
+  category: string,
+  childKind: CapacityChildKind,
+  count: number,
+  owner: ClaimOwner
+): string | null {
+  const limits = readCountCapacity(parent, category, childKind)
+  if (!limits) return null
+  return limits.stored + heldCapacityCount(parent, category, owner) + count > limits.capacity
+    ? 'Not enough free capacity to reserve for planned task work.'
+    : null
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -135,9 +184,8 @@ export async function acquireTargetHold(resourceId: string, ctx: TargetHoldConte
   return mutateHoldable(resourceId, (doc) => {
     const state = normalizeReservations(doc.reservations)
     const existing = state.targetHold && isLiveState(state.targetHold.state) ? state.targetHold : null
-    if (existing && existing.activationId !== ctx.activationId) {
-      throw new ReservationConflictError()
-    }
+    const refusal = targetHoldRefusal(doc, ctx.activationId)
+    if (refusal) throw new ReservationConflictError(refusal)
     const joined = existing?.stepIds ?? []
     if (existing && joined.includes(ctx.stepId) && existing.generation === ctx.generation && existing.state === 'held') {
       return { doc, changed: false }
@@ -227,13 +275,6 @@ export async function acquireGridCellClaim(
   // Physical occupancy comes from the grid_occupancy view, so it is checked before the CAS write.
   const occupied = await isSlotOccupied(parentId, position)
   return mutateHoldable(parentId, (doc) => {
-    const grid = doc.type === 'container' ? doc.capacity?.find(entry => entry.layout === 'grid') : undefined
-    if (!grid || grid.layout !== 'grid') {
-      throw new ReservationConflictError('The destination has no grid in which a cell could be reserved.')
-    }
-    if (!isWithinGrid(position, { rows: grid.rows, columns: grid.columns, levels: grid.levels ?? 1 })) {
-      throw new ReservationConflictError('The destination cell lies outside the grid of its container.')
-    }
     const state = normalizeReservations(doc.reservations)
     const existingForStep = state.gridCells.find(
       claim => claim.activationId === ctx.activationId && claim.stepId === ctx.stepId && isLiveState(claim.state)
@@ -241,12 +282,8 @@ export async function acquireGridCellClaim(
     if (existingForStep && samePosition(existingForStep.position, position)) {
       return { doc, changed: false }
     }
-    if (occupied) {
-      throw new ReservationConflictError('The destination cell is already occupied.')
-    }
-    if (isGridCellHeld(doc, position, ctx)) {
-      throw new ReservationConflictError('The destination cell is already reserved by planned task work.')
-    }
+    const refusal = gridCellRefusal(doc, position, occupied, ctx)
+    if (refusal) throw new ReservationConflictError(refusal)
     state.gridCells = state.gridCells.filter(
       claim => !(claim.activationId === ctx.activationId && claim.stepId === ctx.stepId && isLiveState(claim.state))
     )
@@ -314,13 +351,8 @@ export async function acquireCapacityClaim(
     if (existingForStep && existingForStep.category === category && existingForStep.count === count) {
       return { doc, changed: false }
     }
-    const limits = readCountCapacity(doc, category, childKind)
-    if (limits) {
-      const otherHeld = heldCapacityCount(doc, category, ctx)
-      if (limits.stored + otherHeld + count > limits.capacity) {
-        throw new ReservationConflictError('Not enough free capacity to reserve for planned task work.')
-      }
-    }
+    const refusal = capacityRefusal(doc, category, childKind, count, ctx)
+    if (refusal) throw new ReservationConflictError(refusal)
     state.capacityClaims = state.capacityClaims.filter(
       claim => !(claim.activationId === ctx.activationId && claim.stepId === ctx.stepId && isLiveState(claim.state))
     )
@@ -407,6 +439,7 @@ export async function findFirstFreeUnheldGridSlot(
   except?: ClaimOwner
 ): Promise<GridPosition | null> {
   const levels = entry.levels ?? 1
+  const occupied = new Set((await getGridOccupancy(parent._id)).map(cellKey))
   for (let level = 1; level <= levels; level++) {
     for (let row = 1; row <= entry.rows; row++) {
       for (let column = 1; column <= entry.columns; column++) {
@@ -414,7 +447,7 @@ export async function findFirstFreeUnheldGridSlot(
         if (isGridCellHeld(parent, position, except)) {
           continue
         }
-        if (!(await isSlotOccupied(parent._id, position))) {
+        if (!occupied.has(cellKey(position))) {
           return { row, column, level, label: deriveGridLabel(row, column, level) }
         }
       }

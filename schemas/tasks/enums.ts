@@ -92,6 +92,28 @@ export const taskBatchStepStatusSchema = z.enum([
   'needs_reconciliation'
 ])
 
+/* Why a step cannot be activated as selected. */
+export const taskActivationIssueKindSchema = z.enum([
+  'step_not_planned',
+  'prerequisite_blocked',
+  'object_deleted',
+  'status_not_allowed',
+  'destination_unfit',
+  'target_reserved',
+  'cell_unavailable',
+  'no_capacity'
+])
+
+/*
+ * The ways out of an activation issue, decided by the server: override the destination with no cell
+ * (`autoCell`), another cell (`chooseCell`) or another parent (`chooseDestination`), or leave the
+ * step out of the selection (`excludeStep`).
+ */
+export const taskActivationResolutionSchema = z.enum(['autoCell', 'chooseCell', 'chooseDestination', 'excludeStep'])
+
+/* Why a step is part of an activation. */
+export const taskActivationInclusionSchema = z.enum(['selected', 'prerequisite', 'follow_up'])
+
 /*
  * What a user can do with a task as a whole, named after the procedures. The server tells each user
  * which of these it offers them (DisplayTask.actions).
@@ -104,6 +126,9 @@ export const taskStepActionSchema = z.enum(['edit', 'remove'])
 /* The inventory actions a task step can plan (dispose is item-only, enforced by the step schema). */
 export const taskInventoryActionSchema = inventoryActionSchema.extract(['checkout', 'return', 'move', 'locate', 'place', 'consign', 'dispose'])
 
+export type TaskActivationIssueKind = z.infer<typeof taskActivationIssueKindSchema>
+export type TaskActivationResolution = z.infer<typeof taskActivationResolutionSchema>
+export type TaskActivationInclusion = z.infer<typeof taskActivationInclusionSchema>
 export type TaskVisibility = z.infer<typeof taskVisibilitySchema>
 export type TaskStatus = z.infer<typeof taskStatusSchema>
 export type TaskImportance = z.infer<typeof taskImportanceSchema>

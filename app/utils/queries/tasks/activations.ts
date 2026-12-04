@@ -1,5 +1,6 @@
 import { defineQueryOptions } from '@pinia/colada'
-import type { DisplayTaskActivation } from '~~/types/productivity'
+import type { PreviewActivationSchemaInput } from '~~/schemas/tasks/execution'
+import type { DisplayTaskActivation, DisplayTaskActivationPreview } from '~~/types/productivity'
 import { TASKS_QUERY_KEYS } from '~/utils/queries/tasks/tasks'
 
 // Every activation of a task
@@ -21,5 +22,24 @@ export const taskActivationQuery = defineQueryOptions(
       const { $trpc } = useNuxtApp()
       return $trpc.tasks.activations.get.query({ taskSlug, activationId })
     }
+  })
+)
+
+// What activating a selection would do. It depends on the inventory and on everyone else's work, so
+// it is never served from cache; keyed under the task so that step changes refresh it.
+export const taskActivationPreviewQuery = defineQueryOptions(
+  (input: PreviewActivationSchemaInput & { taskSlug: string }) => ({
+    key: [
+      ...TASKS_QUERY_KEYS.detail(input.taskSlug),
+      'activation-preview',
+      [...input.stepIds].sort().join(),
+      JSON.stringify([...input.overrides ?? []].sort((a, b) => a.stepId.localeCompare(b.stepId)))
+    ],
+    query: (): Promise<DisplayTaskActivationPreview> => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.tasks.activations.preview.query(input)
+    },
+    staleTime: 0,
+    gcTime: 0
   })
 )

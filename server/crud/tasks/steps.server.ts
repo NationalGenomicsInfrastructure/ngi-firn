@@ -83,7 +83,7 @@ function requestedCell(payload: TaskStepPayload): string | null {
  * one of them could ever hold it. Different tasks may plan the same cell, since planning reserves
  * nothing; the second activation is refused.
  */
-function assertCellsUnplanned(others: TaskStepDocument[], payloads: TaskStepPayload[]): void {
+export function assertCellsUnplanned(others: TaskStepDocument[], payloads: TaskStepPayload[]): void {
   const taken = new Map<string, string>()
   others.forEach((step, index) => {
     const cell = isOpenStepState(step.state) ? requestedCell(step.payload) : null

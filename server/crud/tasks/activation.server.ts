@@ -13,66 +13,42 @@
 import { couchDB, generateCouchDocId, isCouchConflict } from '../../database/couchdb'
 import type { FirnUser } from '../../../types/auth'
 import type { TypedDocumentReference } from '../../../types/references'
-import type { Container, GridPosition, InventoryItem, StorageEquipment } from '../../../types/inventory'
 import type {
   DisplayTaskActivation,
+  DisplayTaskActivationPreview,
   TaskActivationDocument,
+  TaskActivationIssueKind,
   TaskDocument,
   TaskActivationManifestEntry,
-  TaskInventoryStepPayload,
   TaskReservationClaim,
-  TaskReservationKind,
   TaskStepDocument
 } from '../../../types/productivity'
-import type { ActivateStepsSchemaInput } from '../../../schemas/tasks/execution'
+import type { ActivateStepsSchemaInput, PreviewActivationSchemaInput } from '../../../schemas/tasks/execution'
 import { assertCanExecuteTask } from '../../auth/taskPolicy'
 import {
-  type CapacityChildKind,
-  ReservationConflictError,
   acquireCapacityClaim,
   acquireGridCellClaim,
   acquireTargetHold,
-  findFirstFreeUnheldGridSlot,
   isReservationConflict,
   releaseParentClaimsForStep,
-  releaseTargetHold
+  releaseTargetHold,
+  type CapacityChildKind
 } from '../inventory/reservations.server'
 import { invalidateStepsForDeletedResource } from './invalidation.server'
 import { resolveUserRefs, toUserRef } from '../users.server'
 import { TaskService } from './tasks.server'
 import { TaskStepService } from './steps.server'
-import { destinationClaimKind } from './destinations.server'
+import {
+  type ActivationEvaluation,
+  type ActivationIssue,
+  type PlannedClaim,
+  evaluateActivation,
+  orderClaims,
+  stepsExcludedWith
+} from './activationPlan.server'
 import { TaskConflictError, TaskNotFoundError, TaskValidationError } from './common'
-import {
-  type TaskRelocatingStepPayload,
-  activationMembers,
-  hasDestination,
-  loadActivationsForTask,
-  orderStepsByDependency
-} from './stepState.server'
-import {
-  type InventoryStatusType,
-  isActionAllowed,
-  isPlacedStatus,
-  statusFromAction
-} from '../../../schemas/inventory/metadata'
+import { activationMembers, loadActivationsForTask } from './stepState.server'
 import { runOperation } from './operations.server'
-
-/* A hold to acquire for the activation, resolved before any resource is written. */
-interface PlannedClaim {
-  stepId: string
-  /* Checklist order of the step, so that among equal claims earlier steps are served first. */
-  order: number
-  resource: TypedDocumentReference<Container | InventoryItem | StorageEquipment>
-  claimKind: TaskReservationKind
-  /* Grid-cell claims: the requested cell, or null until one is picked while acquiring the claim. */
-  position: GridPosition | null
-  /* Capacity claims only. */
-  category: string | null
-  childKind: CapacityChildKind | null
-}
-
-const INVENTORY_ITEM_TYPE = 'inventoryItem'
 
 /* Fetch a specific activation of a task by its public activationId, or null when absent. */
 export async function findActivation(
@@ -100,10 +76,7 @@ export const TaskActivationService = {
     taskSlug: string,
     input: ActivateStepsSchemaInput
   ): Promise<DisplayTaskActivation> {
-    const task = await TaskService.requireReadableTask(actor, taskSlug)
-    assertCanExecuteTask(task, actor)
-    if (task.status !== 'open') throw new TaskValidationError('Only an open task can be activated.')
-    if (task.archivedAt) throw new TaskValidationError('An archived task cannot be activated.')
+    const task = await requireActivatableTask(actor, taskSlug)
 
     const taskRef: TypedDocumentReference<TaskDocument> = { db: 'firn', id: task._id, type: 'task' }
     return runOperation<DisplayTaskActivation>({
@@ -111,9 +84,25 @@ export const TaskActivationService = {
       kind: 'activation',
       task: taskRef,
       activation: null,
-      payload: { taskId: task._id, stepIds: [...input.stepIds].sort(), editVersion: task.editVersion },
-      execute: () => activate(task, actor, input.stepIds, input.operationId, taskRef)
+      payload: {
+        taskId: task._id,
+        stepIds: [...input.stepIds].sort(),
+        overrides: [...input.overrides ?? []].sort((a, b) => a.stepId.localeCompare(b.stepId)),
+        editVersion: task.editVersion
+      },
+      execute: () => activate(task, actor, input, taskRef)
     })
+  },
+
+  /* What activating this selection would do and what stands in its way. Writes nothing. */
+  async previewActivation(
+    actor: FirnUser,
+    taskSlug: string,
+    input: PreviewActivationSchemaInput
+  ): Promise<DisplayTaskActivationPreview> {
+    const task = await requireActivatableTask(actor, taskSlug)
+    const steps = await TaskService.getStepsForTask(task._id)
+    return toDisplayPreview(await evaluateActivation(steps, input.stepIds, input.overrides))
   },
 
   /* Every activation of a readable task, oldest first. */
@@ -137,29 +126,26 @@ export const TaskActivationService = {
 async function activate(
   task: TaskDocument,
   actor: FirnUser,
-  requestedStepIds: string[],
-  operationId: string,
+  { stepIds: requestedStepIds, overrides, operationId }: ActivateStepsSchemaInput,
   taskRef: TypedDocumentReference<TaskDocument>
 ): Promise<DisplayTaskActivation> {
   const steps = await TaskService.getStepsForTask(task._id)
-  const byId = new Map(steps.map(s => [s.stepId, s]))
 
-  const toActivate = selectActivationSet(requestedStepIds, byId)
+  const evaluation = await evaluateActivation(steps, requestedStepIds, overrides)
+  const toActivate = evaluation.steps.map(entry => entry.step)
 
-  const targetDocs = await loadInventoryTargets(toActivate)
-  const parentDocs = await loadDestinationParents(toActivate)
+  // A selection that is itself wrong is refused before anything else is looked at.
+  throwOn(evaluation.issues.find(issue => issue.kind === 'step_not_planned' || issue.kind === 'prerequisite_blocked'))
 
   // Safety net: a step whose target or destination was deleted is cancelled rather than activated.
-  const missing = missingResourceIds(toActivate, targetDocs, parentDocs)
-  if (missing.length > 0) {
-    for (const resourceId of missing) await invalidateStepsForDeletedResource(resourceId, actor)
+  if (evaluation.missingResourceIds.length > 0) {
+    for (const resourceId of evaluation.missingResourceIds) await invalidateStepsForDeletedResource(resourceId, actor)
     throw new TaskValidationError(
       'Some of the selected steps referred to inventory that no longer exists and were cancelled. Review the task and activate the remaining steps again.'
     )
   }
-
-  assertStatusesAllow(toActivate, targetDocs, parentDocs)
-  const plannedClaims = planClaims(toActivate, targetDocs, parentDocs)
+  throwOn(evaluation.issues[0])
+  const plannedClaims = evaluation.claims
 
   const activationId = generateCouchDocId('actv')
   const generation = 1
@@ -180,9 +166,9 @@ async function activate(
     throw error
   }
 
-  // Freeze the executable definition, including the grid cell picked for a destination that was
-  // planned without one, so execution places into exactly the reserved cell.
-  const snapshots = new Map(toActivate.map(step => [step.stepId, withReservedCell(step, plannedClaims)]))
+  // Freeze the executable definition, with any override and with the grid cell picked for a
+  // destination that was planned without one, so execution places into exactly the reserved cell.
+  const snapshots = new Map(evaluation.steps.map(entry => [entry.step.stepId, entry.payload]))
   const manifest: TaskActivationManifestEntry[] = toActivate.map(step => ({
     stepId: step.stepId,
     definitionVersion: step.definitionVersion,
@@ -283,241 +269,6 @@ export async function toDisplayActivation(
   }
 }
 
-/*
- * Expand the requested steps to the set that must be activated: every requested step plus the
- * transitive closure of its still-unresolved prerequisites, and the planned follow-ups of these. Completed prerequisites need no new
- * hold; a prerequisite in any other non-planned state blocks activation for explicit replanning.
- */
-function selectActivationSet(
-  requestedStepIds: string[],
-  byId: Map<string, TaskStepDocument>
-): TaskStepDocument[] {
-  if (requestedStepIds.length === 0) {
-    throw new TaskValidationError('Select at least one step to activate.')
-  }
-  const selected = new Map<string, TaskStepDocument>()
-  const visiting = new Set<string>()
-
-  const visit = (stepId: string): void => {
-    const step = byId.get(stepId)
-    if (!step) throw new TaskValidationError(`Step ${stepId} does not belong to this task.`)
-    if (selected.has(stepId)) return
-    if (visiting.has(stepId)) return
-    visiting.add(stepId)
-    for (const depId of step.dependsOn) {
-      const dep = byId.get(depId)
-      if (!dep) throw new TaskValidationError(`Step ${stepId} depends on unknown step ${depId}.`)
-      if (dep.state === 'completed') continue
-      if (dep.state !== 'planned') {
-        throw new TaskValidationError(
-          `Prerequisite ${depId} is ${dep.state}; resolve or replan it before activating ${stepId}.`
-        )
-      }
-      visit(depId)
-    }
-    if (step.state !== 'planned') {
-      throw new TaskValidationError(`Step ${stepId} is ${step.state} and cannot be activated.`)
-    }
-    visiting.delete(stepId)
-    selected.set(stepId, step)
-  }
-
-  for (const id of requestedStepIds) visit(id)
-  // Follow-ups come along with the step they follow, so the activation stays open until they are done.
-  for (const step of byId.values()) {
-    if (step.followUpOf && step.state === 'planned' && selected.has(step.followUpOf)) visit(step.stepId)
-  }
-  return [...selected.values()].sort((a, b) => a.order - b.order)
-}
-
-/* Fetch and validate every inventory step's target document, keyed by its document id. */
-async function loadInventoryTargets(
-  steps: TaskStepDocument[]
-): Promise<Map<string, Container | InventoryItem>> {
-  const targetIds = steps
-    .filter(step => step.payload.kind === 'inventory')
-    .map(step => (step.payload as TaskInventoryStepPayload).target.ref.id)
-  const unique = [...new Set(targetIds)]
-  const docs = await couchDB.getDocumentsByIds<Container | InventoryItem>(unique)
-  const byId = new Map<string, Container | InventoryItem>()
-  unique.forEach((id, index) => {
-    const doc = docs[index]
-    if (doc && (doc.type === 'container' || doc.type === INVENTORY_ITEM_TYPE)) {
-      byId.set(id, doc)
-    }
-  })
-  return byId
-}
-
-/* Fetch every move/locate destination parent in the activation set, keyed by its document id. */
-async function loadDestinationParents(
-  steps: TaskStepDocument[]
-): Promise<Map<string, Container | StorageEquipment>> {
-  const parentIds = steps.flatMap((step) => {
-    const payload = step.payload
-    return payload.kind === 'inventory' && hasDestination(payload)
-      ? [payload.destination.parent.ref.id]
-      : []
-  })
-  const unique = [...new Set(parentIds)]
-  const docs = await couchDB.getDocumentsByIds<Container | StorageEquipment | { type: string }>(unique)
-  const byId = new Map<string, Container | StorageEquipment>()
-  unique.forEach((id, index) => {
-    const doc = docs[index]
-    if (!doc) return
-    if (doc.type !== 'container' && doc.type !== 'storageEquipment') {
-      throw new TaskValidationError('A move destination must be a storage equipment or a container.')
-    }
-    byId.set(id, doc as Container | StorageEquipment)
-  })
-  return byId
-}
-
-/* Ids of the targets and destinations the activation set refers to that no longer exist. */
-function missingResourceIds(
-  steps: TaskStepDocument[],
-  targetDocs: Map<string, Container | InventoryItem>,
-  parentDocs: Map<string, Container | StorageEquipment>
-): string[] {
-  const missing = new Set<string>()
-  for (const step of steps) {
-    const payload = step.payload
-    if (payload.kind !== 'inventory') continue
-    if (!targetDocs.has(payload.target.ref.id)) missing.add(payload.target.ref.id)
-    if (hasDestination(payload) && !parentDocs.has(payload.destination.parent.ref.id)) {
-      missing.add(payload.destination.parent.ref.id)
-    }
-  }
-  return [...missing]
-}
-
-/*
- * Refuse work the inventory would reject at confirmation. The steps are walked in the order they
- * would be carried out while the status of each object is tracked, so "place this box, then move
- * a tube into it" or "check out, then return" can be activated together.
- */
-function assertStatusesAllow(
-  steps: TaskStepDocument[],
-  targetDocs: Map<string, Container | InventoryItem>,
-  parentDocs: Map<string, Container | StorageEquipment>
-): void {
-  const simulated = new Map<string, InventoryStatusType>()
-  for (const [id, doc] of targetDocs) simulated.set(id, doc.status)
-  for (const [id, doc] of parentDocs) {
-    if (doc.type === 'container') simulated.set(id, doc.status)
-  }
-
-  const byId = new Map(steps.map(step => [step.stepId, step]))
-  for (const stepId of orderStepsByDependency([...byId.keys()], byId)) {
-    const payload = byId.get(stepId)!.payload
-    if (payload.kind !== 'inventory') continue
-    const targetId = payload.target.ref.id
-    const status = simulated.get(targetId)
-    if (!status) continue
-
-    const { name } = targetDocs.get(targetId)!
-    if (payload.expectedStatus && status !== payload.expectedStatus) {
-      throw new TaskValidationError(
-        `Step ${stepId} expected "${name}" to be ${payload.expectedStatus}, but it would be ${status}.`
-      )
-    }
-    if (!isActionAllowed(payload.action, status)) {
-      throw new TaskValidationError(
-        `Step ${stepId} cannot ${payload.action} "${name}", which would be ${status} at that point.`
-      )
-    }
-    if (hasDestination(payload)) {
-      const parentStatus = simulated.get(payload.destination.parent.ref.id)
-      if (parentStatus && !isPlacedStatus(parentStatus)) {
-        throw new TaskValidationError(
-          `Step ${stepId} cannot put "${name}" into "${payload.destination.parent.name}", which would be ${parentStatus} at that point.`
-        )
-      }
-    }
-    simulated.set(targetId, statusFromAction(payload.action) ?? status)
-  }
-}
-
-/* The step's payload with the grid cell reserved for its destination filled in, when one was picked. */
-function withReservedCell(step: TaskStepDocument, claims: PlannedClaim[]): TaskStepDocument['payload'] {
-  const payload = step.payload
-  if (payload.kind !== 'inventory' || !hasDestination(payload)) return payload
-  const cell = claims.find(claim => claim.stepId === step.stepId && claim.claimKind === 'gridCell')?.position
-  if (!cell) return payload
-  return { ...payload, destination: { ...payload.destination, position: cell } }
-}
-
-/* Resolve the concrete holds required by each inventory step in the activation set. */
-function planClaims(
-  steps: TaskStepDocument[],
-  targetDocs: Map<string, Container | InventoryItem>,
-  parentDocs: Map<string, Container | StorageEquipment>
-): PlannedClaim[] {
-  const claims: PlannedClaim[] = []
-  for (const step of steps) {
-    if (step.payload.kind !== 'inventory') continue
-    const payload = step.payload
-    const target = targetDocs.get(payload.target.ref.id)
-    if (!target) {
-      throw new TaskValidationError(`Target of step ${step.stepId} no longer exists in the inventory.`)
-    }
-    claims.push({
-      stepId: step.stepId,
-      order: step.order,
-      resource: payload.target.ref as TypedDocumentReference<Container | InventoryItem>,
-      claimKind: 'target',
-      position: null,
-      category: null,
-      childKind: null
-    })
-
-    if (hasDestination(payload)) {
-      const parent = parentDocs.get(payload.destination.parent.ref.id)
-      if (!parent) {
-        throw new TaskValidationError(`Destination of step ${step.stepId} no longer exists in the inventory.`)
-      }
-      claims.push(planDestinationClaim(step, payload, target, parent))
-    }
-  }
-  return claims
-}
-
-/*
- * A move/locate destination reserves either an exact grid cell or one unit of count capacity, decided
- * by how the destination actually stores this kind of object. A destination that cannot take the
- * object at all is refused here, at activation, rather than surfacing when the step is confirmed.
- */
-function planDestinationClaim(
-  step: TaskStepDocument,
-  payload: TaskRelocatingStepPayload,
-  target: Container | InventoryItem,
-  parent: Container | StorageEquipment
-): PlannedClaim {
-  const { stepId, order } = step
-  const parentRef = payload.destination.parent.ref as TypedDocumentReference<Container | StorageEquipment>
-  const childKind: CapacityChildKind = payload.targetKind === 'item' ? 'item' : 'container'
-  const category = target.type === INVENTORY_ITEM_TYPE ? target.category : target.containerType
-  const requested = payload.destination.position
-  if (destinationClaimKind(parent, childKind, category, requested, ` (step ${stepId})`) === 'gridCell') {
-    // With no cell requested, one is picked and reserved while the claim is acquired.
-    return { stepId, order, resource: parentRef, claimKind: 'gridCell', position: requested ?? null, category: null, childKind: null }
-  }
-  return { stepId, order, resource: parentRef, claimKind: 'capacity', position: null, category, childKind }
-}
-
-/*
- * Deterministic acquisition order: resource id, then kind, then requested grid cells before those
- * still to be picked (so no step is handed a cell another one asked for), then checklist order.
- */
-function orderClaims(claims: PlannedClaim[]): PlannedClaim[] {
-  return [...claims].sort((a, b) => {
-    if (a.resource.id !== b.resource.id) return a.resource.id < b.resource.id ? -1 : 1
-    if (a.claimKind !== b.claimKind) return a.claimKind < b.claimKind ? -1 : 1
-    if (!a.position !== !b.position) return a.position ? -1 : 1
-    return a.order - b.order
-  })
-}
-
 async function acquireOne(
   claim: PlannedClaim,
   activationId: string,
@@ -536,21 +287,7 @@ async function acquireOne(
     return
   }
   if (claim.claimKind === 'gridCell') {
-    if (!claim.position) {
-      // No cell was planned: reserve the first one that is neither occupied nor already reserved
-      // (including by an earlier step of this same activation).
-      const parent = await couchDB.getDocument<Container>(claim.resource.id)
-      const grid = parent?.type === 'container' ? parent.capacity?.find(entry => entry.layout === 'grid') : undefined
-      if (!parent || !grid || grid.layout !== 'grid') {
-        throw new ReservationConflictError('The destination has no grid in which a cell could be reserved.')
-      }
-      const free = await findFirstFreeUnheldGridSlot(parent, grid)
-      if (!free) {
-        throw new ReservationConflictError(`"${parent.name}" has no free cell left to reserve.`)
-      }
-      claim.position = free
-    }
-    await acquireGridCellClaim(claim.resource.id, claim.position, {
+    await acquireGridCellClaim(claim.resource.id, claim.position!, {
       activationId,
       stepId: claim.stepId,
       generation,
@@ -640,6 +377,52 @@ async function cancelActivationDoc(activation: TaskActivationDocument): Promise<
   catch {
     // The activation is already protected by a failed operation record; leave recovery explicit.
   }
+}
+
+const RESERVATION_ISSUES: TaskActivationIssueKind[] = ['target_reserved', 'cell_unavailable', 'no_capacity']
+
+function throwOn(issue: ActivationIssue | undefined): void {
+  if (!issue) return
+  throw new TaskValidationError(RESERVATION_ISSUES.includes(issue.kind) ? `Cannot activate: ${issue.message}` : issue.message)
+}
+
+/* Project an evaluation into the preview a client sees. */
+async function toDisplayPreview(evaluation: ActivationEvaluation): Promise<DisplayTaskActivationPreview> {
+  const selection = evaluation.steps.map(entry => entry.step)
+  const holders = evaluation.issues.flatMap(issue => issue.holder ?? [])
+  const resolved = await resolveUserRefs(holders as TypedDocumentReference<FirnUser>[])
+  const holderById = new Map(holders.map((holder, index) => [holder.id, resolved[index] ?? null]))
+  const included = new Set(selection.map(step => step.stepId))
+  const steps = await Promise.all(evaluation.steps.map(async ({ step, payload, inclusion, cellPicked }) => {
+    const display = (await TaskStepService.toDisplayStep({ ...step, payload })).payload
+    return {
+      stepId: step.stepId,
+      inclusion,
+      excludeWith: stepsExcludedWith(step.stepId, selection),
+      destination: display.kind === 'inventory' ? display.destination : null,
+      cellPicked,
+      issues: evaluation.issues.filter(issue => issue.stepId === step.stepId).map(issue => ({
+        kind: issue.kind,
+        message: issue.message,
+        // A follow-up comes back with the step it follows, so leaving it out alone does nothing.
+        resolutions: step.followUpOf && included.has(step.followUpOf)
+          ? issue.resolutions.filter(r => r !== 'excludeStep')
+          : issue.resolutions,
+        heldBy: issue.holder ? holderById.get(issue.holder.id) ?? null : null,
+        suggestedCell: issue.suggestedCell
+      }))
+    }
+  }))
+  return { steps, activatable: evaluation.issues.length === 0 }
+}
+
+/* Only an open, unarchived task can be activated, by someone who may carry it out. */
+async function requireActivatableTask(actor: FirnUser, taskSlug: string): Promise<TaskDocument> {
+  const task = await TaskService.requireReadableTask(actor, taskSlug)
+  assertCanExecuteTask(task, actor)
+  if (task.status !== 'open') throw new TaskValidationError('Only an open task can be activated.')
+  if (task.archivedAt) throw new TaskValidationError('An archived task cannot be activated.')
+  return task
 }
 
 function reservationFailureMessage(error: unknown): string {

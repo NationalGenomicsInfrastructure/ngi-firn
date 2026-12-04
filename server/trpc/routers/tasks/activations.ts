@@ -8,6 +8,7 @@
  * QUERIES:
  * list - Every activation of a task
  * get - One activation by activationId
+ * preview - What activating a selection would do, with every issue and its resolutions; writes nothing
  *
  * MUTATIONS:
  * activate - Freeze selected planned steps and acquire their inventory holds
@@ -29,10 +30,11 @@ import {
   confirmBatchSchema,
   confirmStepSchema,
   handoverSchema,
+  previewActivationSchema,
   reconcileSchema,
   skipStepSchema
 } from '~~/schemas/tasks/execution'
-import type { DisplayTaskActivation, DisplayTaskBatchResult, DisplayTaskStep } from '~~/types/productivity'
+import type { DisplayTaskActivation, DisplayTaskActivationPreview, DisplayTaskBatchResult, DisplayTaskStep } from '~~/types/productivity'
 
 async function activationService() {
   return (await import('../../../crud/tasks/activation.server')).TaskActivationService
@@ -60,6 +62,12 @@ export const taskActivationsRouter = createTRPCRouter({
     .input(withTaskSlug(activationByIdSchema))
     .query(async ({ input, ctx }): Promise<DisplayTaskActivation> => {
       return (await activationService()).getActivation(ctx.firnUser, input.taskSlug, input.activationId)
+    }),
+
+  preview: taskProcedure
+    .input(withTaskSlug(previewActivationSchema))
+    .query(async ({ input: { taskSlug, ...body }, ctx }): Promise<DisplayTaskActivationPreview> => {
+      return (await activationService()).previewActivation(ctx.firnUser, taskSlug, body)
     }),
 
   // Activation and execution

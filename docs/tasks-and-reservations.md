@@ -12,9 +12,13 @@ The step document is the only source of step state. An activation's state is der
 
 Cancelling an activation returns the steps that were not carried out to `planned`, and another activation may take them afterwards. The old activation keeps them in its immutable manifest and lists them in `releasedStepIds`. Read the steps of an activation through `activationMembers` / `isActivationMember` (`stepState.server.ts`), never the manifest, or the old activation follows, reconciles or releases work that is no longer its own. The release is recorded on the activation before any step becomes `planned`, so a retried cancellation can finish what an interrupted one left held. A step whose target carries this activation's action receipt is never released, whatever was declared: the receipt names the activation, so a later one would apply the action again. `DisplayTaskActivation.steps` leaves released steps out, which also keeps `planned` steps without `actions` out of the client's steps cache.
 
+## Preview and activation share one evaluation
+
+`evaluateActivation` (`activationPlan.server.ts`) collects everything that stands in the way of a selection and returns the claims to take, each with its cell. `activate` throws on the first issue and acquires exactly those claims; `activations.preview` reports all of them and writes nothing. Add a check there, never in `activate` alone, or the preview calls a selection clean that then fails. A rule that guards a claim is a refusal function in `reservations.server.ts` (`targetHoldRefusal`, `gridCellRefusal`, `capacityRefusal`) used by both the acquire and the evaluation, which simulates the claims on copies of the parents so each step sees the earlier ones. Picked and suggested cells also avoid the cells that planned steps outside the selection ask for; a requested cell is judged against real claims only. A destination override replaces the payload before evaluation, so it passes the same checks, and is reverted with the rest of the plan on release (`plannedPayload`). Overrides bypass `insertSteps`, which is why a new parent must already be stored: nothing would add the dependency on its `place` step.
+
 ## Status is simulated at activation
 
-`assertStatusesAllow` (activation) walks the selected steps in execution order (`orderStepsByDependency`) and tracks each object's status with the shared rules of `schemas/inventory/metadata.ts`. Check new preconditions against that simulated status, not the stored one, or steps that build on each other cannot be activated together.
+`checkStatuses` (`activationPlan.server.ts`) walks the selected steps in execution order (`orderStepsByDependency`) and tracks each object's status with the shared rules of `schemas/inventory/metadata.ts`. Check new preconditions against that simulated status, not the stored one, or steps that build on each other cannot be activated together.
 
 ## Follow-up steps
 

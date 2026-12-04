@@ -6,6 +6,9 @@ import type {
   DisplayTaskViewerRole,
   TaskAction,
   TaskStepAction,
+  TaskActivationInclusion,
+  TaskActivationIssueKind,
+  TaskActivationResolution,
   TaskActivationState,
   TaskBatchStepStatus,
   TaskExecutionSource,
@@ -78,6 +81,9 @@ export type DisplayTaskActor
 export type {
   DisplayTaskViewerRole,
   TaskAction,
+  TaskActivationInclusion,
+  TaskActivationIssueKind,
+  TaskActivationResolution,
   TaskActivationState,
   TaskBatchStepStatus,
   TaskExecutionSource,
@@ -603,6 +609,37 @@ export interface DisplayTaskActivation {
   createdAt: string
   updatedAt: string
   finishedAt: string | null
+}
+
+/* One reason a step cannot be activated as selected. */
+export interface DisplayTaskActivationIssue {
+  kind: TaskActivationIssueKind
+  message: string
+  resolutions: TaskActivationResolution[]
+  /* Who holds a reserved target. The task holding it is never named: it may be private. */
+  heldBy: SerializedUserRef | null
+  /* A free cell of the same destination, for a requested cell that cannot be had. */
+  suggestedCell: GridPosition | null
+}
+
+/* One step as an activation of the previewed selection would take it. */
+export interface DisplayTaskActivationPreviewStep {
+  stepId: string
+  inclusion: TaskActivationInclusion
+  /* Other included steps that fall away when this one is left out of the selection. */
+  excludeWith: string[]
+  /* Where the object would go, with overrides applied and a picked cell filled in. */
+  destination: DisplayTaskInventoryDestination | null
+  /* True when the destination's cell was picked by the server, not asked for. */
+  cellPicked: boolean
+  issues: DisplayTaskActivationIssue[]
+}
+
+export interface DisplayTaskActivationPreview {
+  /* In checklist order. */
+  steps: DisplayTaskActivationPreviewStep[]
+  /* True when no step has an issue. */
+  activatable: boolean
 }
 
 export interface DisplayTaskBatchStepResult {

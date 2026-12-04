@@ -12,13 +12,13 @@ import type { TaskDocument, TaskStepDocument } from '../../../types/productivity
 import type { AddNewObjectSchemaInput, PlanningMoveTargetsSchemaInput } from '../../../schemas/tasks/steps'
 import type { TaskDestinationInput } from '../../../schemas/tasks/common'
 import { isPlacedStatus } from '../../../schemas/inventory/metadata'
-import { formatTemperature, temperaturesCompatible } from '../../../schemas/inventory/temperature'
 import { assertCanPlanSteps } from '../../auth/taskPolicy'
 import { ContainerService } from '../inventory/containers.server'
 import { EquipmentService } from '../inventory/equipment.server'
 import { ItemService } from '../inventory/items.server'
 import { TaskNotFoundError, TaskValidationError } from './common'
-import { destinationClaimKind } from './destinations.server'
+import { temperaturesCompatible } from '~~/schemas/inventory/temperature'
+import { destinationClaimKind, temperatureRefusal } from './destinations.server'
 import { runOperation } from './operations.server'
 import { resolveStepPayload } from './references.server'
 import { hasDestination, isOpenStepState } from './stepState.server'
@@ -127,11 +127,8 @@ async function assertDestinationFits(
   destinationClaimKind(parent, object.kind, category, destination.position)
 
   const temperature = { category: definition.temperatureCategory ?? null, celsius: definition.temperatureCelsius ?? null }
-  if (!temperaturesCompatible(temperature, { category: parent.temperatureCategory, celsius: parent.temperatureCelsius })) {
-    throw new TaskValidationError(
-      `Temperature ${formatTemperature(temperature.category, temperature.celsius)} requires a destination with the same temperature.`
-    )
-  }
+  const refusal = temperatureRefusal(temperature, parent)
+  if (refusal) throw new TaskValidationError(refusal)
 }
 
 /*

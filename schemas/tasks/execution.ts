@@ -5,7 +5,8 @@ import {
   firnIdSchema,
   operationIdSchema,
   optionalNoteSchema,
-  stepIdSchema
+  stepIdSchema,
+  taskDestinationInputSchema
 } from './common'
 
 /*
@@ -17,9 +18,25 @@ import {
 /* Executor-reported occurrence time (may be backdated for paper work); server time when omitted. */
 const reportedAtSchema = z.iso.datetime({ offset: true, message: 'Reported time must be an ISO 8601 timestamp' }).nullish()
 
-/* Activate a subset of planned steps; their unresolved prerequisites are included automatically. */
-export const activateStepsSchema = z.object({
+/*
+ * Send a step somewhere else than planned, for this activation only: another destination, another
+ * grid cell, or no cell so that a free one is picked. A cancellation restores the plan.
+ */
+export const destinationOverrideSchema = z.object({
+  stepId: stepIdSchema,
+  destination: taskDestinationInputSchema
+})
+
+/* Ask what activating a selection of planned steps would do, without doing it. */
+export const previewActivationSchema = z.object({
   stepIds: z.array(stepIdSchema).min(1, { message: 'Select at least one step to activate' }),
+  overrides: z.array(destinationOverrideSchema)
+    .refine(overrides => new Set(overrides.map(o => o.stepId)).size === overrides.length, { message: 'Override each step at most once' })
+    .optional()
+})
+
+/* Activate a subset of planned steps; their unresolved prerequisites are included automatically. */
+export const activateStepsSchema = previewActivationSchema.extend({
   operationId: operationIdSchema
 })
 
@@ -88,6 +105,8 @@ export const activationByIdSchema = z.object({
   activationId: activationIdSchema
 })
 
+export type DestinationOverrideSchemaInput = z.infer<typeof destinationOverrideSchema>
+export type PreviewActivationSchemaInput = z.infer<typeof previewActivationSchema>
 export type ActivateStepsSchemaInput = z.infer<typeof activateStepsSchema>
 export type ConfirmStepSchemaInput = z.infer<typeof confirmStepSchema>
 export type SkipStepSchemaInput = z.infer<typeof skipStepSchema>

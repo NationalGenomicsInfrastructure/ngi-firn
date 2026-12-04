@@ -9,8 +9,8 @@
 import { couchDB } from '../../database/couchdb'
 import type { Container, InventoryItem, Room, StorageEquipment } from '../../../types/inventory'
 import type { DocumentReference, TypedDocumentReference } from '../../../types/references'
-import type { TaskInventoryObjectRef, TaskStepPayload } from '../../../types/productivity'
-import type { TaskContextRefInput, TaskInventoryContextKind } from '../../../schemas/tasks/common'
+import type { TaskInventoryDestination, TaskInventoryObjectRef, TaskStepPayload } from '../../../types/productivity'
+import type { TaskContextRefInput, TaskDestinationInput, TaskInventoryContextKind } from '../../../schemas/tasks/common'
 import type { StepPayloadInput } from '../../../schemas/tasks/steps'
 import { ContainerService } from '../inventory/containers.server'
 import { EquipmentService } from '../inventory/equipment.server'
@@ -97,6 +97,19 @@ export async function liveObjectRef<T extends TaskInventoryObjectRef>(ref: T, in
   return { ...ref, slug: doc.slug, name: doc.name, pathLabel: pathLabel || ref.pathLabel }
 }
 
+/* Resolve a submitted destination to its stored form, capturing the display snapshot. */
+export async function resolveDestination(input: TaskDestinationInput): Promise<TaskInventoryDestination> {
+  const doc = await requireInventoryDoc(input.kind, input.slug)
+  // The schema already limits the destination kind; this guards typed callers that bypass it.
+  if (doc.type !== 'container' && doc.type !== 'storageEquipment') {
+    throw new TaskValidationError('A move destination must be a storage equipment or a container, not a room.')
+  }
+  return {
+    parent: await snapshotObjectRef(doc as Container | StorageEquipment, true),
+    position: input.position ?? null
+  }
+}
+
 /* Resolve a submitted step payload to its stored form, capturing display snapshots. */
 export async function resolveStepPayload(input: StepPayloadInput): Promise<TaskStepPayload> {
   if (input.kind === 'text') {
@@ -124,21 +137,13 @@ export async function resolveStepPayload(input: StepPayloadInput): Promise<TaskS
     case 'locate':
     case 'place': {
       const target = await requireInventoryDoc(input.target.kind, input.target.slug) as Container | InventoryItem
-      const destination = await requireInventoryDoc(input.destination.kind, input.destination.slug)
-      // The schema already limits the destination kind; this guards typed callers that bypass it.
-      if (destination.type !== 'container' && destination.type !== 'storageEquipment') {
-        throw new TaskValidationError('A move destination must be a storage equipment or a container, not a room.')
-      }
-      const parent = destination as Container | StorageEquipment
+      const destination = await resolveDestination(input.destination)
       return {
         ...base,
         action: input.action,
         targetKind: input.target.kind,
         target: await snapshotObjectRef(target, false),
-        destination: {
-          parent: await snapshotObjectRef(parent, true),
-          position: input.destination.position ?? null
-        }
+        destination
       }
     }
   }

@@ -60,7 +60,13 @@ An activation is one person's commitment to carry out a task with a chosen set o
 
 The owner or a responsible user picks planned steps of an open task. Unfinished prerequisites are added automatically, as long as they are still `planned`. A prerequisite that was skipped or cancelled, or that is held by another activation, blocks the activation.
 
-Activation succeeds for all selected steps or for none. It is refused if an object is already reserved by another activation, if a destination cannot take the object or has no free room, if the inventory would reject an action in the object's status (for example moving a lost object, or putting something into a box that is not stored), or if an object does not have the status the step expects. Statuses are followed through the selected steps in the order they would be carried out, so "check out, then return" can be activated together. If an object or destination has been deleted, the affected steps are cancelled and you have to activate the rest again.
+Activation succeeds for all selected steps or for none. It is refused if an object is already reserved by another activation, if a destination cannot take the object, is at another temperature or has no free room, if the inventory would reject an action in the object's status (for example moving a lost object, or putting something into a box that is not stored), or if an object does not have the status the step expects. Statuses are followed through the selected steps in the order they would be carried out, so "check out, then return" can be activated together. If an object or destination has been deleted, the affected steps are cancelled and you have to activate the rest again.
+
+The selection can be previewed first (`tasks.activations.preview`). The preview changes nothing. It lists the steps that would be activated and why (selected, prerequisite, follow-up), the grid cell Firn would pick, and every problem, each with the ways out: let Firn pick a cell, choose another cell, choose another destination, or leave the step out. Leaving a step out also drops the selected steps that depend on it. A reserved object is shown with the name of whoever holds it, but not their task.
+
+Whoever activates, owner or responsible, may override a destination for this activation. Another box or equipment must already be stored, and a cell that another unfinished step of the task asks for cannot be taken. Cancelling the activation restores the plan.
+
+Reservations are checked against what is in the inventory now, so one activation cannot take something out of a full box or cell and put something else in. Activate the removal first.
 
 On success, the selected steps become `held`, their definition is frozen, and the person who activated them is the executor.
 
@@ -138,7 +144,7 @@ Each person has at most one of these. The owner is never also listed as responsi
 | Read the task, its steps and activations | Yes | Yes | Yes | Yes |
 | Claim an open, unclaimed, public task | No | No | Yes | Yes |
 | Give up responsibility | No | Yes, on draft or open tasks that are not archived | No | No |
-| Activate steps of an open task | Yes | Yes | No | No |
+| Preview and activate steps of an open task, overriding destinations | Yes | Yes | No | No |
 | Confirm, skip or hand over steps | As executor | As executor | No | No |
 | Cancel or reconcile an activation | Any | Own | No | No |
 | Edit title, description, importance, due date | Yes | No | No | No |
