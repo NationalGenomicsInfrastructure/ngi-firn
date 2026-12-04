@@ -108,9 +108,18 @@ interface InventoryActionLogEntry {
   notes?: string
   flag?: InventoryFlagType
   changes?: InventoryActionChangeRecord[]
-  linkedTaskId?: string // if triggered by a planned task
+  // Receipt of a task execution; server-only, absent on direct actions
+  linkedStepId?: string
+  linkedActivationId?: string
+  operationId?: string
+  reportedAt?: string
+  source?: 'scanner' | 'paper' | 'online'
 }
 ```
+
+The log records who did what and when, not which task asked for it. `linkedActivationId` and
+`linkedStepId` exist so that a retried task step is not applied twice. Clients receive
+`DisplayInventoryActionLogEntry`, which carries none of the receipt fields.
 
 Item and container `move`, `locate` and `place` entries record placement in `changes`, independently of
 the free-text `notes` (including barcode-scan comments). The `parent` change stores
@@ -150,10 +159,6 @@ Tasks have a lifecycle: `planned` → `completed` | `skipped` | `cancelled`.
 | `flag` | Flag for attention (low quantity, issue) |
 | `unflag` | Remove a flag category |
 | `note` | Observation or comment (informational only) |
-
-#### Linked Tasks
-
-Some tasks come in pairs. When an item is checked out, the system automatically creates a `planned` return task linked via `linkedTaskId`. If the user disposes the item instead of returning it, the pending return task is skipped. This pairing ensures nothing is forgotten.
 
 ### InventoryTemplate
 

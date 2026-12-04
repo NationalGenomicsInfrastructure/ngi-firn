@@ -108,9 +108,15 @@ export interface InventoryActionLogEntry {
   flag?: InventoryFlagType
   /* Structured change records (e.g. update before/after pairs), if applicable. */
   changes?: InventoryActionChangeRecord[]
-  /* Id of the task whose step or activation triggered this log entry, if any. */
-  linkedTaskId?: string
-  /* Task-execution receipt: the step/activation/operation that produced this physical change. */
+  /*
+   * Task-execution receipt: the step/activation/operation that produced this physical change.
+   * linkedActivationId + linkedStepId prevent duplicate action log entries: the inventory services
+   * are not idempotent, so before a retried or reconciled step applies its action,
+   * targetHasReceipt (server/crud/tasks/execution.server.ts) looks for this pair on the target.
+   * The pair rather than operationId, because a retry may arrive under a new operation id.
+   * The task itself is deliberately not recorded: the log keeps who did what, while tasks are
+   * transient work information whose steps can still be amended.
+   */
   linkedStepId?: string
   linkedActivationId?: string
   operationId?: string
@@ -121,8 +127,8 @@ export interface InventoryActionLogEntry {
 }
 
 /*
- * Client-safe projection of InventoryActionLogEntry. Identical to the stored entry
- * except firnUser is enriched into a SerializedUserRef instead of a raw document reference.
+ * Client-safe projection of InventoryActionLogEntry: who did what, and when. firnUser is
+ * enriched into a SerializedUserRef; the task-execution receipt fields stay on the server.
  */
 export interface DisplayInventoryActionLogEntry {
   actionType: InventoryActionType
@@ -136,8 +142,6 @@ export interface DisplayInventoryActionLogEntry {
   flag?: InventoryFlagType
   /* Structured change records (e.g. update before/after pairs), if applicable. */
   changes?: InventoryActionChangeRecord[]
-  /* Id of the task whose step or activation triggered this log entry, if any. */
-  linkedTaskId?: string
 }
 
 /*

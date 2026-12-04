@@ -12,6 +12,12 @@ Entities are addressed in URLs by their slug. Build slugs from names only with `
 
 Slugs created before this rule may contain other characters. Input schemas therefore accept any non-empty slug; tightening them would make those entities unreachable.
 
+### Display projections
+
+`Display*` objects are built field by field. Spreading a stored object into one (`{ ...rest }`)
+passes the typecheck with the extra properties still attached, so internal fields and CouchDB
+document ids reach the client.
+
 ## Data fetching
 
 For data transmission between the `server` and the client `app`, traditional [REST](./api.md) and [tRPC](./trpc.md) are available. The latter is preferred for type-safety.

@@ -335,6 +335,12 @@ describe('retries', () => {
     expect(item?.status).toBe('in_use')
     expect((item?.actionLog ?? []).filter(entry => entry.linkedStepId === steps[0]!.stepId)).toHaveLength(1)
 
+    // The receipt stays on the server.
+    const shown = (await ItemService.getItemActionLog(vial.slug)).at(-1)!
+    for (const key of ['linkedStepId', 'linkedActivationId', 'operationId', 'reportedAt', 'source']) {
+      expect(shown).not.toHaveProperty(key)
+    }
+
     // Once it has finished, the same request simply replays.
     const replay = await TaskExecutionService.confirmStep(owner, slug, request)
     expect(replay.state).toBe('completed')

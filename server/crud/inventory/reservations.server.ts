@@ -484,7 +484,6 @@ export function allowedClaimOwner(options: HoldEnforcementOptions = {}): ClaimOw
 export interface InventoryExecutionContext {
   activationId: string
   stepId: string
-  taskId: string
   operationId: string
   /* Executor-reported occurrence time; null falls back to the server recording time. */
   reportedAt: string | null
@@ -498,7 +497,6 @@ export function executionAllowance(execution?: InventoryExecutionContext): HoldE
 
 /* The task-receipt fields to merge into an action-log entry produced by a task execution. */
 export function executionReceiptFields(execution: InventoryExecutionContext, recordedAt: string): {
-  linkedTaskId: string
   linkedStepId: string
   linkedActivationId: string
   operationId: string
@@ -506,7 +504,6 @@ export function executionReceiptFields(execution: InventoryExecutionContext, rec
   source: 'scanner' | 'paper' | 'online'
 } {
   return {
-    linkedTaskId: execution.taskId,
     linkedStepId: execution.stepId,
     linkedActivationId: execution.activationId,
     operationId: execution.operationId,

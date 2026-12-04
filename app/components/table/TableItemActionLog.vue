@@ -28,7 +28,6 @@ interface ItemActionLogRow {
   flag: InventoryFlagType | null
   notes: string | null
   changes: InventoryActionChangeRecord[]
-  linkedTaskId: string | null
 }
 
 const TABLE_HEAD_STYLE = 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
@@ -55,8 +54,7 @@ const tableData = computed((): ItemActionLogRow[] =>
       timestamp: entry.timestamp,
       flag: entry.flag ?? null,
       notes: entry.notes ?? null,
-      changes: entry.changes ?? [],
-      linkedTaskId: entry.linkedTaskId ?? null
+      changes: entry.changes ?? []
     }))
 )
 
@@ -77,7 +75,6 @@ const globalFilterFn = createGlobalFilter<ItemActionLogRow>(row => toSearchText(
   row.userName,
   row.flag,
   row.notes,
-  row.linkedTaskId,
   row.changes.map(change => [change.field, change.before, change.after])
 ))
 // NTable's autoResetPageIndex defaults to false, so reset to the first page manually
@@ -88,7 +85,7 @@ watch(globalFilter, () => {
 const canLoadOlder = computed(() => !fullLogLoaded.value && props.entries.length >= props.recentCap)
 
 function rowHasDetails(row: ItemActionLogRow): boolean {
-  return !!row.notes || !!row.flag || row.changes.length > 0 || !!row.linkedTaskId
+  return !!row.notes || !!row.flag || row.changes.length > 0
 }
 </script>
 
@@ -192,21 +189,6 @@ function rowHasDetails(row: ItemActionLogRow): boolean {
                     v-for="(change, index) in row.original.changes"
                     :key="`${change.field}-${index}`"
                     :change="change"
-                  />
-                </div>
-              </template>
-
-              <template v-if="row.original.linkedTaskId">
-                <NSeparator class="my-4" />
-                <div class="flex items-center gap-1.5">
-                  <NIcon
-                    name="i-lucide-link"
-                    class="text-primary-400 dark:text-primary-600 text-xs"
-                  />
-                  <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Linked task</span>
-                  <NBadge
-                    badge="outline"
-                    :label="row.original.linkedTaskId"
                   />
                 </div>
               </template>

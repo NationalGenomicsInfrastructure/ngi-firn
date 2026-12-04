@@ -285,7 +285,6 @@ export async function applyStepActionOnce(
   await applyInventoryAction(payload, actor, {
     activationId: activation.activationId,
     stepId,
-    taskId: task._id,
     operationId: input.operationId,
     reportedAt: input.reportedAt ?? null,
     source: input.source

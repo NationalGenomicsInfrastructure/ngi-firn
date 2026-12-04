@@ -40,7 +40,8 @@ export { resolveUserDisplayName, toUserRef }
  * Enrich a list of stored action log entries into their client-safe projection.
  * Distinct user references are resolved in a single batch fetch by CouchDB _id;
  * unresolved users fall back to an "Unknown user" stub. The returned entries carry
- * a SerializedUserRef instead of the raw TypedDocumentReference (no _id leakage).
+ * a SerializedUserRef instead of the raw TypedDocumentReference, and only the fields
+ * declared on DisplayInventoryActionLogEntry (no _id leakage).
  */
 export async function resolveActionLogUsers(
   entries: InventoryActionLogEntry[]
@@ -59,9 +60,14 @@ export async function resolveActionLogUsers(
     }
   }
 
-  return entries.map(({ firnUser, ...rest }) => ({
-    ...rest,
-    firnUser: (firnUser?.id ? userMap.get(firnUser.id) : undefined) ?? UNKNOWN_USER_REF
+  // Copy field by field: spreading the stored entry would hand the receipt fields to the client.
+  return entries.map(({ actionType, firnUser, timestamp, notes, flag, changes }) => ({
+    actionType,
+    firnUser: (firnUser?.id ? userMap.get(firnUser.id) : undefined) ?? UNKNOWN_USER_REF,
+    timestamp,
+    notes,
+    flag,
+    changes
   }))
 }
 

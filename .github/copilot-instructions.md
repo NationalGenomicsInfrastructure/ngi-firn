@@ -298,6 +298,8 @@ CouchDB documents must include:
 
 Document TypeScript interfaces extend `BaseDocument` from `server/database/couchdb.ts` and live in `types/`. All DB operations go through `CouchDBConnector` (`couchDB`) in `server/database/couchdb.ts`, with domain-specific service classes (e.g. `UserService` in `server/crud/users.server.ts`) on top.
 
+Never build a `Display*` object by spreading a stored one (`{ ...rest }`): typecheck accepts the extra properties, so internal fields and document ids reach the client. List the fields.
+
 ### Inventory statuses
 
 `schemas/inventory/metadata.ts` is the only place that defines what a status or action means. Details: `docs/inventory.md`, "Item Status Lifecycle". Pitfalls:
