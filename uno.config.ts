@@ -86,6 +86,12 @@ export default defaultConfig({
     '[badge~="solid-primary"]',
     '[badge~="solid-yellow"]',
     '[badge~="solid-gray"]',
+    // Button variants bound dynamically (`:btn` in TaskChoice and TaskActivationCheckStep).
+    '[btn~="solid-primary"]',
+    '[btn~="solid-success"]',
+    '[btn~="solid-yellow"]',
+    '[btn~="soft-primary"]',
+    '[btn~="outline-gray"]',
     'bg-base',
     'border-l-primary-700',
     // Toast icons - need to be available immediately for composables.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ColumnDef } from '@tanstack/vue-table'
 import type { DisplayTaskStep } from '~~/types/productivity'
+import { stepNumbers } from '~/utils/tasks/steps'
 
 /*
  * A task's checklist in order. Each row says what to do (an inventory action on a target, or a
@@ -28,7 +29,7 @@ interface TaskStepRow {
 }
 
 const rows = computed((): TaskStepRow[] => {
-  const numbers = new Map(props.steps.map((step, index) => [step.stepId, index + 1]))
+  const numbers = stepNumbers(props.steps)
   return props.steps.map((step, index) => ({
     stepId: step.stepId,
     number: index + 1,

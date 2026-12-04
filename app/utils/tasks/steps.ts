@@ -1,3 +1,5 @@
+import type { GridPosition } from '~~/types/inventory'
+import { gridLabel } from '~/utils/inventory/grid'
 import type { StepPayloadInput } from '~~/schemas/tasks/steps'
 import type { TaskContextKind, TaskDestinationKind, TaskTargetKind } from '~~/schemas/tasks/common'
 import type { DisplayTaskStep, DisplayTaskStepPayload } from '~~/types/productivity'
@@ -8,6 +10,24 @@ export function stepSummary({ payload }: Pick<DisplayTaskStep, 'payload'>): stri
   return payload.kind === 'text'
     ? payload.title
     : `${getActionTypeMeta(payload.action).progressive} ${payload.target.entity.name}`
+}
+
+/* Checklist numbers by stepId; the stored `order` may have gaps after removals. */
+export function stepNumbers(steps: Pick<DisplayTaskStep, 'stepId'>[]): Map<string, number> {
+  return new Map(steps.map((step, index) => [step.stepId, index + 1]))
+}
+
+/* Server messages name steps by id; users know them by their checklist number. */
+export function withStepNumbers(message: string, numbers: Map<string, number>): string {
+  let result = message
+  for (const [stepId, number] of numbers) {
+    result = result.replaceAll(`Step ${stepId}`, `Step #${number}`).replaceAll(stepId, `#${number}`)
+  }
+  return result
+}
+
+export function slotLabel(position: GridPosition): string {
+  return position.label || gridLabel(position.row, position.column, position.level)
 }
 
 /* The texts of a step a user can edit: a to-do's title and body, an inventory step's note. */

@@ -1,4 +1,4 @@
-import type { DisplayTaskViewerRole, TaskStatus, TaskStepState } from '~~/schemas/tasks/enums'
+import type { DisplayTaskViewerRole, TaskActivationState, TaskStatus, TaskStepState } from '~~/schemas/tasks/enums'
 
 /*
  * Visual metadata of task and step lifecycle states. Icons and badge variants are bound
@@ -26,6 +26,15 @@ export const TASK_STEP_STATE_META: Record<TaskStepState, TaskStateMeta> = {
   needs_reconciliation: { label: 'Needs reconciliation', icon: 'i-lucide-triangle-alert', badge: 'solid-error' },
   held: { label: 'Held', icon: 'i-lucide-lock', badge: 'solid-indigo' },
   planned: { label: 'Planned', icon: 'i-lucide-circle-dashed', badge: 'solid-gray' },
+  cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', badge: 'solid-gray' }
+}
+
+export const TASK_ACTIVATION_STATE_META: Record<TaskActivationState, TaskStateMeta> = {
+  preparing: { label: 'Preparing', icon: 'i-lucide-loader', badge: 'solid-gray' },
+  active: { label: 'Active', icon: 'i-lucide-lock', badge: 'solid-indigo' },
+  needs_reconciliation: { label: 'Needs reconciliation', icon: 'i-lucide-triangle-alert', badge: 'solid-error' },
+  cancelling: { label: 'Cancelling', icon: 'i-lucide-loader', badge: 'solid-gray' },
+  finished: { label: 'Finished', icon: 'i-lucide-circle-check', badge: 'solid-success' },
   cancelled: { label: 'Cancelled', icon: 'i-lucide-ban', badge: 'solid-gray' }
 }
 

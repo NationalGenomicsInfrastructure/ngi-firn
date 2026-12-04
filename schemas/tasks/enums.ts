@@ -56,6 +56,11 @@ export function isOpenStepState(state: z.infer<typeof taskStepStateSchema>): boo
   return !isTerminalStepState(state)
 }
 
+/* A step that still holds protections: it can be cancelled or reconciled. */
+export function isLiveStepState(state: z.infer<typeof taskStepStateSchema>): boolean {
+  return state === 'held' || state === 'executing' || state === 'needs_reconciliation'
+}
+
 /* Terminal result recorded for a resolved step. */
 export const taskStepResultSchema = z.enum(['completed', 'skipped', 'cancelled', 'failed'])
 

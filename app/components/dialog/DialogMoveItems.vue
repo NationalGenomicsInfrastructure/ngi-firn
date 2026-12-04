@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { moveTargetOption } from '~/utils/inventory/moveTarget'
 import { relocationSteps } from '~/utils/tasks/planning'
 import type { DisplayInventoryItem } from '~~/types/inventory'
 import { moveItem as useMoveItemsMutation } from '~/utils/mutations/inventory/items'
-import { formatTemperature } from '~/utils/inventory/temperature'
 import type { MoveTargetOption } from '~/components/select/SelectMoveTarget.vue'
 
 const props = defineProps<{
@@ -28,11 +28,7 @@ const { state: targetsState, asyncStatus: targetsStatus } = useItemMoveTargets((
 
 const targetOptions = computed<MoveTargetOption[]>(() =>
   targetsState.value.status === 'success'
-    ? targetsState.value.data.map(target => ({
-        value: `${target.kind}:${target.slug}`,
-        kind: target.kind,
-        label: `${target.name}${target.classification ? ` [${target.classification}]` : ''} · ${target.free ?? 'Unlimited'} free · ${formatTemperature(target.temperatureCategory, target.temperatureCelsius)} · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}${target.planned ? ' · planned' : ''}`
-      }))
+    ? targetsState.value.data.map(moveTargetOption)
     : []
 )
 

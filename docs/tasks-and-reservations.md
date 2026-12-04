@@ -90,7 +90,9 @@ Task work changes the inventory, so the workflow mutations refresh inventory cac
 
 Workflow mutations are not optimistic, unlike the general mutation rule. Showing a step as done before the server confirms it would mislead the person at the bench if the call then fails, for example with a reservation conflict. The cache is written from the response, and every workflow mutation refreshes in `onSettled`, even after an error, because a failed run may have completed part of its work. Only cheap planning edits are optimistic: task metadata, removing a planned step and reordering.
 
-The mutation wrapper generates the `operationId` before calling `mutate`, so the id is part of the mutation `variables`. To retry after a network failure, resend the same variables with the same id. The server then replays the stored result instead of doing the work twice. Generating a new id on retry turns the retry into a new operation.
+The mutation wrapper generates the `operationId` before calling `mutate`, so the id is part of the mutation `variables`. To retry after a network failure, resend the same variables with the same id. The server then replays the stored result instead of doing the work twice. Generating a new id on retry turns the retry into a new operation. Dialogs await the `…Async` wrappers (the raw `mutateAsync` is not exposed, as it would skip the id) and take the id from `useOperationId`, which keeps it while the request is unchanged.
+
+Destination overrides at activation offer stored destinations only (`liveMoveTargetsQuery`), never `planningMoveTargets`. The preview query sits under `detail(slug)`, so `DialogTaskActivate` disables it while activating; otherwise the refresh after success shows every step as already active.
 
 ## Planning mode and the safety net
 

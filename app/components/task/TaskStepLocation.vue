@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { DisplayTaskStep } from '~~/types/productivity'
 import type { TaskInventoryAction } from '~~/schemas/tasks/enums'
-import type { GridPosition } from '~~/types/inventory'
 import { entityKindIcon, entityRoute } from '~/utils/inventory/entity'
-import { gridLabel } from '~/utils/inventory/grid'
+import { slotLabel } from '~/utils/tasks/steps'
 
 /*
  * Where a step happens: origin and destination of an inventory action, or the context references of
@@ -25,10 +24,6 @@ const ORIGIN_LABELS: Record<TaskInventoryAction, string> = {
   place: 'Currently in',
   consign: 'In',
   dispose: 'In'
-}
-
-function slotLabel(position: GridPosition) {
-  return position.label || gridLabel(position.row, position.column, position.level)
 }
 </script>
 

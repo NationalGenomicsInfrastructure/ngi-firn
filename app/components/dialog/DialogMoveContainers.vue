@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moveTargetOption } from '~/utils/inventory/moveTarget'
 import { relocationSteps } from '~/utils/tasks/planning'
 import type { DisplayContainer } from '~~/types/inventory'
 import { moveContainer as useMoveContainersMutation } from '~/utils/mutations/inventory/containers'
@@ -27,11 +28,7 @@ const { state: targetsState, asyncStatus: targetsStatus } = useContainerMoveTarg
 
 const targetOptions = computed<MoveTargetOption[]>(() =>
   targetsState.value.status === 'success'
-    ? targetsState.value.data.map(target => ({
-        value: `${target.kind}:${target.slug}`,
-        kind: target.kind,
-        label: `${target.name} · ${target.free} free · ${target.kind === 'equipment' ? 'Equipment' : 'Container'}${target.planned ? ' · planned' : ''}`
-      }))
+    ? targetsState.value.data.map(moveTargetOption)
     : []
 )
 

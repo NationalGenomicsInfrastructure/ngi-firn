@@ -12,7 +12,7 @@
  * invalidation.server.ts) when a delete has to cancel task steps, without creating an import cycle.
  */
 import { isRelocatingAction, type RelocatingAction } from '../../../schemas/inventory/metadata'
-import { isOpenStepState, isTerminalStepState } from '../../../schemas/tasks/enums'
+import { isLiveStepState, isOpenStepState, isTerminalStepState } from '../../../schemas/tasks/enums'
 import { couchDB, isCouchConflict } from '../../database/couchdb'
 import type {
   TaskActivationDocument,
@@ -56,7 +56,7 @@ export async function loadActivationsForTask(taskId: string): Promise<TaskActiva
     .filter((d): d is TaskActivationDocument => !!d && d.type === 'taskActivation')
 }
 
-export { isOpenStepState, isTerminalStepState }
+export { isLiveStepState, isOpenStepState, isTerminalStepState }
 
 /* An inventory step that puts its target somewhere (move, locate, place). */
 export type TaskRelocatingStepPayload = Extract<TaskInventoryStepPayload, { action: RelocatingAction }>
@@ -104,11 +104,6 @@ export function isActivationMember(
   stepId: string
 ): boolean {
   return activationMembers(activation).some(entry => entry.stepId === stepId)
-}
-
-/* The step states that still hold protections and can therefore be cancelled or reconciled. */
-export function isLiveStepState(state: TaskStepDocument['state']): boolean {
-  return state === 'held' || state === 'executing' || state === 'needs_reconciliation'
 }
 
 /*

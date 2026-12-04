@@ -117,6 +117,11 @@ useHead(() => ({
               :steps="steps"
             />
           </div>
+          <TaskActivationList
+            v-if="steps"
+            :task="task"
+            :steps="steps"
+          />
         </section>
       </div>
     </div>
