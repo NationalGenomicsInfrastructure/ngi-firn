@@ -4,7 +4,7 @@ import type { DisplayTask, DisplayTaskStep } from '~~/types/productivity'
 import { taskActivationsQuery } from '~/utils/queries/tasks/activations'
 import { stepNumbers } from '~/utils/tasks/steps'
 
-/* The activated work of a task, unfinished first, then newest first. Hidden while there is none. */
+/* The activated work of a task, unfinished first, then newest first. */
 
 const props = defineProps<{
   task: DisplayTask
@@ -25,10 +25,7 @@ const numbers = computed(() => stepNumbers(props.steps))
 </script>
 
 <template>
-  <section
-    v-if="activations.length || state.status === 'error'"
-    class="space-y-4"
-  >
+  <section class="min-w-0 space-y-4">
     <PageSectionHeading
       title="Activated work"
       :meta="activations.length ? `${activations.length}` : undefined"
@@ -39,6 +36,19 @@ const numbers = computed(() => stepNumbers(props.steps))
       title="Could not load the activated work"
       :description="state.error.message || 'Something went wrong. Please try again.'"
       icon="i-lucide-alert-circle"
+    />
+    <p
+      v-else-if="!state.data"
+      class="text-sm text-muted"
+    >
+      Loading activated work...
+    </p>
+    <NAlert
+      v-else-if="!activations.length"
+      alert="border-gray"
+      title="Nothing activated yet"
+      description="Activate planned steps to carry them out. Their progress and recording then appear here."
+      icon="i-lucide-clipboard-check"
     />
     <CardTaskActivation
       v-for="activation in activations"

@@ -186,6 +186,8 @@ const { state, asyncStatus } = useQueryColada(approvedUsersQuery)
 
 > ⚠️ **A query that can throw must not run during server rendering.** `useQuery` fetches in `onServerPrefetch` and rethrows, so a rejected tRPC call (e.g. `NOT_FOUND` for a bad or private task slug) turns a direct page load into a 500. `ssrCatchError: true` does not help: the stored `TRPCClientError` instance cannot be serialised into the payload (`Cannot stringify arbitrary non-POJOs`). Gate such queries with `useQuery(() => ({ ...taskQuery(slug.value), enabled: import.meta.client }))`, as in `app/pages/tasks/details/[taskid].vue`. Details: `docs/trpc.md` → "Pitfall: failing queries during server rendering".
 
+> ⚠️ **All observers of one query key must agree on `enabled`.** Pinia Colada keeps one options object per cache entry, the last observer's, and invalidation refetches only if that one is enabled. A closed dialog watching a page's query with `enabled: isOpen.value` therefore leaves the page stale after every mutation. Give shared queries one composable (as `useTaskSteps` does), or mount the dialog's query only while the dialog is open. Details: `docs/trpc.md` → "Pitfall: one `enabled` per query key".
+
 #### Defining reusable mutations
 
 Put all mutations in `app/utils/mutations/`, wrapped in `defineMutation()`. This makes them reusable across components without re-creating the mutation state each time.

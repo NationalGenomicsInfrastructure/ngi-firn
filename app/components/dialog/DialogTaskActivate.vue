@@ -4,7 +4,6 @@ import type { TaskDestinationInput } from '~~/schemas/tasks/common'
 import type { DisplayTask, DisplayTaskActivationPreviewStep } from '~~/types/productivity'
 import { activateTaskSteps } from '~/utils/mutations/tasks/activations'
 import { taskActivationPreviewQuery } from '~/utils/queries/tasks/activations'
-import { taskStepsQuery } from '~/utils/queries/tasks/steps'
 import { stepNumbers } from '~/utils/tasks/steps'
 
 /*
@@ -26,7 +25,7 @@ const ticked = ref<Set<string> | null>(null)
 const overrides = ref<Record<string, TaskDestinationInput>>({})
 const isActivating = ref(false)
 
-const { state: stepsState } = useQuery(() => ({ ...taskStepsQuery(props.task.slug), enabled: isOpen.value }))
+const { state: stepsState } = useTaskSteps(() => props.task.slug)
 const steps = computed(() => stepsState.value.data ?? [])
 const stepById = computed(() => new Map(steps.value.map(step => [step.stepId, step])))
 const numbers = computed(() => stepNumbers(steps.value))
@@ -128,6 +127,8 @@ async function activate() {
     await activateTaskStepsAsync(input)
     onOpenChange(false)
     isActivating.value = false
+    // Show what was just activated, whichever tab the dialog was opened from.
+    await navigateTo(`/tasks/details/${encodeURIComponent(props.task.slug)}/work`)
   }
   catch {
     // Already reported. Someone may have been faster: check again.

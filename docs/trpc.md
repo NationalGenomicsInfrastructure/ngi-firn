@@ -158,6 +158,12 @@ const { state } = useQueryColada(() => ({
 
 See `app/pages/tasks/details/[taskid].vue`. An application-wide alternative, not implemented, would be a Nuxt payload reducer and reviver for `TRPCClientError`.
 
+#### Pitfall: one `enabled` per query key
+
+Pinia Colada keeps one options object per cache entry, written by whichever observer evaluated last, and `invalidateQueries` refetches an entry only if that object is enabled. A second observer with a different `enabled`, typically a closed dialog watching with `enabled: isOpen.value`, silently stops refetching for the page that shows the same data. Mutations that write their response into the cache still look right, which hides the problem until one only invalidates (cancelling an activation did).
+
+Wrap a shared query in one composable so every observer passes the same options, as `app/composables/useTaskSteps.ts` does. `enabled: isOpen.value` is only safe for a key nothing else watches meanwhile.
+
 #### Mutations in components
 
 Mutations that wrap tRPC procedures are defined once in `app/utils/mutations/` with Pinia Colada's `defineMutation()` (see [data.md](./data.md#optimistic-updates-with-pinia-colada) for the full lifecycle). What `defineMutation()` returns is a **composable**: calling it sets up reactive mutation state (`isLoading`, `error`, …) inside an effect scope, just like `useQuery()` does for queries.

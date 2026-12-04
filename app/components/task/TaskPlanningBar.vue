@@ -24,7 +24,7 @@ watch(isUnavailable, (unavailable) => {
 async function done() {
   const slug = session.value?.taskSlug
   finish()
-  if (slug) await navigateTo(`/tasks/details/${encodeURIComponent(slug)}`)
+  if (slug) await navigateTo(`/tasks/details/${encodeURIComponent(slug)}/steps`)
 }
 </script>
 

@@ -50,6 +50,8 @@ export function usePlanningSession() {
   const taskSlug = computed(() => session.value?.taskSlug ?? '')
   const isPlanning = useIsPlanning()
 
+  // Own observers, yet in line with useTaskSteps: their keys only name a task while planning, and
+  // then they are enabled (see "one `enabled` per query key" in docs/trpc.md).
   const { state: taskState } = useQuery(() => ({
     ...taskQuery(taskSlug.value),
     enabled: import.meta.client && isPlanning.value

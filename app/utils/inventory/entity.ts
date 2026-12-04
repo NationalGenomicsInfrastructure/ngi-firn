@@ -29,7 +29,7 @@ export function entityRoute({ kind, slug }: { kind: EntityKind, slug: string }):
     case 'container': return `/inventory/containers/${id}/details`
     case 'item': return `/inventory/items/${id}/details`
     case 'project': return `/projects/details/${id}`
-    case 'task': return `/tasks/details/${id}`
+    case 'task': return `/tasks/details/${id}/steps`
     default: return null
   }
 }
