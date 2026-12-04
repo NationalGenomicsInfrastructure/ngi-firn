@@ -45,8 +45,10 @@ import { TaskNotFoundError, TaskValidationError } from './common'
 import { runOperation } from './operations.server'
 import { invalidateStepsForDeletedResource } from './invalidation.server'
 import {
+  activationMembers,
   executablePayload,
   hasDestination,
+  isActivationMember,
   orderStepsByDependency,
   refreshActivationState,
   releaseStepHolds,
@@ -194,7 +196,7 @@ async function loadExecutionContext(
   const steps = await TaskService.getStepsForTask(task._id)
   const step = steps.find(s => s.stepId === input.stepId)
   if (!step) throw new TaskValidationError(`Step ${input.stepId} does not belong to this task.`)
-  if (!activation.manifest.some(entry => entry.stepId === step.stepId)) {
+  if (!isActivationMember(activation, step.stepId)) {
     throw new TaskValidationError(`Step ${input.stepId} is not part of this activation.`)
   }
 
@@ -332,7 +334,7 @@ async function confirmBatch(
   const stepById = new Map(steps.map(s => [s.stepId, s]))
   const manifestIds = new Set(activation.manifest.map(e => e.stepId))
   const targetIds = orderStepsByDependency(
-    activation.manifest
+    activationMembers(activation)
       .map(e => e.stepId)
       // A follow-up (e.g. confirming a receipt) is only done when someone says so, so confirming
       // "everything" leaves it open.
@@ -412,6 +414,8 @@ function firstUnresolvedDependency(
  */
 async function assertDependenciesResolved(step: TaskStepDocument, activation: TaskActivationDocument): Promise<void> {
   // Prerequisites outside this activation were already completed at activation time (closure rule).
+  // The whole manifest on purpose: a prerequisite released by an interrupted cancellation has not
+  // been shown to be done, so it must keep blocking.
   const inActivation = step.dependsOn.filter(depId => activation.manifest.some(e => e.stepId === depId))
   if (inActivation.length === 0) return
   const steps = await TaskService.getStepsForTask(activation.task.id)
@@ -500,7 +504,7 @@ function destinationParentKind(type: string | undefined): 'equipment' | 'contain
 }
 
 /* True when the target document already carries an action-log receipt for this activation's step. */
-async function targetHasReceipt(targetId: string, activationId: string, stepId: string): Promise<boolean> {
+export async function targetHasReceipt(targetId: string, activationId: string, stepId: string): Promise<boolean> {
   const doc = await couchDB.getDocument<Container | InventoryItem>(targetId)
   if (!doc) return false
   return (doc.actionLog ?? []).some(

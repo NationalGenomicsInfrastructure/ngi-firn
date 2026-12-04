@@ -45,6 +45,7 @@ import { destinationClaimKind } from './destinations.server'
 import { TaskConflictError, TaskNotFoundError, TaskValidationError } from './common'
 import {
   type TaskRelocatingStepPayload,
+  activationMembers,
   hasDestination,
   loadActivationsForTask,
   orderStepsByDependency
@@ -185,7 +186,8 @@ async function activate(
   const manifest: TaskActivationManifestEntry[] = toActivate.map(step => ({
     stepId: step.stepId,
     definitionVersion: step.definitionVersion,
-    snapshot: snapshots.get(step.stepId)!
+    snapshot: snapshots.get(step.stepId)!,
+    plannedPayload: step.payload
   }))
   const reservationManifest: TaskReservationClaim[] = plannedClaims.map(claim => ({
     stepId: claim.stepId,
@@ -263,9 +265,9 @@ export async function toDisplayActivation(
 ): Promise<DisplayTaskActivation> {
   const [executorRef] = await resolveUserRefs([activation.executor])
   if (!executorRef) throw new Error('Failed to resolve the activation executor.')
-  const manifestIds = new Set(activation.manifest.map(entry => entry.stepId))
-  const steps = knownSteps
-    ?? (await TaskService.getStepsForTask(activation.task.id)).filter(step => manifestIds.has(step.stepId))
+  const memberIds = new Set(activationMembers(activation).map(entry => entry.stepId))
+  const steps = (knownSteps ?? await TaskService.getStepsForTask(activation.task.id))
+    .filter(step => memberIds.has(step.stepId))
   const displaySteps = await Promise.all(steps.map(step => TaskStepService.toDisplayStep(step)))
   return {
     activationId: activation.activationId,
@@ -274,6 +276,7 @@ export async function toDisplayActivation(
     state: activation.state,
     activationVersion: activation.activationVersion,
     steps: displaySteps,
+    releasedStepIds: activation.releasedStepIds ?? [],
     createdAt: activation.createdAt,
     updatedAt: activation.updatedAt,
     finishedAt: activation.finishedAt

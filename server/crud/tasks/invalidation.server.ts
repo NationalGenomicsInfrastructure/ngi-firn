@@ -15,6 +15,7 @@ import type { TaskActivationDocument, TaskStepDocument } from '../../../types/pr
 import { isLiveActivation } from '../../auth/taskPolicy'
 import { toUserRef } from '../users.server'
 import {
+  isActivationMember,
   isOpenStepState,
   loadActivationsForTask,
   loadStepsForTask,
@@ -80,7 +81,9 @@ export async function invalidateStepsForDeletedResource(
       // An activated step still carries holds on the inventory that was NOT deleted; release them.
       const activation = step.state === 'planned'
         ? undefined
-        : activations.find(candidate => candidate.manifest.some(entry => entry.stepId === step.stepId))
+        // The fallback covers a cancellation that was interrupted while releasing the step.
+        : activations.find(candidate => isActivationMember(candidate, step.stepId))
+          ?? activations.find(candidate => candidate.manifest.some(entry => entry.stepId === step.stepId))
       if (activation) {
         const payload = activation.manifest.find(entry => entry.stepId === step.stepId)?.snapshot ?? step.payload
         if (payload.kind === 'inventory') {

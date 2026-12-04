@@ -337,13 +337,23 @@ export interface TaskReservationClaim {
 
 /*
  * A step frozen into an activation. `snapshot` is the immutable executable payload at activation
- * time; `definitionVersion` pins which step definition it was taken from. The entry is never
- * rewritten and deliberately carries no state: the step document is the only source of step state.
+ * time; `plannedPayload` is the step as it was planned, before activation filled in a reserved cell,
+ * and is restored when a cancellation releases the step. `definitionVersion` pins which step
+ * definition both were taken from. The entry is never rewritten and deliberately carries no state:
+ * the step document is the only source of step state.
  */
 export interface TaskActivationManifestEntry {
   stepId: string
   definitionVersion: number
   snapshot: TaskStepPayload
+  plannedPayload?: TaskStepPayload
+}
+
+/* Who called an activation off, when and why. */
+export interface TaskActivationCancellation {
+  reason: string
+  by: TypedDocumentReference<FirnUser>
+  at: string
 }
 
 /* Provenance of a generated paper export; possession of paper is not electronic authorization. */
@@ -373,6 +383,12 @@ export interface TaskActivationDocument extends BaseDocument {
   activationVersion: number
   manifest: TaskActivationManifestEntry[]
   reservationManifest: TaskReservationClaim[]
+  /*
+   * Manifest steps a cancellation returned to `planned`. They no longer belong to this activation,
+   * and may by now belong to another one (see activationMembers in stepState.server.ts).
+   */
+  releasedStepIds?: string[]
+  cancellation?: TaskActivationCancellation | null
   exports: TaskExportRecord[]
   createdAt: string
   updatedAt: string
@@ -580,7 +596,10 @@ export interface DisplayTaskActivation {
   executor: SerializedUserRef
   state: TaskActivationState
   activationVersion: number
+  /* The steps that still belong to this activation, resolved or not. */
   steps: DisplayTaskStep[]
+  /* Steps a cancellation returned to `planned`; read their state from the task's step list. */
+  releasedStepIds: string[]
   createdAt: string
   updatedAt: string
   finishedAt: string | null

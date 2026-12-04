@@ -196,13 +196,14 @@ export const cancelActivation = defineMutation(() => {
     },
     onSuccess(activation) {
       upsertActivation(activation)
-      showSuccess('The activated work has been cancelled and its holds released.', 'Work cancelled')
+      showSuccess('The activated work has been cancelled. Steps that were not carried out are planned again.', 'Work cancelled')
     },
-    onSettled(activation, _error, input) {
+    onSettled(_activation, _error, input) {
       invalidateTaskWork(input.taskSlug)
-      // Steps declared as physically performed are recorded on the inventory: physical tier.
+      // Steps declared as physically performed are recorded on the inventory: physical tier. The
+      // response leaves released steps out, so the refs come from the cached checklist.
       const stepIds = input.declarations.map(declaration => declaration.stepId)
-      invalidatePhysical(inventoryRefsOf(touchedSteps(input.taskSlug, activation?.steps, stepIds)))
+      invalidatePhysical(inventoryRefsOf(cachedSteps(input.taskSlug, stepIds)))
     }
   })
   return {

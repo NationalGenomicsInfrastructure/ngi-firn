@@ -4,9 +4,10 @@
  * These are the deliberate, audited ways an activation's holds are released or transferred when the
  * ordinary confirm/skip flow is not enough:
  *  - cancelActivation: abandon an activation. The executor must declare, per still-held step, whether
- *    the physical work was already carried out. If nothing was performed the holds are released and
- *    the steps are cancelled; if anything was performed the activation enters needs_reconciliation and
- *    its holds are retained until explicitly reconciled. Never a blind deletion.
+ *    the physical work was already carried out. A step that was not performed loses its holds, returns
+ *    to `planned` and leaves the activation; if anything was performed the activation enters
+ *    needs_reconciliation and those holds are retained until explicitly reconciled. Never a blind
+ *    deletion.
  *  - handover: the current executor passes an activation to another responsible colleague, advancing
  *    the activation version (invalidating earlier paper exports) and re-stamping the live holds.
  *  - reconcile: resolve a needs_reconciliation activation step by step. A step declared completed has
@@ -32,7 +33,7 @@ import type {
   ReconcileSchemaInput
 } from '../../../schemas/tasks/execution'
 import { assertCanRecoverActivation, assertIsActivationExecutor, canBeExecutor } from '../../auth/taskPolicy'
-import { acquireTargetHold, consumeTargetHold } from '../inventory/reservations.server'
+import { acquireTargetHold, consumeTargetHold, isReservationConflict } from '../inventory/reservations.server'
 import { toUserRef } from '../users.server'
 import { TaskService } from './tasks.server'
 import { findActivation, toDisplayActivation } from './activation.server'
@@ -42,8 +43,10 @@ import {
   firstMissingResource,
   refreshActivationState,
   releaseStepHolds,
+  targetHasReceipt,
   writeStepOutcome
 } from './execution.server'
+import { activationMembers, isActivationMember, loadActivationsForTask, writeStepReleased } from './stepState.server'
 import { invalidateStepsForDeletedResource } from './invalidation.server'
 import { TaskConflictError, TaskNotFoundError, TaskValidationError, resolveUsersByFirnIds } from './common'
 import { runOperation } from './operations.server'
@@ -151,6 +154,22 @@ function isLiveStepState(state: TaskStepDocument['state']): boolean {
   return state === 'held' || state === 'executing' || state === 'needs_reconciliation'
 }
 
+/*
+ * Steps this activation recorded as released but that are still held on its behalf: an earlier
+ * cancellation was interrupted. A step another activation holds by now is not ours any more.
+ */
+async function unfinishedReleases(
+  activation: TaskActivationDocument,
+  stepById: Map<string, TaskStepDocument>
+): Promise<TaskStepDocument[]> {
+  const stillLive = (activation.releasedStepIds ?? [])
+    .map(stepId => stepById.get(stepId))
+    .filter((s): s is TaskStepDocument => !!s && isLiveStepState(s.state))
+  if (stillLive.length === 0) return []
+  const others = (await loadActivationsForTask(activation.task.id)).filter(other => other._id !== activation._id)
+  return stillLive.filter(step => !others.some(other => isActivationMember(other, step.stepId)))
+}
+
 async function cancelActivation(
   actor: FirnUser,
   task: TaskDocument,
@@ -159,17 +178,19 @@ async function cancelActivation(
 ): Promise<DisplayTaskActivation> {
   const activation = await findActivation(task._id, activationId)
   if (!activation) throw new TaskNotFoundError()
-  // A finished or already-cancelled activation has nothing left to abandon; refusing here keeps a
-  // completed record from being rewritten as cancelled.
-  if (activation.state !== 'active' && activation.state !== 'needs_reconciliation') {
-    throw new TaskValidationError(`An activation that is ${activation.state} cannot be cancelled.`)
-  }
 
   const steps = await TaskService.getStepsForTask(task._id)
   const stepById = new Map(steps.map(s => [s.stepId, s]))
-  const declByStep = new Map(input.declarations.map(d => [d.stepId, d.physicallyPerformed]))
+  const unfinished = await unfinishedReleases(activation, stepById)
 
-  const liveSteps = activation.manifest
+  // A finished or already-cancelled activation has nothing left to abandon; refusing here keeps a
+  // completed record from being rewritten as cancelled.
+  if (activation.state !== 'active' && activation.state !== 'needs_reconciliation' && unfinished.length === 0) {
+    throw new TaskValidationError(`An activation that is ${activation.state} cannot be cancelled.`)
+  }
+
+  const declByStep = new Map(input.declarations.map(d => [d.stepId, d.physicallyPerformed]))
+  const liveSteps = activationMembers(activation)
     .map(entry => stepById.get(entry.stepId))
     .filter((s): s is TaskStepDocument => !!s && isLiveStepState(s.state))
 
@@ -180,40 +201,49 @@ async function cancelActivation(
     }
   }
 
+  // A confirmation that failed after changing the inventory leaves its step held. The action receipt
+  // outweighs a "not done" declaration: released, the step could be activated and applied again.
+  const performed: TaskStepDocument[] = []
+  const unperformed: TaskStepDocument[] = []
   for (const step of liveSteps) {
-    const performed = declByStep.get(step.stepId) === true
-    if (performed) {
-      // The physical world changed outside the confirm flow: keep the hold, flag for reconciliation.
-      await writeStepOutcome(step, 'needs_reconciliation', {
-        result: 'failed',
-        performedBy: toUserRef(actor),
-        performedAt: null,
-        recordedAt: new Date().toISOString(),
-        source: 'online',
-        notes: input.reason,
-        operationId: input.operationId,
-        receiptLogRef: null,
-        failureReason: 'Declared physically performed during cancellation; requires reconciliation.'
-      })
+    const payload = executablePayload(activation, step)
+    const done = declByStep.get(step.stepId) === true
+      || (payload.kind === 'inventory' && await targetHasReceipt(payload.target.ref.id, activationId, step.stepId))
+    if (done) performed.push(step)
+    else unperformed.push(step)
+  }
+
+  // Record the release before touching any step: from the moment a step is `planned` again another
+  // activation may take it, and this one must no longer count it as its own.
+  await mutateActivation(activation, (doc) => {
+    doc.cancellation = { reason: input.reason, by: toUserRef(actor), at: new Date().toISOString() }
+    doc.releasedStepIds = [...new Set([...(doc.releasedStepIds ?? []), ...unperformed.map(step => step.stepId)])]
+    return true
+  })
+
+  for (const step of performed) {
+    // The physical world changed outside the confirm flow: keep the hold, flag for reconciliation.
+    await writeStepOutcome(step, 'needs_reconciliation', {
+      result: 'failed',
+      performedBy: toUserRef(actor),
+      performedAt: null,
+      recordedAt: new Date().toISOString(),
+      source: 'online',
+      notes: input.reason,
+      operationId: input.operationId,
+      receiptLogRef: null,
+      failureReason: 'Declared physically performed during cancellation; requires reconciliation.'
+    })
+  }
+
+  // Nothing was done: release the step's holds and put it back on the checklist.
+  for (const step of [...unfinished, ...unperformed]) {
+    const payload = executablePayload(activation, step)
+    if (payload.kind === 'inventory') {
+      await releaseStepHolds(payload, activationId, step.stepId, activation.activationVersion, input.operationId)
     }
-    else {
-      // Nothing was done: release the step's holds and cancel it cleanly.
-      const payload = executablePayload(activation, step)
-      if (payload.kind === 'inventory') {
-        await releaseStepHolds(payload, activationId, step.stepId, activation.activationVersion, input.operationId)
-      }
-      await writeStepOutcome(step, 'cancelled', {
-        result: 'cancelled',
-        performedBy: toUserRef(actor),
-        performedAt: null,
-        recordedAt: new Date().toISOString(),
-        source: 'online',
-        notes: input.reason,
-        operationId: input.operationId,
-        receiptLogRef: null,
-        failureReason: null
-      })
-    }
+    const planned = activation.manifest.find(entry => entry.stepId === step.stepId)?.plannedPayload
+    await writeStepReleased(step, planned ?? step.payload)
   }
 
   // Derive the activation state from the step documents just written: needs_reconciliation while any
@@ -242,7 +272,7 @@ async function handover(
   // Re-stamp every live target hold with the new executor and generation so the handover is audited
   // on the resource itself; grid/capacity claims carry no executor and need no change.
   for (const claim of activation.reservationManifest) {
-    if (claim.claimKind !== 'target' || claim.state === 'released') continue
+    if (claim.claimKind !== 'target' || claim.state === 'released' || !isActivationMember(activation, claim.stepId)) continue
     try {
       await acquireTargetHold(claim.resource.id, {
         activationId,
@@ -289,6 +319,13 @@ async function reconcile(
   const steps = await TaskService.getStepsForTask(task._id)
   const stepById = new Map(steps.map(s => [s.stepId, s]))
 
+  // Checked before anything is written: another activation's step must never be resolved from here.
+  for (const { stepId } of input.resolutions) {
+    if (!isActivationMember(activation, stepId)) {
+      throw new TaskValidationError(`Step ${stepId} is not part of this activation.`)
+    }
+  }
+
   for (const resolution of input.resolutions) {
     const step = stepById.get(resolution.stepId)
     if (!step) throw new TaskValidationError(`Step ${resolution.stepId} does not belong to this task.`)
@@ -322,12 +359,19 @@ async function reconcile(
             `Step ${step.stepId} could not be recorded as completed: ${reason} Resolve this, or reconcile the step as skipped and correct the inventory by hand.`
           )
         }
-        await consumeTargetHold(payload.target.ref.id, {
-          activationId,
-          stepId: step.stepId,
-          generation: activation.activationVersion,
-          operationId: input.operationId
-        })
+        try {
+          await consumeTargetHold(payload.target.ref.id, {
+            activationId,
+            stepId: step.stepId,
+            generation: activation.activationVersion,
+            operationId: input.operationId
+          })
+        }
+        catch (error) {
+          // A confirmation that failed late had already given up the hold, and another activation
+          // may have taken the object since.
+          if (!isReservationConflict(error)) throw error
+        }
         receiptLogRef = { db: 'firn', id: payload.target.ref.id, type: payload.target.ref.type }
       }
       // Release the retained holds now that the true disposition is recorded.

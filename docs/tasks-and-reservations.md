@@ -8,6 +8,10 @@ Tasks (`server/crud/tasks`) plan inventory work as steps. Activating a task plac
 
 The step document is the only source of step state. An activation's state is derived from its step documents via `refreshActivationState`, and its manifest is an immutable snapshot taken at activation. Never write step state anywhere else, and never edit the manifest to reflect progress. A second copy of the state will drift from the first after the first failed write.
 
+## Released steps leave the activation
+
+Cancelling an activation returns the steps that were not carried out to `planned`, and another activation may take them afterwards. The old activation keeps them in its immutable manifest and lists them in `releasedStepIds`. Read the steps of an activation through `activationMembers` / `isActivationMember` (`stepState.server.ts`), never the manifest, or the old activation follows, reconciles or releases work that is no longer its own. The release is recorded on the activation before any step becomes `planned`, so a retried cancellation can finish what an interrupted one left held. A step whose target carries this activation's action receipt is never released, whatever was declared: the receipt names the activation, so a later one would apply the action again. `DisplayTaskActivation.steps` leaves released steps out, which also keeps `planned` steps without `actions` out of the client's steps cache.
+
 ## Status is simulated at activation
 
 `assertStatusesAllow` (activation) walks the selected steps in execution order (`orderStepsByDependency`) and tracks each object's status with the shared rules of `schemas/inventory/metadata.ts`. Check new preconditions against that simulated status, not the stored one, or steps that build on each other cannot be activated together.

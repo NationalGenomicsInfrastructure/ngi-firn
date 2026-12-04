@@ -398,7 +398,7 @@ describe('retries', () => {
 })
 
 describe('cancellation', () => {
-  it('releases holds and cancels steps when nothing was physically performed', async () => {
+  it('releases holds and returns steps to planned when nothing was physically performed', async () => {
     const vial = await makeVial('BCTEST Cancel Clean')
     const { slug, steps, activationId } = await makeActiveTask('BCTEST Cancel clean', [checkoutStep(vial)])
 
@@ -407,6 +407,11 @@ describe('cancellation', () => {
       declarations: [{ stepId: steps[0]!.stepId, physicallyPerformed: false }]
     })
     expect(display.state).toBe('cancelled')
+    expect(display.steps).toEqual([])
+    expect(display.releasedStepIds).toEqual([steps[0]!.stepId])
+    const [released] = await TaskStepService.listSteps(owner, slug)
+    expect(released?.state).toBe('planned')
+    expect(released?.outcome).toBeNull()
 
     // Hold released: ordinary checkout works again.
     const checked = await ItemService.alterItem({
@@ -499,6 +504,148 @@ describe('cancellation', () => {
     })).rejects.toThrow(/cancelled/i)
     await expect(TaskStepService.addSteps(owner, slug, [{ payload: checkoutStep(vial) }]))
       .rejects.toThrow(/cancelled task/i)
+  })
+
+  it('lets released steps be activated again, as they were planned', async () => {
+    const gridBox = await ContainerService.createContainer({
+      containerType: 'Compartment', classification: 'Sample', name: 'BCTEST Release Grid',
+      parentSlug: equip.slug, parentKind: 'equipment',
+      capacity: [{ layout: 'grid', childKind: 'item', type: 'cryovial', rows: 2, columns: 2, levels: 1 }]
+    }, owner)
+    createdIds.push(gridBox._id)
+    const vial = await makeVial('BCTEST Release Again')
+    const { slug, steps, taskId, activationId } = await makeActiveTask('BCTEST Release again', [moveStep(vial, gridBox)])
+    const cellOf = async () => {
+      const payload = (await TaskStepService.listSteps(owner, slug))[0]!.payload
+      return payload.kind === 'inventory' ? payload.destination?.position ?? null : null
+    }
+    expect(await cellOf()).not.toBeNull()
+
+    await TaskRecoveryService.cancelActivation(owner, slug, {
+      activationId, operationId: opId('cancel-again'), reason: 'Interrupted',
+      declarations: [{ stepId: steps[0]!.stepId, physicallyPerformed: false }]
+    })
+    // The cell picked at activation does not turn into a requested one.
+    expect(await cellOf()).toBeNull()
+    expect((await findActivation(taskId, activationId))?.cancellation?.reason).toBe('Interrupted')
+
+    const again = await TaskActivationService.activateSteps(owner, slug, {
+      stepIds: [steps[0]!.stepId], operationId: opId('act-again')
+    })
+    expect(again.state).toBe('active')
+    const old = await TaskActivationService.getActivation(owner, slug, activationId)
+    expect(old.state).toBe('cancelled')
+    expect(old.steps).toEqual([])
+    await expect(TaskExecutionService.confirmStep(owner, slug, {
+      stepId: steps[0]!.stepId, activationId, operationId: opId('confirm-old'), source: 'online'
+    })).rejects.toThrow(/cancelled|not part of this activation/i)
+  })
+
+  it('keeps an old activation away from a released step that another one holds', async () => {
+    const done = await makeVial('BCTEST Foreign Done')
+    const untouched = await makeVial('BCTEST Foreign Untouched')
+    const { slug, steps, taskId, activationId } = await makeActiveTask(
+      'BCTEST Foreign step', [checkoutStep(done), checkoutStep(untouched)]
+    )
+    await TaskRecoveryService.cancelActivation(owner, slug, {
+      activationId, operationId: opId('cancel-foreign'), reason: 'Half done',
+      declarations: [
+        { stepId: steps[0]!.stepId, physicallyPerformed: true },
+        { stepId: steps[1]!.stepId, physicallyPerformed: false }
+      ]
+    })
+    const next = await TaskActivationService.activateSteps(owner, slug, {
+      stepIds: [steps[1]!.stepId], operationId: opId('act-foreign')
+    })
+    // Declared performed by the new activation's cancellation, so it awaits reconciliation there.
+    await TaskRecoveryService.cancelActivation(owner, slug, {
+      activationId: next.activationId, operationId: opId('cancel-foreign-next'), reason: 'Done by hand',
+      declarations: [{ stepId: steps[1]!.stepId, physicallyPerformed: true }]
+    })
+
+    await expect(TaskRecoveryService.reconcile(owner, slug, {
+      activationId, operationId: opId('reconcile-foreign'),
+      resolutions: [
+        { stepId: steps[0]!.stepId, result: 'skipped' },
+        { stepId: steps[1]!.stepId, result: 'skipped' }
+      ]
+    })).rejects.toThrow(/not part of this activation/i)
+    expect((await TaskStepService.listSteps(owner, slug)).map(s => s.state))
+      .toEqual(['needs_reconciliation', 'needs_reconciliation'])
+
+    const reconciled = await TaskRecoveryService.reconcile(owner, slug, {
+      activationId, operationId: opId('reconcile-own'),
+      resolutions: [{ stepId: steps[0]!.stepId, result: 'skipped' }]
+    })
+    expect(reconciled.state).toBe('finished')
+    expect((await findActivation(taskId, next.activationId))?.state).toBe('needs_reconciliation')
+  })
+
+  it('completes a cancellation that was interrupted while releasing steps', async () => {
+    const first = await makeVial('BCTEST Interrupted A')
+    const second = await makeVial('BCTEST Interrupted B')
+    const { slug, steps, taskId, activationId } = await makeActiveTask(
+      'BCTEST Interrupted cancel', [checkoutStep(first), checkoutStep(second)]
+    )
+    const input = {
+      activationId, operationId: opId('cancel-interrupted'), reason: 'Interrupted',
+      declarations: steps.map(s => ({ stepId: s.stepId, physicallyPerformed: false }))
+    }
+
+    const original = couchDB.updateDocument.bind(couchDB)
+    const spy = vi.spyOn(couchDB, 'updateDocument').mockImplementation(async (id, doc, rev) => {
+      if (id === steps[1]!._id && (doc as { state?: string }).state === 'planned') {
+        throw new Error('Simulated database failure')
+      }
+      return original(id, doc as never, rev)
+    })
+    try {
+      await expect(TaskRecoveryService.cancelActivation(owner, slug, input)).rejects.toThrow(/Simulated database failure/)
+    }
+    finally {
+      spy.mockRestore()
+    }
+
+    const retried = await TaskRecoveryService.cancelActivation(owner, slug, input)
+    expect(retried.state).toBe('cancelled')
+    expect((await TaskStepService.listSteps(owner, slug)).map(s => s.state)).toEqual(['planned', 'planned'])
+    expect((await findActivation(taskId, activationId))?.reservationManifest.every(claim => claim.state === 'released')).toBe(true)
+  })
+
+  it('does not release a step whose action a failed confirmation already applied', async () => {
+    const vial = await makeVial('BCTEST Late Failure')
+    const { slug, steps, activationId } = await makeActiveTask('BCTEST Late failure', [moveStep(vial, boxB)])
+    const stepId = steps[0]!.stepId
+
+    const original = couchDB.updateDocument.bind(couchDB)
+    const spy = vi.spyOn(couchDB, 'updateDocument').mockImplementation(async (id, doc, rev) => {
+      if (id === steps[0]!._id && (doc as { state?: string }).state === 'completed') {
+        throw new Error('Simulated database failure')
+      }
+      return original(id, doc as never, rev)
+    })
+    try {
+      await expect(TaskExecutionService.confirmStep(owner, slug, {
+        stepId, activationId, operationId: opId('confirm-late'), source: 'online'
+      })).rejects.toThrow(/Simulated database failure/)
+    }
+    finally {
+      spy.mockRestore()
+    }
+
+    const cancelled = await TaskRecoveryService.cancelActivation(owner, slug, {
+      activationId, operationId: opId('cancel-late'), reason: 'It failed',
+      declarations: [{ stepId, physicallyPerformed: false }]
+    })
+    expect(cancelled.state).toBe('needs_reconciliation')
+    expect(cancelled.releasedStepIds).toEqual([])
+
+    const reconciled = await TaskRecoveryService.reconcile(owner, slug, {
+      activationId, operationId: opId('reconcile-late'), resolutions: [{ stepId, result: 'completed' }]
+    })
+    expect(reconciled.state).toBe('finished')
+    const item = await ItemService.getItemBySlug(vial.slug)
+    expect((item?.actionLog ?? []).filter(entry => entry.linkedStepId === stepId)).toHaveLength(1)
   })
 
   it('requires a declaration for every live step before cancelling', async () => {

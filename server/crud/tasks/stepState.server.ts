@@ -3,7 +3,8 @@
  *
  * The step document is the single source of truth for a step's state. An activation's own state is
  * always DERIVED from its step documents (refreshActivationState) and never written from a stale
- * in-memory copy; the activation manifest is an immutable snapshot of what was activated.
+ * in-memory copy; the activation manifest is an immutable snapshot of what was activated. Ask
+ * activationMembers, not the manifest, which steps an activation still has.
  *
  * This module deliberately depends only on the database, the reservation primitives and the shared
  * task helpers, never on the inventory or task services. That keeps it importable from both sides:
@@ -15,6 +16,7 @@ import { isOpenStepState, isTerminalStepState } from '../../../schemas/tasks/enu
 import { couchDB, isCouchConflict } from '../../database/couchdb'
 import type {
   TaskActivationDocument,
+  TaskActivationManifestEntry,
   TaskInventoryStepPayload,
   TaskStepDocument,
   TaskStepOutcome,
@@ -23,6 +25,7 @@ import type {
 } from '../../../types/productivity'
 import {
   ReservationResourceMissingError,
+  isReservationConflict,
   releaseParentClaimsForStep,
   releaseTargetHold
 } from '../inventory/reservations.server'
@@ -84,6 +87,25 @@ export function orderStepsByDependency(stepIds: string[], stepById: Map<string, 
   return ordered
 }
 
+/*
+ * The manifest entries of the steps that still belong to an activation. A step released by a
+ * cancellation stays in the manifest as a record, but its state is no longer this activation's
+ * business: another activation may hold it by now.
+ */
+export function activationMembers(
+  activation: Pick<TaskActivationDocument, 'manifest' | 'releasedStepIds'>
+): TaskActivationManifestEntry[] {
+  const released = new Set(activation.releasedStepIds)
+  return activation.manifest.filter(entry => !released.has(entry.stepId))
+}
+
+export function isActivationMember(
+  activation: Pick<TaskActivationDocument, 'manifest' | 'releasedStepIds'>,
+  stepId: string
+): boolean {
+  return activationMembers(activation).some(entry => entry.stepId === stepId)
+}
+
 /* The payload frozen into the activation for this step (falls back to the step for safety). */
 export function executablePayload(activation: TaskActivationDocument, step: TaskStepDocument): TaskStepPayload {
   return activation.manifest.find(entry => entry.stepId === step.stepId)?.snapshot ?? step.payload
@@ -112,6 +134,34 @@ export async function writeStepOutcome(
   throw new TaskConflictError('The step was modified concurrently during execution.')
 }
 
+/*
+ * Return a step to the checklist as it was planned, with no outcome, retrying once on a concurrent
+ * edit.
+ */
+export async function writeStepReleased(step: TaskStepDocument, payload: TaskStepPayload): Promise<TaskStepDocument> {
+  let current = step
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const updated: TaskStepDocument = {
+      ...current,
+      state: 'planned',
+      payload,
+      outcome: null,
+      updatedAt: new Date().toISOString()
+    }
+    try {
+      const result = await couchDB.updateDocument(current._id, updated, current._rev!)
+      return { ...updated, _id: result.id, _rev: result.rev }
+    }
+    catch (error) {
+      if (!isCouchConflict(error)) throw error
+      const fresh = await couchDB.getDocument<TaskStepDocument>(current._id)
+      if (!fresh) throw new TaskConflictError('The step was removed during cancellation.')
+      current = fresh
+    }
+  }
+  throw new TaskConflictError('The step was modified concurrently during cancellation.')
+}
+
 /* Run a hold release, treating a resource that no longer exists as already released. */
 async function releaseIgnoringMissing(release: () => Promise<unknown>): Promise<void> {
   try {
@@ -124,7 +174,8 @@ async function releaseIgnoringMissing(release: () => Promise<unknown>): Promise<
 
 /*
  * Idempotently release an inventory step's destination claim and its share of the target hold. A
- * target or destination that has since been deleted carries no hold any more and is skipped.
+ * target or destination that has since been deleted carries no hold any more and is skipped, and so
+ * is a target another activation holds by now: a repeated release has nothing of its own left there.
  */
 export async function releaseStepHolds(
   payload: TaskInventoryStepPayload,
@@ -138,18 +189,23 @@ export async function releaseStepHolds(
       releaseParentClaimsForStep(payload.destination.parent.ref.id, { activationId, stepId })
     )
   }
-  await releaseIgnoringMissing(() =>
-    releaseTargetHold(payload.target.ref.id, { activationId, stepId, generation, operationId })
-  )
+  try {
+    await releaseIgnoringMissing(() =>
+      releaseTargetHold(payload.target.ref.id, { activationId, stepId, generation, operationId })
+    )
+  }
+  catch (error) {
+    if (!isReservationConflict(error)) throw error
+  }
 }
 
 /*
- * Recompute an activation's state from its step documents. Always starts from a fresh read of the
- * activation and its steps, so callers can never write back a stale copy. Marks the reservation
- * claims of terminal steps released and:
+ * Recompute an activation's state from the step documents of its members. Always starts from a fresh
+ * read of the activation and its steps, so callers can never write back a stale copy. Marks the
+ * reservation claims of terminal and released steps released and:
  *  - keeps `cancelled` once set;
  *  - is `needs_reconciliation` while any step is in that state;
- *  - becomes `finished` when every manifest step is terminal (`cancelled` when all were cancelled,
+ *  - becomes `finished` when every member step is terminal (`cancelled` when all were cancelled,
  *    or when `abandon` marks an explicit cancellation of the whole activation);
  *  - otherwise stays (or returns to) `active`.
  */
@@ -163,13 +219,15 @@ export async function refreshActivationState(
     const steps = await loadStepsForTask(current.task.id)
     const stateById = new Map(steps.map(s => [s.stepId, s.state]))
     // A step document that no longer exists holds nothing and counts as cancelled.
-    const states: TaskStepState[] = current.manifest.map(entry => stateById.get(entry.stepId) ?? 'cancelled')
-    const terminalIds = new Set(
-      current.manifest.filter((_, index) => isTerminalStepState(states[index]!)).map(entry => entry.stepId)
-    )
+    const members = activationMembers(current)
+    const states: TaskStepState[] = members.map(entry => stateById.get(entry.stepId) ?? 'cancelled')
+    const settledIds = new Set([
+      ...(current.releasedStepIds ?? []),
+      ...members.filter((_, index) => isTerminalStepState(states[index]!)).map(entry => entry.stepId)
+    ])
 
     const reservationManifest = current.reservationManifest.map(claim =>
-      terminalIds.has(claim.stepId) && claim.state !== 'released' ? { ...claim, state: 'released' as const } : claim
+      settledIds.has(claim.stepId) && claim.state !== 'released' ? { ...claim, state: 'released' as const } : claim
     )
     const claimsChanged = reservationManifest.some((claim, index) => claim !== current.reservationManifest[index])
 

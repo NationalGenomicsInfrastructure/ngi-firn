@@ -92,7 +92,7 @@ The executor or the task owner can cancel an activation. This requires a reason,
 
 | Answer | What happens to the step |
 |---|---|
-| No | It becomes `cancelled` and its reservation is released. This is final. |
+| No | Unless Firn already recorded its inventory change (a confirmation that failed part way), which sends it to reconciliation instead: its reservation is released and it returns to `planned`, as it was before activation (a cell picked by activation is dropped). It leaves the activation and can be activated again. |
 | Yes | It becomes `needs_reconciliation` and stays reserved. |
 
 Reconciliation settles the second group. For each step, the executor or owner chooses `completed`, which applies the inventory action then, or `skipped`, which leaves the inventory alone. Either way the reservation is released. If the inventory action fails, the step stays in reconciliation.
@@ -106,11 +106,11 @@ The executor of an `active` activation can pass it to the owner or a responsible
 | State | Meaning | Next |
 |---|---|---|
 | `planned` | Written down, nothing reserved | `held` by activation, or `cancelled` if its inventory or a prerequisite's is deleted |
-| `held` | Part of an active activation | `completed`, `skipped`, `cancelled` or `needs_reconciliation` |
-| `needs_reconciliation` | Declared done during cancellation, not yet recorded | `completed`, `skipped`, or `cancelled` if its inventory is deleted |
+| `held` | Part of an active activation | `completed`, `skipped`, `needs_reconciliation`, back to `planned` if its activation is cancelled before it is carried out, or `cancelled` if its inventory is deleted |
+| `needs_reconciliation` | Declared done during cancellation, not yet recorded | `completed`, `skipped`, back to `planned` if a repeated cancellation declares it not done, or `cancelled` if its inventory is deleted |
 | `completed` | Confirmed | Final |
 | `skipped` | Deliberately not done | Final |
-| `cancelled` | Abandoned with its activation, or its inventory was deleted | Final |
+| `cancelled` | Its inventory, or that of a prerequisite, was deleted | Final |
 
 A resolved step cannot be returned to `planned`. To redo the work, the owner adds a new step and points any planned step that depended on the old one at the new one. Only planned steps can be edited or removed, and a step that others depend on cannot be removed until those dependencies are changed. A completed, cancelled or archived task allows no step changes at all: no adding, editing, removing or reordering.
 
