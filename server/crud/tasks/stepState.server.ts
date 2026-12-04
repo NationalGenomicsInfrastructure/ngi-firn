@@ -106,6 +106,41 @@ export function isActivationMember(
   return activationMembers(activation).some(entry => entry.stepId === stepId)
 }
 
+/* The step states that still hold protections and can therefore be cancelled or reconciled. */
+export function isLiveStepState(state: TaskStepDocument['state']): boolean {
+  return state === 'held' || state === 'executing' || state === 'needs_reconciliation'
+}
+
+/*
+ * The first prerequisite of a step within its activation that is not done, or null. A skipped
+ * prerequisite was never physically performed, so it counts as not done. Prerequisites outside the
+ * activation were completed when it was activated. The whole manifest on purpose, not just the
+ * members: a prerequisite released by an interrupted cancellation has not been shown to be done.
+ */
+export function unmetPrerequisite(
+  step: Pick<TaskStepDocument, 'dependsOn'>,
+  activation: Pick<TaskActivationDocument, 'manifest'>,
+  isDone: (stepId: string) => boolean
+): string | null {
+  return step.dependsOn.find(depId => activation.manifest.some(e => e.stepId === depId) && !isDone(depId)) ?? null
+}
+
+/*
+ * Steps an activation recorded as released but that are still held on its behalf: an earlier
+ * cancellation was interrupted. A step another activation holds by now is not its own any more.
+ */
+export async function unfinishedReleases(
+  activation: TaskActivationDocument,
+  stepById: Map<string, TaskStepDocument>
+): Promise<TaskStepDocument[]> {
+  const stillLive = (activation.releasedStepIds ?? [])
+    .map(stepId => stepById.get(stepId))
+    .filter((s): s is TaskStepDocument => !!s && isLiveStepState(s.state))
+  if (stillLive.length === 0) return []
+  const others = (await loadActivationsForTask(activation.task.id)).filter(other => other._id !== activation._id)
+  return stillLive.filter(step => !others.some(other => isActivationMember(other, step.stepId)))
+}
+
 /* The payload frozen into the activation for this step (falls back to the step for safety). */
 export function executablePayload(activation: TaskActivationDocument, step: TaskStepDocument): TaskStepPayload {
   return activation.manifest.find(entry => entry.stepId === step.stepId)?.snapshot ?? step.payload

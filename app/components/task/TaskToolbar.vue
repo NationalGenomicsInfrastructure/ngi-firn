@@ -20,9 +20,11 @@ const props = defineProps<{
 const actions = computed(() => props.task.actions)
 const hasActions = computed(() => Object.keys(actions.value).length > 0)
 /* Why offered actions are refused for now; several may share a reason. */
-const blockedReasons = computed(() =>
-  [...new Set(Object.values(actions.value).flatMap(action => action.blockedReason ?? []))]
-)
+const blockedReasons = computed(() => {
+  // `activate` has no button here yet, so its reason would explain nothing.
+  const shown = Object.entries(actions.value).filter(([name]) => name !== 'activate')
+  return [...new Set(shown.flatMap(([, action]) => action.blockedReason ?? []))]
+})
 
 const { mutateAsync: publishAsync, isLoading: isPublishing } = publishTask()
 const { mutateAsync: claimAsync, isLoading: isClaiming } = claimTask()

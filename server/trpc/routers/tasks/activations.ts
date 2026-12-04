@@ -8,12 +8,13 @@
  * QUERIES:
  * list - Every activation of a task
  * get - One activation by activationId
+ * listMine - The caller's unfinished activations across all tasks
  * preview - What activating a selection would do, with every issue and its resolutions; writes nothing
  *
  * MUTATIONS:
  * activate - Freeze selected planned steps and acquire their inventory holds
  * confirmStep / skipStep - Record a held step as performed / deliberately not performed
- * confirmBatch - Confirm several held steps in dependency order
+ * record - Record several held steps as done or skipped in one call
  * cancel - Abandon an activation, declaring per step what physically happened
  * handover - Pass an activation to another responsible colleague
  * reconcile - Resolve a needs_reconciliation activation step by step
@@ -27,14 +28,20 @@ import {
   activateStepsSchema,
   activationByIdSchema,
   cancelActivationSchema,
-  confirmBatchSchema,
   confirmStepSchema,
   handoverSchema,
   previewActivationSchema,
   reconcileSchema,
+  recordOutcomesSchema,
   skipStepSchema
 } from '~~/schemas/tasks/execution'
-import type { DisplayTaskActivation, DisplayTaskActivationPreview, DisplayTaskBatchResult, DisplayTaskStep } from '~~/types/productivity'
+import type {
+  DisplayMyTaskActivation,
+  DisplayTaskActivation,
+  DisplayTaskActivationPreview,
+  DisplayTaskRecordResult,
+  DisplayTaskStep
+} from '~~/types/productivity'
 
 async function activationService() {
   return (await import('../../../crud/tasks/activation.server')).TaskActivationService
@@ -64,6 +71,11 @@ export const taskActivationsRouter = createTRPCRouter({
       return (await activationService()).getActivation(ctx.firnUser, input.taskSlug, input.activationId)
     }),
 
+  listMine: taskProcedure
+    .query(async ({ ctx }): Promise<DisplayMyTaskActivation[]> => {
+      return (await activationService()).listMine(ctx.firnUser)
+    }),
+
   preview: taskProcedure
     .input(withTaskSlug(previewActivationSchema))
     .query(async ({ input: { taskSlug, ...body }, ctx }): Promise<DisplayTaskActivationPreview> => {
@@ -90,10 +102,10 @@ export const taskActivationsRouter = createTRPCRouter({
       return (await executionService()).skipStep(ctx.firnUser, taskSlug, body)
     }),
 
-  confirmBatch: taskProcedure
-    .input(withTaskSlug(confirmBatchSchema))
-    .mutation(async ({ input: { taskSlug, ...body }, ctx }): Promise<DisplayTaskBatchResult> => {
-      return (await executionService()).confirmBatch(ctx.firnUser, taskSlug, body)
+  record: taskProcedure
+    .input(withTaskSlug(recordOutcomesSchema))
+    .mutation(async ({ input: { taskSlug, ...body }, ctx }): Promise<DisplayTaskRecordResult> => {
+      return (await executionService()).recordOutcomes(ctx.firnUser, taskSlug, body)
     }),
 
   // Recovery

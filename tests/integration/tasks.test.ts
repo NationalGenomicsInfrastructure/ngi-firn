@@ -284,7 +284,7 @@ describe('Membership rules', () => {
     const forOwner = await TaskService.getDisplayTask(owner, task.slug)
     const forStranger = await TaskService.getDisplayTask(stranger, task.slug)
 
-    expect(Object.keys(forOwner.actions).sort()).toEqual(['archive', 'cancel', 'planSteps', 'setSharing'])
+    expect(Object.keys(forOwner.actions).sort()).toEqual(['activate', 'archive', 'cancel', 'planSteps', 'setSharing'])
     expect(Object.keys(forStranger.actions)).toEqual(['claim'])
   })
 })

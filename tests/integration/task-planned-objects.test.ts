@@ -13,7 +13,6 @@ import { ItemService } from '../../server/crud/inventory/items.server'
 import { TaskService } from '../../server/crud/tasks/tasks.server'
 import { TaskStepService } from '../../server/crud/tasks/steps.server'
 import { TaskActivationService } from '../../server/crud/tasks/activation.server'
-import { TaskExecutionService } from '../../server/crud/tasks/execution.server'
 import { addNewObject, planningMoveTargets } from '../../server/crud/tasks/plannedObjects.server'
 import { operationDocId } from '../../server/crud/tasks/operations.server'
 import { TaskConflictError, TaskValidationError } from '../../server/crud/tasks/common'
@@ -23,6 +22,7 @@ import type { Container, InventoryItem, StorageEquipment } from '../../types/inv
 import type { TaskStepDocument } from '../../types/productivity'
 import type { FirnUser } from '../../types/auth'
 import { cleanupFixture, setupBaseFixture } from './fixtures'
+import { recordAllDone } from './task-helpers'
 
 const createdIds: string[] = []
 const createdTaskIds: string[] = []
@@ -267,7 +267,7 @@ describe('a planned container as a destination', () => {
       stepIds: [placeVial.stepId, move!.stepId], operationId
     })
     expect(activation.steps).toHaveLength(3)
-    const result = await TaskExecutionService.confirmBatch(owner, task.slug, {
+    const result = await recordAllDone(owner, task.slug, {
       activationId: activation.activationId, operationId: opId(), source: 'online'
     })
 

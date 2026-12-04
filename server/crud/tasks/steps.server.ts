@@ -15,10 +15,11 @@ import { DateTime } from 'luxon'
 
 import { couchDB, generateCouchDocId } from '../../database/couchdb'
 import type { FirnUser } from '../../../types/auth'
-import type { SerializedEntityRef } from '../../../types/inventory'
+import type { Container, InventoryItem, Room, SerializedEntityRef, StorageEquipment } from '../../../types/inventory'
 import type {
   DisplayTaskInventoryObjectRef,
   DisplayTaskStep,
+  DisplayTaskTargetLocation,
   DisplayTaskStepPayload,
   TaskDocument,
   TaskInventoryObjectRef,
@@ -361,7 +362,11 @@ export const TaskStepService = {
   async toDisplayStep(step: TaskStepDocument): Promise<DisplayTaskStep> {
     // While a step is still open its objects may be renamed or moved (a reservation never blocks
     // that), so names and paths are resolved live. A resolved step keeps what was recorded.
-    const payload = projectPayload(isOpenStepState(step.state) ? await withLiveRefs(step.payload) : step.payload)
+    const open = isOpenStepState(step.state)
+    const payload = projectPayload(
+      open ? await withLiveRefs(step.payload) : step.payload,
+      open && step.payload.kind === 'inventory' ? await currentLocation(step.payload.target.ref.id) : null
+    )
     let outcome: DisplayTaskStep['outcome'] = null
     if (step.outcome) {
       const performedBy = step.outcome.performedBy
@@ -384,6 +389,7 @@ export const TaskStepService = {
       payload,
       state: step.state,
       definitionVersion: step.definitionVersion,
+      followUpOf: step.followUpOf ?? null,
       outcome,
       createdAt: step.createdAt,
       updatedAt: step.updatedAt
@@ -407,6 +413,18 @@ function displayStepsWithActions(
   })))
 }
 
+/* Where an object sits right now: its parent and, in a grid, its cell. Null once it is gone. */
+async function currentLocation(documentId: string): Promise<DisplayTaskTargetLocation | null> {
+  const doc = await couchDB.getDocument<Container | InventoryItem>(documentId)
+  if (!doc) return null
+  const position = doc.type === 'inventoryItem' ? doc.position : doc.positionParent
+  const parent = doc.parent?.id ? await couchDB.getDocument<Container | StorageEquipment | Room>(doc.parent.id) : null
+  return {
+    parent: parent ? { slug: parent.slug, name: parent.name, kind: inventoryKind(parent.type) } : null,
+    slot: position ? position.label ?? deriveGridLabel(position.row, position.column, position.level) : null
+  }
+}
+
 /* A step payload with its inventory references refreshed from the current inventory. */
 async function withLiveRefs(payload: TaskStepPayload): Promise<TaskStepPayload> {
   if (payload.kind !== 'inventory') return payload
@@ -426,7 +444,7 @@ function objectRefToStub(ref: TaskInventoryObjectRef, kind: SerializedEntityRef[
 }
 
 /* Project a stored step payload into its client-safe display form. */
-function projectPayload(payload: TaskStepPayload): DisplayTaskStepPayload {
+function projectPayload(payload: TaskStepPayload, targetLocation: DisplayTaskTargetLocation | null): DisplayTaskStepPayload {
   if (payload.kind === 'text') {
     return {
       kind: 'text',
@@ -451,7 +469,8 @@ function projectPayload(payload: TaskStepPayload): DisplayTaskStepPayload {
     target: objectRefToStub(payload.target, targetKind),
     destination,
     expectedStatus: payload.expectedStatus,
-    notes: payload.notes
+    notes: payload.notes,
+    targetLocation
   }
 }
 

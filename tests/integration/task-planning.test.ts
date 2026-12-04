@@ -20,6 +20,7 @@ import { stepTexts, toStepPayloadInput } from '../../app/utils/tasks/steps'
 import type { Container, InventoryItem } from '../../types/inventory'
 import type { FirnUser } from '../../types/auth'
 import { cleanupFixture, setupBaseFixture } from './fixtures'
+import { recordAllDone } from './task-helpers'
 
 const createdIds: string[] = []
 const createdTaskIds: string[] = []
@@ -199,7 +200,7 @@ describe('Consignment steps', () => {
     const activation = await activate(slug, [send!.stepId])
     expect(activation.steps.map(step => step.stepId).sort()).toEqual(steps.map(step => step.stepId).sort())
 
-    const everything = await TaskExecutionService.confirmBatch(owner, slug, {
+    const everything = await recordAllDone(owner, slug, {
       activationId: activation.activationId, operationId: opId(), source: 'online'
     })
     expect(everything.results.map(result => result.stepId)).toEqual([send!.stepId])

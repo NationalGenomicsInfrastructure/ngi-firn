@@ -47,6 +47,9 @@
     "activations_by_task": {
       "map": "function (doc) { if (doc.type === 'taskActivation' && doc.task && doc.task.id) { emit([doc.task.id, doc.state], null); } }"
     },
+    "activations_by_executor": {
+      "map": "function (doc) { if (doc.type === 'taskActivation' && doc.executor && (doc.state === 'active' || doc.state === 'needs_reconciliation')) { emit(doc.executor.id, null); } }"
+    },
     "reminders_by_item": {
       "map": "function (doc) { if (doc.type === 'expiryReminder' && doc.item && doc.item.id) { emit(doc.item.id, null); } }"
     },

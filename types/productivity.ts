@@ -5,12 +5,13 @@ import type { InventoryStatusType } from '../schemas/inventory/metadata'
 import type {
   DisplayTaskViewerRole,
   TaskAction,
+  TaskActivationAction,
   TaskStepAction,
   TaskActivationInclusion,
   TaskActivationIssueKind,
   TaskActivationResolution,
   TaskActivationState,
-  TaskBatchStepStatus,
+  TaskRecordStepStatus,
   TaskExecutionSource,
   TaskImportance,
   TaskInventoryAction,
@@ -81,11 +82,12 @@ export type DisplayTaskActor
 export type {
   DisplayTaskViewerRole,
   TaskAction,
+  TaskActivationAction,
   TaskActivationInclusion,
   TaskActivationIssueKind,
   TaskActivationResolution,
   TaskActivationState,
-  TaskBatchStepStatus,
+  TaskRecordStepStatus,
   TaskExecutionSource,
   TaskImportance,
   TaskInventoryAction,
@@ -409,6 +411,7 @@ export type TaskOperationKind
     | 'handover'
     | 'cancel'
     | 'reconcile'
+    | 'record'
     | 'addNewObject'
 
 /*
@@ -509,6 +512,14 @@ export type DisplayTaskInventoryStepPayload = {
   destination: DisplayTaskInventoryDestination | null
   expectedStatus: InventoryStatusType | null
   notes: string | null
+  /* Where the target sits right now, to fetch it from. Null once the step is resolved. */
+  targetLocation: DisplayTaskTargetLocation | null
+}
+
+/* The container or equipment an object is in, and its grid cell there. */
+export interface DisplayTaskTargetLocation {
+  parent: SerializedEntityRef | null
+  slot: string | null
 }
 
 /* Client-safe free-text step payload. */
@@ -540,6 +551,8 @@ export interface DisplayTaskStep {
   payload: DisplayTaskStepPayload
   state: TaskStepState
   definitionVersion: number
+  /* The step this one follows up (a receipt to-do); it is only recorded when someone says so. */
+  followUpOf: string | null
   outcome: DisplayTaskStepOutcome | null
   /*
    * What the requesting user may do with the step. Absent means nothing is offered, as in the
@@ -552,6 +565,18 @@ export interface DisplayTaskStep {
 
 /* Only the offered actions are present. Decided by the server (server/auth/taskPolicy.ts). */
 export type TaskStepAllowedActions = Partial<Record<TaskStepAction, TaskActionState>>
+
+/* Only the offered actions are present. Decided by the server (server/auth/taskPolicy.ts). */
+export type TaskActivationAllowedActions = Partial<Record<TaskActivationAction, TaskActionState>>
+
+/* One of the requesting user's live activations, with enough of its task to list it. */
+export interface DisplayMyTaskActivation extends DisplayTaskActivation {
+  task: {
+    title: string
+    importance: TaskImportance
+    dueDate: string | null
+  }
+}
 
 /* An action the requesting user is offered on a task. */
 export interface TaskActionState {
@@ -606,6 +631,8 @@ export interface DisplayTaskActivation {
   steps: DisplayTaskStep[]
   /* Steps a cancellation returned to `planned`; read their state from the task's step list. */
   releasedStepIds: string[]
+  /* What the requesting user may do with the activation (server/auth/taskPolicy.ts). */
+  actions: TaskActivationAllowedActions
   createdAt: string
   updatedAt: string
   finishedAt: string | null
@@ -642,17 +669,17 @@ export interface DisplayTaskActivationPreview {
   activatable: boolean
 }
 
-export interface DisplayTaskBatchStepResult {
+/* What became of each outcome of a recording, and the activation afterwards. */
+export interface DisplayTaskRecordStepResult {
   stepId: string
-  status: TaskBatchStepStatus
+  status: TaskRecordStepStatus
   message: string | null
 }
 
-/* Result of a batch confirmation: per-step outcomes plus the refreshed activation projection. */
-export interface DisplayTaskBatchResult {
+export interface DisplayTaskRecordResult {
   activationId: string
   taskSlug: string
-  results: DisplayTaskBatchStepResult[]
+  results: DisplayTaskRecordStepResult[]
   activation: DisplayTaskActivation
 }
 

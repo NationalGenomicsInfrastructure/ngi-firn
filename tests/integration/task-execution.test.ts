@@ -32,6 +32,7 @@ import type { Container, InventoryItem, StorageEquipment } from '../../types/inv
 import type { FirnUser } from '../../types/auth'
 import type { StepPayloadInput } from '../../schemas/tasks/steps'
 import { cleanupFixture, setupBaseFixture } from './fixtures'
+import { recordAllDone } from './task-helpers'
 
 const createdIds: string[] = []
 const createdTaskIds: string[] = []
@@ -244,49 +245,73 @@ describe('skipping', () => {
   })
 })
 
-describe('batch confirmation', () => {
-  it('confirms steps in dependency order and reports per-step dispositions', async () => {
-    const first = await makeVial('BCTEST Batch First')
-    const second = await makeVial('BCTEST Batch Second')
-    const { slug, steps, activationId } = await makeActiveTask(
-      'BCTEST Batch order',
-      [checkoutStep(first), checkoutStep(second)],
-      async (taskSlug, created) => {
-        // Second depends on first, so the batch must confirm first before second.
-        await TaskStepService.setDependencies(owner, taskSlug, created[1]!.stepId, [created[0]!.stepId])
-      }
-    )
+describe('recording', () => {
+  const done = (stepId: string) => ({ stepId, result: 'completed' as const })
+  const skipped = (stepId: string) => ({ stepId, result: 'skipped' as const })
+  const record = (slug: string, activationId: string, outcomes: ReturnType<typeof done | typeof skipped>[], actor: FirnUser = owner) =>
+    TaskExecutionService.recordOutcomes(actor, slug, { activationId, operationId: opId('record'), source: 'scanner', outcomes })
 
-    const result = await TaskExecutionService.confirmBatch(owner, slug, {
-      activationId, operationId: opId('batch'), source: 'online'
+  /* Three checkouts, the second depending on the first. */
+  async function makeChain(title: string) {
+    const vials = [await makeVial(`${title} A`), await makeVial(`${title} B`), await makeVial(`${title} C`)]
+    const active = await makeActiveTask(title, vials.map(checkoutStep), async (taskSlug, created) => {
+      await TaskStepService.setDependencies(owner, taskSlug, created[1]!.stepId, [created[0]!.stepId])
     })
-    const order = result.results.map(r => r.stepId)
-    expect(order).toEqual([steps[0]!.stepId, steps[1]!.stepId])
-    expect(result.results.every(r => r.status === 'completed')).toBe(true)
+    return { ...active, vials, ids: active.steps.map(step => step.stepId) }
+  }
+
+  it('applies done and skipped in one call and leaves unlisted steps held', async () => {
+    const { slug, ids, vials, activationId } = await makeChain('BCTEST Record mixed')
+
+    const result = await record(slug, activationId, [done(ids[1]!), done(ids[0]!)])
+    expect(result.results.map(r => [r.stepId, r.status])).toEqual([[ids[0], 'completed'], [ids[1], 'completed']])
+    expect(result.activation.state).toBe('active')
+    expect(result.activation.steps.map(step => step.state)).toEqual(['completed', 'completed', 'held'])
+    expect((await ItemService.getItemBySlug(vials[0]!.slug))?.status).toBe('in_use')
+
+    const rest = await record(slug, activationId, [skipped(ids[2]!)])
+    expect(rest.results).toMatchObject([{ status: 'skipped' }])
+    expect(rest.activation.state).toBe('finished')
+    expect((await ItemService.getItemBySlug(vials[2]!.slug))?.status).toBe('available')
   })
 
-  it('blocks a step whose prerequisite was skipped, without aborting the batch', async () => {
-    const lead = await makeVial('BCTEST Batch Lead')
-    const follow = await makeVial('BCTEST Batch Follow')
-    const { slug, steps, activationId } = await makeActiveTask(
-      'BCTEST Batch blocked',
-      [checkoutStep(lead), checkoutStep(follow)],
-      async (taskSlug, created) => {
-        await TaskStepService.setDependencies(owner, taskSlug, created[1]!.stepId, [created[0]!.stepId])
-      }
-    )
+  it('refuses, writing nothing, a step recorded as done without its prerequisite', async () => {
+    const { slug, ids, taskId, activationId } = await makeChain('BCTEST Record refused')
+    const revs = async () => (await TaskService.getStepsForTask(taskId)).map(step => step._rev)
+    const before = await revs()
 
-    // Skip the prerequisite: a skipped step is never treated as physically completed.
-    await TaskExecutionService.skipStep(owner, slug, {
-      stepId: steps[0]!.stepId, activationId, operationId: opId('batch-skip'), source: 'online'
-    })
+    for (const outcomes of [[done(ids[2]!), done(ids[1]!)], [done(ids[2]!), skipped(ids[0]!), done(ids[1]!)]]) {
+      await expect(record(slug, activationId, outcomes)).rejects.toThrow('is neither completed nor recorded as done')
+    }
+    await expect(record(slug, activationId, [done(ids[2]!), done('stp_foreign')])).rejects.toThrow('not part of this activation')
+    expect(await revs()).toEqual(before)
 
-    const result = await TaskExecutionService.confirmBatch(owner, slug, {
-      activationId, operationId: opId('batch2'), source: 'online'
+    const both = await record(slug, activationId, [skipped(ids[0]!), skipped(ids[1]!)])
+    expect(both.results.map(r => r.status)).toEqual(['skipped', 'skipped'])
+    // A prerequisite skipped earlier was never performed either.
+    expect((await findActivation(taskId, activationId))?.state).toBe('active')
+  })
+
+  it('reports an already resolved step instead of refusing the rest', async () => {
+    const { slug, ids, activationId } = await makeChain('BCTEST Record resolved')
+    await TaskExecutionService.skipStep(owner, slug, { stepId: ids[2]!, activationId, operationId: opId('early-skip'), source: 'online' })
+
+    const result = await record(slug, activationId, [done(ids[2]!), done(ids[0]!)])
+    expect(result.results.map(r => [r.stepId, r.status])).toEqual([[ids[0], 'completed'], [ids[2], 'already_resolved']])
+  })
+
+  it('belongs to the executor of an active activation', async () => {
+    const vial = await makeVial('BCTEST Record Access')
+    const { slug, steps, activationId } = await makeActiveTask('BCTEST Record access', [checkoutStep(vial)], async (taskSlug) => {
+      await TaskService.setSharing(owner, taskSlug, { responsibleFirnIds: [colleague.firnId] })
     })
-    const byStep = new Map(result.results.map(r => [r.stepId, r.status]))
-    expect(byStep.get(steps[0]!.stepId)).toBe('already_resolved')
-    expect(byStep.get(steps[1]!.stepId)).toBe('blocked')
+    await expect(record(slug, activationId, [done(steps[0]!.stepId)], colleague)).rejects.toBeInstanceOf(ForbiddenError)
+
+    await TaskRecoveryService.cancelActivation(owner, slug, {
+      activationId, operationId: opId('record-reconcile'), reason: 'By hand',
+      declarations: [{ stepId: steps[0]!.stepId, physicallyPerformed: true }]
+    })
+    await expect(record(slug, activationId, [done(steps[0]!.stepId)])).rejects.toThrow('needs_reconciliation')
   })
 })
 
@@ -315,25 +340,38 @@ describe('retries', () => {
     expect(replay.state).toBe('completed')
   })
 
-  it('replays a batch whose first response was lost after it finished the activation', async () => {
-    const vial = await makeVial('BCTEST Batch Replay')
-    const { slug, taskId, activationId } = await makeActiveTask('BCTEST Batch replay', [checkoutStep(vial)])
-    const request = { activationId, operationId: opId('batch-replay'), source: 'online' as const }
+  it('replays a recording whose first response was lost after it finished the activation', async () => {
+    const vial = await makeVial('BCTEST Record Replay')
+    const { slug, taskId, activationId } = await makeActiveTask('BCTEST Record replay', [checkoutStep(vial)])
+    const request = { activationId, operationId: opId('record-replay'), source: 'online' as const }
 
-    const first = await TaskExecutionService.confirmBatch(owner, slug, request)
+    const first = await recordAllDone(owner, slug, request)
     expect((await findActivation(taskId, activationId))?.state).toBe('finished')
 
-    const replay = await TaskExecutionService.confirmBatch(owner, slug, request)
+    const replay = await recordAllDone(owner, slug, request)
     expect(replay.results).toEqual(first.results)
   })
 
-  it('re-runs a partially failed batch without applying the committed action twice', async () => {
-    const vial = await makeVial('BCTEST Batch Partial')
-    const other = await makeVial('BCTEST Batch Partial Other')
+  it('re-runs a partially failed recording without applying the committed action twice', async () => {
+    const vial = await makeVial('BCTEST Record Partial')
+    const dependent = await makeVial('BCTEST Record Partial Dependent')
+    const left = await makeVial('BCTEST Record Partial Skipped')
     const { slug, steps, taskId, activationId } = await makeActiveTask(
-      'BCTEST Batch partial', [checkoutStep(vial), checkoutStep(other)]
+      'BCTEST Record partial', [checkoutStep(vial), checkoutStep(dependent), checkoutStep(left)],
+      async (taskSlug, created) => {
+        await TaskStepService.setDependencies(owner, taskSlug, created[1]!.stepId, [created[0]!.stepId])
+      }
     )
+    const ids = steps.map(step => step.stepId)
     const failing = steps[0]!
+    const request = {
+      activationId, operationId: opId('record-partial'), source: 'online' as const,
+      outcomes: [
+        { stepId: ids[0]!, result: 'completed' as const },
+        { stepId: ids[1]!, result: 'completed' as const },
+        { stepId: ids[2]!, result: 'skipped' as const }
+      ]
+    }
 
     // The checkout of the first vial commits, but recording the step outcome then fails.
     const original = couchDB.updateDocument.bind(couchDB)
@@ -343,23 +381,22 @@ describe('retries', () => {
       }
       return original(id, doc as never, rev)
     })
-    const firstOp = opId('batch-partial')
-    let first: Awaited<ReturnType<typeof TaskExecutionService.confirmBatch>>
+    let first: Awaited<ReturnType<typeof TaskExecutionService.recordOutcomes>>
     try {
-      first = await TaskExecutionService.confirmBatch(owner, slug, { activationId, operationId: firstOp, source: 'online' })
+      first = await TaskExecutionService.recordOutcomes(owner, slug, request)
     }
     finally {
       spy.mockRestore()
     }
-    const byStep = new Map(first.results.map(r => [r.stepId, r.status]))
-    expect(byStep.get(failing.stepId)).toBe('failed')
-    expect(byStep.get(steps[1]!.stepId)).toBe('completed')
+    expect(Object.fromEntries(first.results.map(r => [r.stepId, r.status])))
+      .toEqual({ [ids[0]!]: 'failed', [ids[1]!]: 'blocked', [ids[2]!]: 'skipped' })
     expect((await ItemService.getItemBySlug(vial.slug))?.status).toBe('in_use')
 
     // Retrying the SAME operation runs again (it is not a replay of the partial result) and finishes
-    // the step without checking the vial out a second time.
-    const retry = await TaskExecutionService.confirmBatch(owner, slug, { activationId, operationId: firstOp, source: 'online' })
-    expect(retry.results.find(r => r.stepId === failing.stepId)?.status).toBe('completed')
+    // the steps without checking the first vial out a second time.
+    const retry = await TaskExecutionService.recordOutcomes(owner, slug, request)
+    expect(Object.fromEntries(retry.results.map(r => [r.stepId, r.status])))
+      .toEqual({ [ids[0]!]: 'completed', [ids[1]!]: 'completed', [ids[2]!]: 'skipped' })
     const receipts = ((await ItemService.getItemBySlug(vial.slug))?.actionLog ?? [])
       .filter(entry => entry.linkedStepId === failing.stepId)
     expect(receipts).toHaveLength(1)

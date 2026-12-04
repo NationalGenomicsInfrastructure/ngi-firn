@@ -1,5 +1,5 @@
 /*
- * TaskExecutionService - per-step confirmation and skipping of an active activation's held work.
+ * TaskExecutionService - confirmation, skipping and recording of an active activation's held work.
  *
  * Confirming a step performs the stored physical action through the ordinary inventory services,
  * writing through the activation's own holds, then records a durable step outcome. Skipping records
@@ -17,8 +17,8 @@ import type { FirnUser } from '../../../types/auth'
 import type { Container, InventoryItem, StorageEquipment } from '../../../types/inventory'
 import type { TypedDocumentReference } from '../../../types/references'
 import type {
-  DisplayTaskBatchResult,
-  DisplayTaskBatchStepResult,
+  DisplayTaskRecordResult,
+  DisplayTaskRecordStepResult,
   DisplayTaskStep,
   TaskActivationDocument,
   TaskDocument,
@@ -29,11 +29,11 @@ import type {
   TaskStepResult
 } from '../../../types/productivity'
 import type {
-  ConfirmBatchSchemaInput,
   ConfirmStepSchemaInput,
+  RecordOutcomesSchemaInput,
   SkipStepSchemaInput
 } from '../../../schemas/tasks/execution'
-import { assertCanExecuteTask, assertIsActivationExecutor } from '../../auth/taskPolicy'
+import { assertCanExecuteTask, assertIsActivationExecutor, executionRefusal } from '../../auth/taskPolicy'
 import { type InventoryExecutionContext, consumeTargetHold } from '../inventory/reservations.server'
 import { ItemService } from '../inventory/items.server'
 import { ContainerService } from '../inventory/containers.server'
@@ -45,13 +45,14 @@ import { TaskNotFoundError, TaskValidationError } from './common'
 import { runOperation } from './operations.server'
 import { invalidateStepsForDeletedResource } from './invalidation.server'
 import {
-  activationMembers,
   executablePayload,
   hasDestination,
   isActivationMember,
+  isTerminalStepState,
   orderStepsByDependency,
   refreshActivationState,
   releaseStepHolds,
+  unmetPrerequisite,
   writeStepOutcome
 } from './stepState.server'
 
@@ -120,24 +121,16 @@ export const TaskExecutionService = {
   },
 
   /*
-   * Confirm a set of held steps (or every remaining held step) of one activation in dependency
-   * order, returning a per-step disposition. A step blocked by an unresolved prerequisite or an
-   * execution failure is reported and does not abort the rest of the batch. The task is never marked
-   * completed here. Each step is confirmed under a derived per-step operation id, so the physical
-   * work is independently idempotent and a retried batch never double-applies it.
+   * Record in one call what was done and what was skipped. A request that contradicts the
+   * prerequisites is refused as a whole before anything is written: every step recorded as done needs
+   * its prerequisites completed, or recorded as done with it. Skips are applied first, then the
+   * confirmations in dependency order. A step whose execution fails is reported and does not abort
+   * the rest; what depends on it is reported as blocked. Steps that are not listed stay held. Each
+   * step runs under a derived per-step operation id, so a retried recording never applies physical
+   * work twice.
    */
-  async confirmBatch(actor: FirnUser, taskSlug: string, input: ConfirmBatchSchemaInput): Promise<DisplayTaskBatchResult> {
-    const task = await TaskService.requireReadableTask(actor, taskSlug)
-    assertCanExecuteTask(task, actor)
-    assertTaskExecutable(task)
-    const activation = await findActivation(task._id, input.activationId)
-    if (!activation) throw new TaskNotFoundError()
-    // `finished` is accepted so a retried batch whose first response was lost (and which finished the
-    // activation) still reaches runOperation's replay; resolved steps are never executed again.
-    if (activation.state !== 'active' && activation.state !== 'finished') {
-      throw new TaskValidationError(`Activation is ${activation.state}; only an active activation can be executed.`)
-    }
-    assertIsActivationExecutor(activation, actor)
+  async recordOutcomes(actor: FirnUser, taskSlug: string, input: RecordOutcomesSchemaInput): Promise<DisplayTaskRecordResult> {
+    const { task, activation } = await loadActivationContext(actor, taskSlug, input.activationId)
 
     const taskRef: TypedDocumentReference<TaskDocument> = { db: 'firn', id: task._id, type: 'task' }
     const activationRef: TypedDocumentReference<TaskActivationDocument> = {
@@ -145,24 +138,50 @@ export const TaskExecutionService = {
       id: activation._id,
       type: 'taskActivation'
     }
-    const requested = input.stepIds ? [...input.stepIds].sort() : null
-    return runOperation<DisplayTaskBatchResult>({
+    return runOperation<DisplayTaskRecordResult>({
       operationId: input.operationId,
-      kind: 'confirm',
+      kind: 'record',
       task: taskRef,
       activation: activationRef,
-      payload: { taskId: task._id, activationId: activation.activationId, stepIds: requested, batch: true },
-      execute: () => confirmBatch(actor, task, activation.activationId, input),
-      // A batch in which a step failed is not done: the same operationId must run again, not replay.
-      isComplete: result => result.results.every(step => step.status !== 'failed')
+      payload: {
+        taskId: task._id,
+        activationId: activation.activationId,
+        source: input.source,
+        reportedAt: input.reportedAt ?? null,
+        outcomes: [...input.outcomes]
+          .sort((a, b) => a.stepId.localeCompare(b.stepId))
+          .map(({ stepId, result, notes }) => ({ stepId, result, notes: notes ?? null }))
+      },
+      execute: () => recordOutcomes(actor, task, activation.activationId, input),
+      // A recording in which a step failed is not done: the same operationId must run again.
+      isComplete: result => result.results.every(step => step.status !== 'failed' && step.status !== 'blocked')
     })
   }
 }
 
-/* Defence in depth: steps of a cancelled or archived task are never executed. */
-function assertTaskExecutable(task: TaskDocument): void {
-  if (task.status === 'cancelled') throw new TaskValidationError('This task was cancelled; its steps can no longer be executed.')
-  if (task.archivedAt) throw new TaskValidationError('This task is archived; its steps can no longer be executed.')
+/* Resolve and authorize the task and its activation before any mutation by its executor. */
+async function loadActivationContext(
+  actor: FirnUser,
+  taskSlug: string,
+  activationId: string
+): Promise<{ task: TaskDocument, activation: TaskActivationDocument }> {
+  const task = await TaskService.requireReadableTask(actor, taskSlug)
+  assertCanExecuteTask(task, actor)
+
+  const refusal = executionRefusal(task)
+  if (refusal) throw new TaskValidationError(refusal)
+
+  const activation = await findActivation(task._id, activationId)
+  if (!activation) throw new TaskNotFoundError()
+  if (activation.task.id !== task._id) throw new TaskValidationError('Activation does not belong to this task.')
+  // `finished` is accepted so an idempotent retry of the request that resolved the last step (which
+  // flips the activation to finished) can still reach runOperation's replay; the per-step state
+  // guards prevent any real re-execution.
+  if (activation.state !== 'active' && activation.state !== 'finished') {
+    throw new TaskValidationError(`Activation is ${activation.state}; only an active activation can be executed.`)
+  }
+  assertIsActivationExecutor(activation, actor)
+  return { task, activation }
 }
 
 interface ExecutionContext {
@@ -177,21 +196,7 @@ async function loadExecutionContext(
   taskSlug: string,
   input: StepExecutionInputBase
 ): Promise<ExecutionContext> {
-  const task = await TaskService.requireReadableTask(actor, taskSlug)
-  assertCanExecuteTask(task, actor)
-
-  assertTaskExecutable(task)
-
-  const activation = await findActivation(task._id, input.activationId)
-  if (!activation) throw new TaskNotFoundError()
-  if (activation.task.id !== task._id) throw new TaskValidationError('Activation does not belong to this task.')
-  // `finished` is accepted so an idempotent retry of the last step of an activation (which flips it
-  // to finished) can still reach runOperation's replay; the per-step state guard below prevents any
-  // real re-execution.
-  if (activation.state !== 'active' && activation.state !== 'finished') {
-    throw new TaskValidationError(`Activation is ${activation.state}; only an active activation can be executed.`)
-  }
-  assertIsActivationExecutor(activation, actor)
+  const { task, activation } = await loadActivationContext(actor, taskSlug, input.activationId)
 
   const steps = await TaskService.getStepsForTask(task._id)
   const step = steps.find(s => s.stepId === input.stepId)
@@ -316,96 +321,108 @@ async function skip(
   return TaskStepService.toDisplayStep(updatedStep)
 }
 
-/* Core batch confirmation: confirm each targeted held step in dependency order, collecting results. */
-async function confirmBatch(
+/* Core recording: check the outcomes against the prerequisites, then apply them one by one. */
+async function recordOutcomes(
   actor: FirnUser,
   task: TaskDocument,
   activationId: string,
-  input: ConfirmBatchSchemaInput
-): Promise<DisplayTaskBatchResult> {
-  const results: DisplayTaskBatchStepResult[] = []
-  const requested = input.stepIds ? new Set(input.stepIds) : null
-
-  // Re-read the activation each iteration so dependency checks see prior confirmations.
+  input: RecordOutcomesSchemaInput
+): Promise<DisplayTaskRecordResult> {
+  // Re-read the activation after each step so dependency checks see prior outcomes.
   let activation = await findActivation(task._id, activationId)
   if (!activation) throw new TaskNotFoundError()
 
   const steps = await TaskService.getStepsForTask(task._id)
   const stepById = new Map(steps.map(s => [s.stepId, s]))
-  const manifestIds = new Set(activation.manifest.map(e => e.stepId))
-  const targetIds = orderStepsByDependency(
-    activationMembers(activation)
-      .map(e => e.stepId)
-      // A follow-up (e.g. confirming a receipt) is only done when someone says so, so confirming
-      // "everything" leaves it open.
-      .filter(id => requested ? requested.has(id) : !stepById.get(id)?.followUpOf),
-    stepById
-  )
+  assertOutcomesConsistent(activation, input.outcomes, stepById)
 
-  for (const stepId of targetIds) {
+  const outcomeById = new Map(input.outcomes.map(outcome => [outcome.stepId, outcome]))
+  const ordered = orderStepsByDependency([...outcomeById.keys()], stepById).map(stepId => outcomeById.get(stepId)!)
+  // Skips first: they cannot fail for want of a prerequisite, and give up reservations early.
+  ordered.sort((a, b) => Number(a.result === 'completed') - Number(b.result === 'completed'))
+
+  const results: DisplayTaskRecordStepResult[] = []
+  for (const { stepId, result, notes } of ordered) {
+    const report = (status: DisplayTaskRecordStepResult['status'], message: string | null = null) =>
+      results.push({ stepId, status, message })
     const step = stepById.get(stepId)
     if (!step) {
-      results.push({ stepId, status: 'failed', message: 'Step no longer exists.' })
+      report('failed', 'Step no longer exists.')
       continue
     }
-    if (step.state === 'completed' || step.state === 'skipped' || step.state === 'cancelled') {
-      results.push({ stepId, status: 'already_resolved', message: null })
+    // Derived, deterministic per-step id: it marks what an earlier attempt of this request did.
+    const operationId = `${input.operationId}:${stepId}`
+    if (isTerminalStepState(step.state)) {
+      if (step.outcome?.operationId === operationId) report(result)
+      else report('already_resolved', `Step is ${step.state}.`)
       continue
     }
-    const blockedBy = firstUnresolvedDependency(step, manifestIds, stepById)
-    if (blockedBy) {
-      results.push({ stepId, status: 'blocked', message: `Waiting on prerequisite ${blockedBy}.` })
-      continue
+    if (result === 'completed') {
+      const blockedBy = unmetPrerequisite(step, activation, id => stepById.get(id)?.state === 'completed')
+      if (blockedBy) {
+        report('blocked', `Waiting on prerequisite ${blockedBy}.`)
+        continue
+      }
     }
 
     const stepInput: ConfirmStepSchemaInput = {
       stepId,
       activationId,
-      // Derived, deterministic per-step id: idempotent across batch retries via the action receipt.
-      operationId: `${input.operationId}:${stepId}`,
+      operationId,
       source: input.source,
       reportedAt: input.reportedAt ?? null,
-      notes: null
+      notes: notes ?? null
     }
     try {
-      const confirmed = await confirm(actor, task, activation, step, stepInput)
-      if (confirmed.state === 'completed') {
-        results.push({ stepId, status: 'completed', message: null })
-      }
-      else {
-        // The safety net cancelled the step because its target or destination no longer exists.
-        results.push({ stepId, status: 'failed', message: confirmed.outcome?.notes ?? `Step is ${confirmed.state}.` })
-      }
+      const recorded = result === 'completed'
+        ? await confirm(actor, task, activation, step, stepInput)
+        : await skip(actor, activation, step, stepInput)
+      // Otherwise the safety net cancelled the step because its target or destination is gone.
+      if (recorded.state === result) report(result)
+      else report('failed', recorded.outcome?.notes ?? `Step is ${recorded.state}.`)
     }
     catch (error) {
-      results.push({ stepId, status: 'failed', message: error instanceof Error ? error.message : String(error) })
+      report('failed', error instanceof Error ? error.message : String(error))
     }
 
-    // Refresh for the next step's dependency view and for the final projection.
     const refreshed = await findActivation(task._id, activationId)
     if (refreshed) activation = refreshed
     const freshStep = await couchDB.getDocument<TaskStepDocument>(step._id)
     if (freshStep) stepById.set(stepId, freshStep)
   }
 
-  const activationDisplay = await toDisplayActivation(activation, task.slug)
-  return { activationId, taskSlug: task.slug, results, activation: activationDisplay }
+  return { activationId, taskSlug: task.slug, results, activation: await toDisplayActivation(activation, task, actor) }
 }
 
 /*
- * The first prerequisite (within this activation) that has not completed, or null when all are met.
- * Step documents are the only source of step state; the activation manifest carries none.
+ * Refuse outcomes that cannot all be true: a foreign step, or a step recorded as done while a
+ * prerequisite is neither completed nor recorded as done with it. Steps already resolved are not
+ * judged, so a retry of a partly applied request passes.
  */
-function firstUnresolvedDependency(
-  step: TaskStepDocument,
-  manifestIds: Set<string>,
+function assertOutcomesConsistent(
+  activation: TaskActivationDocument,
+  outcomes: RecordOutcomesSchemaInput['outcomes'],
   stepById: Map<string, TaskStepDocument>
-): string | null {
-  for (const depId of step.dependsOn) {
-    if (!manifestIds.has(depId)) continue
-    if (stepById.get(depId)?.state !== 'completed') return depId
+): void {
+  const done = new Set(outcomes.filter(o => o.result === 'completed').map(o => o.stepId))
+  const isOpen = (stepId: string) => {
+    const state = stepById.get(stepId)?.state
+    return state === 'held' || state === 'executing'
   }
-  return null
+  for (const { stepId, result } of outcomes) {
+    if (!isActivationMember(activation, stepId)) {
+      throw new TaskValidationError(`Step ${stepId} is not part of this activation.`)
+    }
+    const step = stepById.get(stepId)
+    if (result !== 'completed' || !step || !isOpen(stepId)) continue
+    const unmet = unmetPrerequisite(step, activation, id =>
+      stepById.get(id)?.state === 'completed' || (done.has(id) && isOpen(id)))
+    if (unmet) {
+      throw new TaskValidationError(
+        `Step ${stepId} cannot be recorded as done: its prerequisite ${unmet} is neither completed nor recorded as done.`
+      )
+    }
+  }
 }
 
 /*
@@ -413,20 +430,14 @@ function firstUnresolvedDependency(
  * not treated as physically performed, so downstream confirmation is blocked for replan or skip.
  */
 async function assertDependenciesResolved(step: TaskStepDocument, activation: TaskActivationDocument): Promise<void> {
-  // Prerequisites outside this activation were already completed at activation time (closure rule).
-  // The whole manifest on purpose: a prerequisite released by an interrupted cancellation has not
-  // been shown to be done, so it must keep blocking.
-  const inActivation = step.dependsOn.filter(depId => activation.manifest.some(e => e.stepId === depId))
-  if (inActivation.length === 0) return
+  if (step.dependsOn.length === 0) return
   const steps = await TaskService.getStepsForTask(activation.task.id)
   const stateById = new Map(steps.map(s => [s.stepId, s.state]))
-  for (const depId of inActivation) {
-    const state = stateById.get(depId)
-    if (state !== 'completed') {
-      throw new TaskValidationError(
-        `Prerequisite ${depId} is ${state ?? 'missing'}; complete it before confirming ${step.stepId}.`
-      )
-    }
+  const unmet = unmetPrerequisite(step, activation, id => stateById.get(id) === 'completed')
+  if (unmet) {
+    throw new TaskValidationError(
+      `Prerequisite ${unmet} is ${stateById.get(unmet) ?? 'missing'}; complete it before confirming ${step.stepId}.`
+    )
   }
 }
 

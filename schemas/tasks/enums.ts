@@ -78,18 +78,13 @@ export const taskActivationStateSchema = z.enum([
 /* Role of the requesting user relative to a task, used to drive client affordances. */
 export const taskViewerRoleSchema = z.enum(['owner', 'responsible', 'viewer', 'public'])
 
-/*
- * Per-step disposition returned by a batch confirmation. `already_resolved` covers a step that was
- * terminal before the batch ran; `blocked` covers an unmet dependency; `failed`/`needs_reconciliation`
- * surface execution errors without aborting the remaining steps.
- */
-export const taskBatchStepStatusSchema = z.enum([
+/* What became of one outcome of a recording. */
+export const taskRecordStepStatusSchema = z.enum([
   'completed',
   'skipped',
   'already_resolved',
   'blocked',
-  'failed',
-  'needs_reconciliation'
+  'failed'
 ])
 
 /* Why a step cannot be activated as selected. */
@@ -118,7 +113,10 @@ export const taskActivationInclusionSchema = z.enum(['selected', 'prerequisite',
  * What a user can do with a task as a whole, named after the procedures. The server tells each user
  * which of these it offers them (DisplayTask.actions).
  */
-export const taskActionSchema = z.enum(['setSharing', 'planSteps', 'publish', 'claim', 'releaseResponsibility', 'cancel', 'archive'])
+export const taskActionSchema = z.enum(['setSharing', 'planSteps', 'publish', 'activate', 'claim', 'releaseResponsibility', 'cancel', 'archive'])
+
+/* What a user can do with an activation, as offered in DisplayTaskActivation.actions. */
+export const taskActivationActionSchema = z.enum(['record', 'handover', 'cancel', 'reconcile'])
 
 /* What a user can do with one step; the server tells each user which (DisplayTaskStep.actions). */
 export const taskStepActionSchema = z.enum(['edit', 'remove'])
@@ -140,7 +138,8 @@ export type TaskReconcileResult = z.infer<typeof taskReconcileResultSchema>
 export type TaskExecutionSource = z.infer<typeof taskExecutionSourceSchema>
 export type TaskActivationState = z.infer<typeof taskActivationStateSchema>
 export type DisplayTaskViewerRole = z.infer<typeof taskViewerRoleSchema>
-export type TaskBatchStepStatus = z.infer<typeof taskBatchStepStatusSchema>
+export type TaskRecordStepStatus = z.infer<typeof taskRecordStepStatusSchema>
 export type TaskInventoryAction = z.infer<typeof taskInventoryActionSchema>
 export type TaskAction = z.infer<typeof taskActionSchema>
+export type TaskActivationAction = z.infer<typeof taskActivationActionSchema>
 export type TaskStepAction = z.infer<typeof taskStepActionSchema>

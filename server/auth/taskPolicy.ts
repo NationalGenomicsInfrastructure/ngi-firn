@@ -11,6 +11,7 @@
 import type { FirnUser } from '../../types/auth'
 import type {
   DisplayTaskViewerRole,
+  TaskActivationAllowedActions,
   TaskActivationDocument,
   TaskAllowedActions,
   TaskDocument,
@@ -259,6 +260,76 @@ export function assertTaskCanBeCancelled(task: Pick<TaskDocument, 'status' | 'ar
 }
 
 // ---------------------------------------------------------------------------------------------
+// Activation rules
+//
+// As above: each is the reason for refusing, thrown by the services and read for the offered actions.
+// ---------------------------------------------------------------------------------------------
+
+/* Only an open, unarchived task can be activated. */
+export function activationRefusal(task: Pick<TaskDocument, 'status' | 'archivedAt'>): Refusal {
+  if (task.status !== 'open') return 'Only an open task can be activated.'
+  if (task.archivedAt) return 'An archived task cannot be activated.'
+  return null
+}
+
+/* Defence in depth: steps of a cancelled or archived task are never executed. */
+export function executionRefusal(task: Pick<TaskDocument, 'status' | 'archivedAt'>): Refusal {
+  if (task.status === 'cancelled') return 'This task was cancelled; its steps can no longer be executed.'
+  if (task.archivedAt) return 'This task is archived; its steps can no longer be executed.'
+  return null
+}
+
+type ActivationState = Pick<TaskActivationDocument, 'state'>
+
+export function handoverRefusal({ state }: ActivationState): Refusal {
+  return state === 'active' ? null : `Only an active activation can be handed over (state is ${state}).`
+}
+
+export function reconcileRefusal({ state }: ActivationState): Refusal {
+  return state === 'needs_reconciliation' ? null : `Only an activation needing reconciliation can be reconciled (state is ${state}).`
+}
+
+/*
+ * A closed activation can still be cancelled while an earlier, interrupted cancellation left steps it
+ * released held (`unfinishedRelease`).
+ */
+export function activationCancelRefusal(activation: ActivationState, unfinishedRelease: boolean): Refusal {
+  if (isLiveActivation(activation) || unfinishedRelease) return null
+  return `An activation that is ${activation.state} cannot be cancelled.`
+}
+
+/* The actions to offer the actor on one activation of the task. */
+export function activationActionsFor(
+  task: TaskDocument,
+  actor: FirnUser,
+  activation: Pick<TaskActivationDocument, 'state' | 'executor'>,
+  unfinishedRelease: boolean
+): TaskActivationAllowedActions {
+  if (!canReadTask(task, actor)) return {}
+
+  const actions: TaskActivationAllowedActions = {}
+  const ready = { blockedReason: null }
+  const executor = isActivationExecutor(activation, actor)
+
+  if (executor && canExecuteTask(task, actor) && executionRefusal(task) === null && activation.state === 'active') {
+    actions.record = ready
+  }
+  if (executor && handoverRefusal(activation) === null) {
+    const candidates = [ownerIdOf(task), ...task.responsibleUsers.map(r => r.id)]
+    actions.handover = {
+      blockedReason: candidates.some(id => id && id !== activation.executor.id)
+        ? null
+        : 'There is nobody to hand this work to. The task needs another owner or responsible colleague.'
+    }
+  }
+  if (executor || isTaskOwner(task, actor)) {
+    if (activationCancelRefusal(activation, unfinishedRelease) === null) actions.cancel = ready
+    if (reconcileRefusal(activation) === null) actions.reconcile = ready
+  }
+  return actions
+}
+
+// ---------------------------------------------------------------------------------------------
 // Live work
 // ---------------------------------------------------------------------------------------------
 
@@ -291,8 +362,8 @@ export function executorsLosingTheirRight(
 
 /*
  * The actions to offer the actor on this task. An action is absent when the actor or the task's
- * state rules it out, and carries a `blockedReason` when only live work stands in its way. Pass the
- * task's activations.
+ * state rules it out, and carries a `blockedReason` when something the actor can resolve stands in
+ * its way (live work, or a draft still to be published). Pass the task's activations.
  */
 export function taskActionsFor(
   task: TaskDocument,
@@ -307,6 +378,12 @@ export function taskActionsFor(
   if (claimRefusal(task, actor) === null && !isTaskClaimed(task)) actions.claim = ready
 
   if (planStepsRefusal(task, actor) === null) actions.planSteps = ready
+
+  if (canExecuteTask(task, actor)) {
+    if (activationRefusal(task) === null) actions.activate = ready
+    // Publishing is all a draft needs.
+    else if (publishRefusal(task) === null) actions.activate = { blockedReason: 'Publish the task first.' }
+  }
 
   if (releaseRefusal(task, actor) === null) {
     const remaining = task.responsibleUsers.filter(r => r.id !== actor._id)

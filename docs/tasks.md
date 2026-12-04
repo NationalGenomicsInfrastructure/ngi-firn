@@ -84,11 +84,11 @@ They also have limits. Deleting a reserved object is allowed and cancels the ste
 
 ### Confirming and skipping
 
-Only the executor can confirm or skip steps.
+Only the executor can confirm or skip steps. Their unfinished activations across all tasks are listed by `tasks.activations.listMine`, most pressing due date first.
 
 Confirming a step performs its inventory action and records who confirmed it, when the work was done, when it was recorded, and how it was reported (`scanner`, `paper` or `online`). The last of these is a label supplied by the client. A free-text step is simply marked done.
 
-A batch confirmation takes all held steps of an activation (except receipt confirmations), or a chosen subset, and works through them in dependency order. It reports a result per step, and one failure does not stop the others. One source and one time apply to the whole batch.
+Several steps can be recorded in one call (`tasks.activations.record`), each as done or skipped. Steps that are not listed stay held. A request that records a step as done while its prerequisite is neither completed nor recorded as done with it is refused as a whole. Otherwise skips are applied first and the rest in dependency order, with a result per step: one failure does not stop the others, but what depends on it is reported as blocked. Sending the same request again finishes what failed. One source and one time apply to the whole recording.
 
 Skipping records that the work was not done. The inventory stays as it was and the reservation is released. Steps that depend on a skipped step can no longer be confirmed, so skip them too or cancel the activation.
 
@@ -122,7 +122,7 @@ A resolved step cannot be returned to `planned`. To redo the work, the owner add
 
 ### Confirming a receipt
 
-A consignment needs a note naming the recipient. When one is planned, Firn adds a to-do "Confirm receipt of …" that depends on it. The to-do is activated together with the consignment, so the activation stays open until somebody ticks it. Confirming a whole batch leaves it open; it is only confirmed when selected explicitly. If it is not wanted, the owner can remove it while it is planned. Removing the consignment removes it too. If the consignment is skipped, skip the to-do as well.
+A consignment needs a note naming the recipient. When one is planned, Firn adds a to-do "Confirm receipt of …" that depends on it. The to-do is activated together with the consignment, so the activation stays open until somebody ticks it. It is recorded like any other step, when somebody has heard from the recipient; until then it is simply left out. If it is not wanted, the owner can remove it while it is planned. Removing the consignment removes it too. If the consignment is skipped, skip the to-do as well.
 
 ## Roles
 
@@ -145,7 +145,7 @@ Each person has at most one of these. The owner is never also listed as responsi
 | Claim an open, unclaimed, public task | No | No | Yes | Yes |
 | Give up responsibility | No | Yes, on draft or open tasks that are not archived | No | No |
 | Preview and activate steps of an open task, overriding destinations | Yes | Yes | No | No |
-| Confirm, skip or hand over steps | As executor | As executor | No | No |
+| Confirm, skip, record or hand over steps | As executor | As executor | No | No |
 | Cancel or reconcile an activation | Any | Own | No | No |
 | Edit title, description, importance, due date | Yes | No | No | No |
 | Add, edit, remove and reorder steps | Yes | No | No | No |
@@ -177,9 +177,8 @@ No administrator override exists for tasks. Only the owner can manage a task or 
 3. You publish the task, which makes it `open`.
 4. Before going to the freezer, you activate the steps. Firn reserves the tubes and the destination cells, and you become the executor of this activation.
 5. You do the physical work.
-6. Back at a computer, you first skip whatever you did not do.
-7. You confirm the rest, all at once or one by one. A batch confirmation without a selection counts every step that is still held as done (except receipt confirmations), which is why skipping comes first. For work done from a paper list, the confirmation can be marked `paper` and carry the earlier time at which the work happened. The activation is finished once no step is left unresolved.
-8. You archive the task to take it off the task lists.
+6. Back at a computer, you record the outcome, all at once or bit by bit, marking each step done or skipped. For work done from a paper list, the recording can be marked `paper` and carry the earlier time at which the work happened. The activation is finished once no step is left unresolved.
+7. You archive the task to take it off the task lists.
 
 An open task can be activated by its owner or a responsible user. If it is public and nobody is responsible for it, it also appears in the pool of unclaimed tasks.
 

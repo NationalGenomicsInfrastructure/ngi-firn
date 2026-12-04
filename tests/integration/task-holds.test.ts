@@ -28,6 +28,7 @@ import type { FirnUser } from '../../types/auth'
 import type { TaskStepDocument } from '../../types/productivity'
 import { type StepPayloadInput, stepPayloadInputSchema } from '../../schemas/tasks/steps'
 import { cleanupFixture, setupBaseFixture } from './fixtures'
+import { recordAllDone } from './task-helpers'
 
 const createdIds: string[] = []
 const createdTaskIds: string[] = []
@@ -238,7 +239,7 @@ describe('steps of one activation compete for a destination like strangers', () 
     const cells = held.map(s => s.payload.kind === 'inventory' ? s.payload.destination?.position : null)
     expect(cells.map(c => [c?.row, c?.column])).toEqual([[1, 1], [1, 2]])
 
-    const result = await TaskExecutionService.confirmBatch(owner, task.slug, {
+    const result = await recordAllDone(owner, task.slug, {
       activationId, operationId: opId('auto-batch'), source: 'online'
     })
     expect(result.results.every(r => r.status === 'completed')).toBe(true)
@@ -366,11 +367,11 @@ describe('the steps the inventory dialogs plan can be carried out', () => {
     // The consignment brings its receipt to-do.
     expect(await stepStates(task)).toHaveLength(4)
     const activationId = await activateAll(task)
-    const result = await TaskExecutionService.confirmBatch(owner, task.slug, {
+    const result = await recordAllDone(owner, task.slug, {
       activationId, operationId: opId('dialog-batch'), source: 'online'
     })
 
-    // A batch leaves the receipt to-do open: it is ticked off when the recipient has answered.
+    // Recording everything else leaves the receipt to-do open: it is ticked off when the recipient has answered.
     expect(result.results.map(r => [r.status, r.message])).toEqual(Array(3).fill(['completed', null]))
     expect((await stepStates(task)).filter(state => state === 'completed')).toHaveLength(3)
     expect((await ItemService.getItemBySlug(vial.slug))?.position).toMatchObject({ row: 1, column: 2 })

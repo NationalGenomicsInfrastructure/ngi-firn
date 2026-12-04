@@ -22,7 +22,15 @@ Cancelling an activation returns the steps that were not carried out to `planned
 
 ## Follow-up steps
 
-A step with `followUpOf` (the receipt to-do of a consignment) is pulled into the activation of the step it follows, and a batch confirmation without an explicit selection leaves it out. Without both, the activation would finish, or tick the receipt, before anyone heard from the recipient.
+A step with `followUpOf` (the receipt to-do of a consignment) is pulled into the activation of the step it follows, or the activation would finish before anyone heard from the recipient. `activations.record` only touches the steps it lists, so a client offering "mark the rest done" must leave steps with `followUpOf` (on `DisplayTaskStep`) out.
+
+## Recording outcomes
+
+`recordOutcomes` (`execution.server.ts`) refuses a contradictory request before writing, and confirms in dependency order afterwards. Both use `unmetPrerequisite` (`stepState.server.ts`), so what passes the first cannot fail the second. A retry must not be refused for what its first attempt achieved: resolved steps are not judged, and a step resolved under the derived `<operationId>:<stepId>` reports its result again.
+
+## Activation actions
+
+`DisplayTaskActivation.actions` comes from `activationActionsFor` (`taskPolicy.ts`), which reads the same refusals the services throw. Every response carrying an activation is therefore projected for the requesting user (`toDisplayActivation(activation, task, actor)`). `cancel` stays offered on a closed activation with unfinished releases, or nothing in the UI could clear those holds.
 
 ## Claim identity is (activation, step)
 
@@ -77,7 +85,7 @@ Task queries live in `app/utils/queries/tasks/` and task mutations in `app/utils
 Task work changes the inventory, so the workflow mutations refresh inventory caches through the helpers in `app/utils/mutations/tasks/cache.ts`:
 
 - **Activate and skip** change holds only. `invalidateHoldSensitive` refreshes capacity, grid occupancy, move targets, accepted children and equipment details, all of which subtract or show held claims. Container and item details stay as they are, because their `Display*` types do not show holds.
-- **Confirm, batch confirm, cancel and reconcile** record physical work. `invalidatePhysical` also refreshes item and container lists, details, action logs and the counts. A move's source parent is not in the step payload, so the item and container roots are refreshed whole.
+- **Confirm, record, cancel and reconcile** record physical work. `invalidatePhysical` also refreshes item and container lists, details, action logs and the counts. A move's source parent is not in the step payload, so the item and container roots are refreshed whole.
 - **Inventory deletes** go the other way. They cancel task steps on the server (`invalidateStepsAfterDelete`), so the item, container and equipment delete mutations invalidate `TASKS_QUERY_KEYS.root`.
 
 Workflow mutations are not optimistic, unlike the general mutation rule. Showing a step as done before the server confirms it would mislead the person at the bench if the call then fails, for example with a reservation conflict. The cache is written from the response, and every workflow mutation refreshes in `onSettled`, even after an error, because a failed run may have completed part of its work. Only cheap planning edits are optimistic: task metadata, removing a planned step and reordering.

@@ -55,14 +55,25 @@ export const confirmStepSchema = z.object(stepExecutionBase)
 /* Record that a held step was deliberately not carried out. */
 export const skipStepSchema = z.object(stepExecutionBase)
 
-/* Confirm several held steps of one activation in dependency order. */
-export const confirmBatchSchema = z.object({
+/* What happened to one held step. */
+export const recordStepOutcomeSchema = z.object({
+  stepId: stepIdSchema,
+  result: taskReconcileResultSchema,
+  notes: optionalNoteSchema
+})
+
+/*
+ * Record in one go what was done and what was skipped among the held steps of an activation. Steps
+ * that are not listed stay held.
+ */
+export const recordOutcomesSchema = z.object({
   activationId: activationIdSchema,
   operationId: operationIdSchema,
   source: taskExecutionSourceSchema,
   reportedAt: reportedAtSchema,
-  /* Steps to confirm; omit to confirm every still-held step of the activation. */
-  stepIds: z.array(stepIdSchema).optional()
+  outcomes: z.array(recordStepOutcomeSchema)
+    .min(1, { message: 'Mark at least one step' })
+    .refine(outcomes => new Set(outcomes.map(o => o.stepId)).size === outcomes.length, { message: 'List each step at most once' })
 })
 
 /* Per-step declaration of what physically happened, required to cancel an activation. */
@@ -110,7 +121,8 @@ export type PreviewActivationSchemaInput = z.infer<typeof previewActivationSchem
 export type ActivateStepsSchemaInput = z.infer<typeof activateStepsSchema>
 export type ConfirmStepSchemaInput = z.infer<typeof confirmStepSchema>
 export type SkipStepSchemaInput = z.infer<typeof skipStepSchema>
-export type ConfirmBatchSchemaInput = z.infer<typeof confirmBatchSchema>
+export type RecordStepOutcomeSchemaInput = z.infer<typeof recordStepOutcomeSchema>
+export type RecordOutcomesSchemaInput = z.infer<typeof recordOutcomesSchema>
 export type CancelStepDeclarationSchemaInput = z.infer<typeof cancelStepDeclarationSchema>
 export type CancelActivationSchemaInput = z.infer<typeof cancelActivationSchema>
 export type HandoverSchemaInput = z.infer<typeof handoverSchema>

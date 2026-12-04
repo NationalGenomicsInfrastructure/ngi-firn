@@ -2,13 +2,13 @@ import { defineMutation, useMutation, useQueryCache } from '@pinia/colada'
 import type {
   ActivateStepsSchemaInput,
   CancelActivationSchemaInput,
-  ConfirmBatchSchemaInput,
   ConfirmStepSchemaInput,
   HandoverSchemaInput,
   ReconcileSchemaInput,
+  RecordOutcomesSchemaInput,
   SkipStepSchemaInput
 } from '~~/schemas/tasks/execution'
-import type { DisplayTaskActivation, DisplayTaskBatchResult, DisplayTaskStep } from '~~/types/productivity'
+import type { DisplayTaskActivation, DisplayTaskRecordResult, DisplayTaskStep } from '~~/types/productivity'
 import {
   cachedSteps,
   invalidateHoldSensitive,
@@ -37,7 +37,7 @@ import { TASKS_QUERY_KEYS } from '~/utils/queries/tasks/tasks'
  *
  * Two inventory refresh tiers (see ./cache.ts):
  * - hold-sensitive (activate, skipStep): capacity, occupancy and placement lookups change;
- * - physical (confirmStep, confirmBatch, cancelActivation, reconcile): inventory itself changed.
+ * - physical (confirmStep, record, cancelActivation, reconcile): inventory itself changed.
  */
 
 type TaskScoped<T> = T & { taskSlug: string }
@@ -146,41 +146,42 @@ export const skipTaskStep = defineMutation(() => {
   }
 })
 
-export const confirmTaskBatch = defineMutation(() => {
+export const recordTaskOutcomes = defineMutation(() => {
   const { mutate, ...mutation } = useMutation({
-    mutation: (input: TaskScoped<ConfirmBatchSchemaInput>) => {
+    mutation: (input: TaskScoped<RecordOutcomesSchemaInput>) => {
       const { $trpc } = useNuxtApp()
-      return $trpc.tasks.activations.confirmBatch.mutate(input)
+      return $trpc.tasks.activations.record.mutate(input)
     },
     onError(error: Error) {
-      showError(error.message, 'Steps could not be confirmed')
+      showError(error.message, 'Steps could not be recorded')
     },
-    onSuccess(result: DisplayTaskBatchResult) {
+    onSuccess(result: DisplayTaskRecordResult) {
       upsertActivation(result.activation)
-      // A batch can partially succeed: report every step that was not confirmed.
+      // A recording can partially succeed: report every step that was not recorded.
       const stepsById = new Map(result.activation.steps.map(step => [step.stepId, step]))
-      const done = result.results.filter(entry => entry.status === 'completed' || entry.status === 'already_resolved')
-      const notDone = result.results.filter(entry => entry.status !== 'completed' && entry.status !== 'already_resolved')
+      const done = result.results.filter(entry => entry.status === 'completed' || entry.status === 'skipped')
+      const notDone = result.results.filter(entry => entry.status !== 'completed' && entry.status !== 'skipped')
       if (notDone.length === 0) {
-        showSuccess(done.length === 1 ? 'One step has been confirmed.' : `${done.length} steps have been confirmed.`, 'Steps confirmed')
+        showSuccess(done.length === 1 ? 'One step has been recorded.' : `${done.length} steps have been recorded.`, 'Work recorded')
         return
       }
       const details = notDone
         .map(entry => `${stepLabel(stepsById.get(entry.stepId), entry.stepId)}: ${entry.status.replace('_', ' ')}${entry.message ? ` (${entry.message})` : ''}`)
         .join('\n')
-      const summary = `${done.length} of ${result.results.length} steps confirmed.`
-      if (done.length === 0) showError(`${summary}\n${details}`, 'Steps could not be confirmed')
-      else showWarning(`${summary}\n${details}`, 'Some steps were not confirmed')
+      const summary = `${done.length} of ${result.results.length} steps recorded.`
+      if (done.length === 0) showError(`${summary}\n${details}`, 'Steps could not be recorded')
+      else showWarning(`${summary}\n${details}`, 'Some steps were not recorded')
     },
     onSettled(result, _error, input) {
       invalidateTaskWork(input.taskSlug)
       const steps = result?.activation.steps ?? cachedActivationSteps(input.taskSlug, input.activationId)
-      invalidatePhysical(inventoryRefsOf(input.stepIds ? steps.filter(step => input.stepIds!.includes(step.stepId)) : steps))
+      const listed = new Set(input.outcomes.map(outcome => outcome.stepId))
+      invalidatePhysical(inventoryRefsOf(steps.filter(step => listed.has(step.stepId))))
     }
   })
   return {
-    confirmTaskBatch: (input: WorkflowInput<ConfirmBatchSchemaInput>) =>
-      mutate(withOperationId<TaskScoped<ConfirmBatchSchemaInput>>(input)),
+    recordTaskOutcomes: (input: WorkflowInput<RecordOutcomesSchemaInput>) =>
+      mutate(withOperationId<TaskScoped<RecordOutcomesSchemaInput>>(input)),
     ...mutation
   }
 })

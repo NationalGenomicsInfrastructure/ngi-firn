@@ -8,7 +8,8 @@ import type { DisplayTask } from '~~/types/productivity'
  * Key factory of the tasks domain, shared by the task, step and activation query/mutation files.
  *
  * Hierarchy:
- *   ['tasks', 'list', …]                    every listing (mine, pool, by project, by inventory)
+ *   ['tasks', 'list', …]                    every listing (mine, pool, by project, by inventory,
+ *                                           my activations)
  *   ['tasks', 'detail', slug]               one task
  *   ['tasks', 'detail', slug, 'steps']      its checklist
  *   ['tasks', 'detail', slug, 'activations' (, activationId)]
@@ -27,6 +28,8 @@ export const TASKS_QUERY_KEYS = {
     [...TASKS_QUERY_KEYS.lists(), 'project', projectId, options ?? {}] as const,
   byInventory: (kind: ListTasksByInventorySchemaInput['kind'], slug: string, options?: TaskListOptions) =>
     [...TASKS_QUERY_KEYS.lists(), 'inventory', kind, slug, options ?? {}] as const,
+  /* Under lists(), so that every workflow call refreshes it. */
+  myActivations: () => [...TASKS_QUERY_KEYS.lists(), 'my-activations'] as const,
   detail: (taskSlug: string) => [...TASKS_QUERY_KEYS.root, 'detail', taskSlug] as const,
   steps: (taskSlug: string) => [...TASKS_QUERY_KEYS.detail(taskSlug), 'steps'] as const,
   activations: (taskSlug: string) => [...TASKS_QUERY_KEYS.detail(taskSlug), 'activations'] as const,

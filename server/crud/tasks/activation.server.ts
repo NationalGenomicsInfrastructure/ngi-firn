@@ -14,6 +14,7 @@ import { couchDB, generateCouchDocId, isCouchConflict } from '../../database/cou
 import type { FirnUser } from '../../../types/auth'
 import type { TypedDocumentReference } from '../../../types/references'
 import type {
+  DisplayMyTaskActivation,
   DisplayTaskActivation,
   DisplayTaskActivationPreview,
   TaskActivationDocument,
@@ -24,7 +25,7 @@ import type {
   TaskStepDocument
 } from '../../../types/productivity'
 import type { ActivateStepsSchemaInput, PreviewActivationSchemaInput } from '../../../schemas/tasks/execution'
-import { assertCanExecuteTask } from '../../auth/taskPolicy'
+import { activationActionsFor, activationRefusal, assertCanExecuteTask, canReadTask, isLiveActivation } from '../../auth/taskPolicy'
 import {
   acquireCapacityClaim,
   acquireGridCellClaim,
@@ -47,7 +48,7 @@ import {
   stepsExcludedWith
 } from './activationPlan.server'
 import { TaskConflictError, TaskNotFoundError, TaskValidationError } from './common'
-import { activationMembers, loadActivationsForTask } from './stepState.server'
+import { activationMembers, loadActivationsForTask, unfinishedReleases } from './stepState.server'
 import { runOperation } from './operations.server'
 
 /* Fetch a specific activation of a task by its public activationId, or null when absent. */
@@ -94,6 +95,30 @@ export const TaskActivationService = {
     })
   },
 
+  /* The actor's own unfinished work across all tasks, the most pressing task first. */
+  async listMine(actor: FirnUser): Promise<DisplayMyTaskActivation[]> {
+    const rows = (await couchDB.queryView<string, null, TaskActivationDocument>('firn-tasks', 'activations_by_executor', {
+      key: actor._id,
+      include_docs: true
+    })).rows
+    const activations = rows
+      .map(r => r.doc)
+      .filter((d): d is TaskActivationDocument => !!d && d.type === 'taskActivation' && isLiveActivation(d))
+    const docs = await couchDB.getDocumentsByIds<TaskDocument>([...new Set(activations.map(a => a.task.id))])
+    const taskById = new Map(docs.flatMap(doc => doc && canReadTask(doc, actor) ? [[doc._id, doc] as const] : []))
+    const mine = activations.flatMap((activation) => {
+      const task = taskById.get(activation.task.id)
+      return task ? [{ activation, task }] : []
+    })
+    // Tasks without a due date come last.
+    const due = (task: TaskDocument) => task.dueDate ?? '\uffff'
+    mine.sort((a, b) => due(a.task).localeCompare(due(b.task)) || a.activation.createdAt.localeCompare(b.activation.createdAt))
+    return Promise.all(mine.map(async ({ activation, task }) => ({
+      ...await toDisplayActivation(activation, task, actor),
+      task: { title: task.title, importance: task.importance, dueDate: task.dueDate }
+    })))
+  },
+
   /* What activating this selection would do and what stands in its way. Writes nothing. */
   async previewActivation(
     actor: FirnUser,
@@ -110,7 +135,7 @@ export const TaskActivationService = {
     const task = await TaskService.requireReadableTask(actor, taskSlug)
     const activations = (await loadActivationsForTask(task._id))
       .sort((a, b) => a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)
-    return Promise.all(activations.map(activation => toDisplayActivation(activation, task.slug)))
+    return Promise.all(activations.map(activation => toDisplayActivation(activation, task, actor)))
   },
 
   /* One activation of a readable task, addressed by its public activationId. */
@@ -118,7 +143,7 @@ export const TaskActivationService = {
     const task = await TaskService.requireReadableTask(actor, taskSlug)
     const activation = await findActivation(task._id, activationId)
     if (!activation) throw new TaskNotFoundError('Activation not found.')
-    return toDisplayActivation(activation, task.slug)
+    return toDisplayActivation(activation, task, actor)
   }
 }
 
@@ -236,33 +261,37 @@ async function activate(
     throw error
   }
 
-  return toDisplayActivation(activationDoc, task.slug, heldSteps)
+  return toDisplayActivation(activationDoc, task, actor, heldSteps)
 }
 
 /*
- * Project an activation document into its client-safe display form. `heldSteps` optionally supplies
- * the already-loaded step documents (as during activation); otherwise the manifest's steps are
- * re-read from the task.
+ * Project an activation document into its client-safe display form, with what `actor` may do with
+ * it. `heldSteps` optionally supplies the already-loaded step documents (as during activation);
+ * otherwise the manifest's steps are re-read from the task. A replayed operation returns the actions
+ * as they were when it ran; clients refetch after every workflow call.
  */
 export async function toDisplayActivation(
   activation: TaskActivationDocument,
-  taskSlug: string,
-  knownSteps?: TaskStepDocument[]
+  task: TaskDocument,
+  actor: FirnUser,
+  heldSteps?: TaskStepDocument[]
 ): Promise<DisplayTaskActivation> {
   const [executorRef] = await resolveUserRefs([activation.executor])
   if (!executorRef) throw new Error('Failed to resolve the activation executor.')
+  const allSteps = heldSteps ?? await TaskService.getStepsForTask(activation.task.id)
   const memberIds = new Set(activationMembers(activation).map(entry => entry.stepId))
-  const steps = (knownSteps ?? await TaskService.getStepsForTask(activation.task.id))
-    .filter(step => memberIds.has(step.stepId))
+  const steps = allSteps.filter(step => memberIds.has(step.stepId))
   const displaySteps = await Promise.all(steps.map(step => TaskStepService.toDisplayStep(step)))
+  const unfinished = await unfinishedReleases(activation, new Map(allSteps.map(step => [step.stepId, step])))
   return {
     activationId: activation.activationId,
-    taskSlug,
+    taskSlug: task.slug,
     executor: executorRef,
     state: activation.state,
     activationVersion: activation.activationVersion,
     steps: displaySteps,
     releasedStepIds: activation.releasedStepIds ?? [],
+    actions: activationActionsFor(task, actor, activation, unfinished.length > 0),
     createdAt: activation.createdAt,
     updatedAt: activation.updatedAt,
     finishedAt: activation.finishedAt
@@ -420,8 +449,8 @@ async function toDisplayPreview(evaluation: ActivationEvaluation): Promise<Displ
 async function requireActivatableTask(actor: FirnUser, taskSlug: string): Promise<TaskDocument> {
   const task = await TaskService.requireReadableTask(actor, taskSlug)
   assertCanExecuteTask(task, actor)
-  if (task.status !== 'open') throw new TaskValidationError('Only an open task can be activated.')
-  if (task.archivedAt) throw new TaskValidationError('An archived task cannot be activated.')
+  const refusal = activationRefusal(task)
+  if (refusal) throw new TaskValidationError(refusal)
   return task
 }
 

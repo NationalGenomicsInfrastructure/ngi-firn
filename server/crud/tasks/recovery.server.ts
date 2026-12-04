@@ -32,7 +32,14 @@ import type {
   HandoverSchemaInput,
   ReconcileSchemaInput
 } from '../../../schemas/tasks/execution'
-import { assertCanRecoverActivation, assertIsActivationExecutor, canBeExecutor } from '../../auth/taskPolicy'
+import {
+  activationCancelRefusal,
+  assertCanRecoverActivation,
+  assertIsActivationExecutor,
+  canBeExecutor,
+  handoverRefusal,
+  reconcileRefusal
+} from '../../auth/taskPolicy'
 import { acquireTargetHold, consumeTargetHold, isReservationConflict } from '../inventory/reservations.server'
 import { toUserRef } from '../users.server'
 import { TaskService } from './tasks.server'
@@ -46,7 +53,13 @@ import {
   targetHasReceipt,
   writeStepOutcome
 } from './execution.server'
-import { activationMembers, isActivationMember, loadActivationsForTask, writeStepReleased } from './stepState.server'
+import {
+  activationMembers,
+  isActivationMember,
+  isLiveStepState,
+  unfinishedReleases,
+  writeStepReleased
+} from './stepState.server'
 import { invalidateStepsForDeletedResource } from './invalidation.server'
 import { TaskConflictError, TaskNotFoundError, TaskValidationError, resolveUsersByFirnIds } from './common'
 import { runOperation } from './operations.server'
@@ -78,9 +91,8 @@ export const TaskRecoveryService = {
     if (!input.acknowledged) {
       throw new TaskValidationError('Handover requires the current executor to acknowledge that progress is reconciled.')
     }
-    if (activation.state !== 'active') {
-      throw new TaskValidationError(`Only an active activation can be handed over (state is ${activation.state}).`)
-    }
+    const refusal = handoverRefusal(activation)
+    if (refusal) throw new TaskValidationError(refusal)
 
     const { taskRef, activationRef } = buildRefs(task, activation)
     return runOperation<DisplayTaskActivation>({
@@ -89,7 +101,7 @@ export const TaskRecoveryService = {
       task: taskRef,
       activation: activationRef,
       payload: { taskId: task._id, activationId: activation.activationId, toExecutorFirnId: input.toExecutorFirnId },
-      execute: () => handover(task, activation.activationId, input)
+      execute: () => handover(actor, task, activation.activationId, input)
     })
   },
 
@@ -149,27 +161,6 @@ function buildRefs(task: TaskDocument, activation: TaskActivationDocument): {
   }
 }
 
-/* The step states that still hold protections and can therefore be cancelled/reconciled. */
-function isLiveStepState(state: TaskStepDocument['state']): boolean {
-  return state === 'held' || state === 'executing' || state === 'needs_reconciliation'
-}
-
-/*
- * Steps this activation recorded as released but that are still held on its behalf: an earlier
- * cancellation was interrupted. A step another activation holds by now is not ours any more.
- */
-async function unfinishedReleases(
-  activation: TaskActivationDocument,
-  stepById: Map<string, TaskStepDocument>
-): Promise<TaskStepDocument[]> {
-  const stillLive = (activation.releasedStepIds ?? [])
-    .map(stepId => stepById.get(stepId))
-    .filter((s): s is TaskStepDocument => !!s && isLiveStepState(s.state))
-  if (stillLive.length === 0) return []
-  const others = (await loadActivationsForTask(activation.task.id)).filter(other => other._id !== activation._id)
-  return stillLive.filter(step => !others.some(other => isActivationMember(other, step.stepId)))
-}
-
 async function cancelActivation(
   actor: FirnUser,
   task: TaskDocument,
@@ -185,9 +176,8 @@ async function cancelActivation(
 
   // A finished or already-cancelled activation has nothing left to abandon; refusing here keeps a
   // completed record from being rewritten as cancelled.
-  if (activation.state !== 'active' && activation.state !== 'needs_reconciliation' && unfinished.length === 0) {
-    throw new TaskValidationError(`An activation that is ${activation.state} cannot be cancelled.`)
-  }
+  const refusal = activationCancelRefusal(activation, unfinished.length > 0)
+  if (refusal) throw new TaskValidationError(refusal)
 
   const declByStep = new Map(input.declarations.map(d => [d.stepId, d.physicallyPerformed]))
   const liveSteps = activationMembers(activation)
@@ -249,10 +239,11 @@ async function cancelActivation(
   // Derive the activation state from the step documents just written: needs_reconciliation while any
   // step awaits it, otherwise cancelled (this is an explicit abandonment of the whole activation).
   const refreshed = await refreshActivationState(activation._id, { abandon: true })
-  return toDisplayActivation(refreshed ?? activation, task.slug)
+  return toDisplayActivation(refreshed ?? activation, task, actor)
 }
 
 async function handover(
+  actor: FirnUser,
   task: TaskDocument,
   activationId: string,
   input: HandoverSchemaInput
@@ -301,7 +292,7 @@ async function handover(
   })
 
   const refreshed = await findActivation(task._id, activationId)
-  return toDisplayActivation(refreshed ?? activation, task.slug)
+  return toDisplayActivation(refreshed ?? activation, task, actor)
 }
 
 async function reconcile(
@@ -312,9 +303,8 @@ async function reconcile(
 ): Promise<DisplayTaskActivation> {
   const activation = await findActivation(task._id, activationId)
   if (!activation) throw new TaskNotFoundError()
-  if (activation.state !== 'needs_reconciliation') {
-    throw new TaskValidationError(`Only an activation needing reconciliation can be reconciled (state is ${activation.state}).`)
-  }
+  const refusal = reconcileRefusal(activation)
+  if (refusal) throw new TaskValidationError(refusal)
 
   const steps = await TaskService.getStepsForTask(task._id)
   const stepById = new Map(steps.map(s => [s.stepId, s]))
@@ -392,7 +382,7 @@ async function reconcile(
   }
 
   const refreshed = await refreshActivationState(activation._id)
-  return toDisplayActivation(refreshed ?? activation, task.slug)
+  return toDisplayActivation(refreshed ?? activation, task, actor)
 }
 
 /* Apply a mutation to an activation document under CAS with a short retry. */
