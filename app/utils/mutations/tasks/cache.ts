@@ -1,6 +1,6 @@
 import { useQueryCache } from '@pinia/colada'
 import type { SerializedEntityRef } from '~~/types/inventory'
-import type { DisplayTask, DisplayTaskActivation, DisplayTaskStep } from '~~/types/productivity'
+import type { DisplayMyTaskActivation, DisplayTask, DisplayTaskActivation, DisplayTaskStep } from '~~/types/productivity'
 import { INVENTORY_QUERY_KEYS } from '~/utils/queries/inventory'
 import { INVENTORY_CONTAINERS_QUERY_KEYS } from '~/utils/queries/inventory/containers'
 import { INVENTORY_EQUIPMENT_QUERY_KEYS } from '~/utils/queries/inventory/equipment'
@@ -81,7 +81,25 @@ export function upsertActivation(activation: DisplayTaskActivation): void {
     queryCache.setQueryData(listKey, next)
   }
 
+  upsertMyActivation(activation)
   upsertSteps(taskSlug, activation.steps)
+}
+
+/*
+ * Keep the user's work list in step with a response, so that nothing recorded lingers on the Plans
+ * tab until the refetch. Closed work leaves the list.
+ */
+function upsertMyActivation(activation: DisplayTaskActivation): void {
+  const queryCache = useQueryCache()
+  const key = TASKS_QUERY_KEYS.myActivations()
+  const mine = queryCache.getQueryData<DisplayMyTaskActivation[]>(key)
+  if (!mine?.some(entry => entry.activationId === activation.activationId)) return
+  const isClosed = activation.state === 'finished' || activation.state === 'cancelled'
+  queryCache.cancelQueries({ key, exact: true })
+  queryCache.setQueryData(key, mine.flatMap((entry) => {
+    if (entry.activationId !== activation.activationId) return [entry]
+    return isClosed ? [] : [{ ...activation, task: entry.task }]
+  }))
 }
 
 /*

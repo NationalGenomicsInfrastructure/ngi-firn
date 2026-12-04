@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { OpenPlan } from '~/components/scan/ScanPlans.vue'
+
 /*
  * Barcode scanner page.
  * ********************
@@ -8,7 +10,7 @@
  *
  *   - Info     scan one code, see the essentials of that entity.
  *   - Actions  scan a basket of codes, review, approve once.
- *   - Plans    planned tasks (not built yet).
+ *   - Plans    the user's activated task work: tick what was done, then record.
  *
  * The basket lives here rather than in its tab: tab panels unmount when hidden, and
  * a quick look at the Info tab must not throw away a half-scanned rack.
@@ -47,6 +49,9 @@ const { session, isPlanning } = usePlanningSession()
 
 /* The last code scanned on the Info tab; kept here so it survives a tab switch. */
 const lastInfoCode = ref<string | null>(null)
+
+/* The task opened on the Plans tab, kept for the same reason. */
+const openPlan = ref<OpenPlan | null>(null)
 </script>
 
 <template>
@@ -62,9 +67,9 @@ const lastInfoCode = ref<string | null>(null)
         v-if="isPlanning && session"
         alert="soft-warning"
         icon="i-lucide-clipboard-pen"
-        class="mb-4"
-        :title="`You are planning “${session.title}” in this tab`"
-        description="Scans here are applied immediately; nothing on this page is planned."
+        class="mb-4 text-xl"
+        :title="`You are planning “${session.title}”.`"
+        description="Scans here are always applied immediately; nothing on this page is planned."
       />
     </ClientOnly>
 
@@ -116,21 +121,10 @@ const lastInfoCode = ref<string | null>(null)
           :basket="basket"
         />
 
-        <div
+        <ScanPlans
           v-else-if="item.value === 'plans'"
-          class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-gray-300 dark:border-gray-700 p-8 text-center text-muted"
-        >
-          <NIcon
-            name="i-lucide-calendar-clock"
-            class="text-4xl"
-          />
-          <p class="font-medium">
-            Coming soon
-          </p>
-          <p class="text-sm">
-            Planned lab tasks will be listed here.
-          </p>
-        </div>
+          v-model:opened="openPlan"
+        />
       </template>
     </NTabs>
     <div class="flex justify-center mt-2 mb-0 gap-4">

@@ -10,6 +10,20 @@ import type { DisplayTaskActivation, DisplayTaskStep } from '~~/types/productivi
 
 export type StepMarks = Partial<Record<string, TaskReconcileResult>>
 
+/* A recording that was sent but not answered. */
+export interface RecordingAttempt {
+  /* The outcomes sent, serialised. */
+  request: string
+  operationId: string
+  reportedAt: string
+}
+
+/* What is kept of a recording in progress. */
+export interface RecordingDraft {
+  marks: StepMarks
+  attempt: RecordingAttempt | null
+}
+
 type RecordedActivation = Pick<DisplayTaskActivation, 'steps' | 'releasedStepIds'>
 
 export interface StepMarkState {
@@ -81,4 +95,56 @@ export function markedOutcomes(activation: RecordedActivation, marks: StepMarks)
     const result = states.get(step.stepId)?.mark
     return result ? [{ stepId: step.stepId, result }] : []
   })
+}
+
+/* A stored draft as it applies now: ticks of steps that are no longer held are dropped. */
+export function reconcileDraft(draft: RecordingDraft | undefined, activation: Pick<DisplayTaskActivation, 'steps'>): RecordingDraft {
+  const held = new Set(activation.steps.flatMap(step => step.state === 'held' ? step.stepId : []))
+  const marks = Object.fromEntries(Object.entries(draft?.marks ?? {}).filter(([stepId]) => held.has(stepId)))
+  return { marks, attempt: draft?.attempt ?? null }
+}
+
+/*
+ * The attempt to send `outcomes` with. While the outcomes are those of an unanswered attempt, that
+ * one is sent again unchanged, so the server replays its result if it had arrived after all. Other
+ * outcomes need a new operation id: the server refuses a reused one.
+ */
+export function attemptFor(
+  previous: RecordingAttempt | null,
+  outcomes: ReturnType<typeof markedOutcomes>,
+  fresh: () => Pick<RecordingAttempt, 'operationId' | 'reportedAt'>
+): RecordingAttempt {
+  const request = JSON.stringify(outcomes)
+  return previous?.request === request ? previous : { request, ...fresh() }
+}
+
+export interface SourceGroup {
+  key: string
+  /* Where the objects are taken from; null for to-dos. */
+  label: string | null
+  steps: DisplayTaskStep[]
+}
+
+/*
+ * Steps by the place their object is taken from, so that one visit to a tank reads top to bottom.
+ * Groups appear in the order of their first step, and steps keep their order within a group.
+ */
+export function groupBySource(steps: DisplayTaskStep[]): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>()
+  for (const step of steps) {
+    const { key, label } = sourceOf(step)
+    const group = groups.get(key) ?? { key, label, steps: [] }
+    group.steps.push(step)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
+}
+
+function sourceOf({ payload }: DisplayTaskStep): Pick<SourceGroup, 'key' | 'label'> {
+  if (payload.kind !== 'inventory') return { key: 'todo', label: null }
+  const parent = payload.targetLocation?.parent
+  const path = payload.target.pathLabel
+  if (!parent) return { key: `path:${path}`, label: path || 'Location unknown' }
+  // The recorded path is longer, but only trustworthy while the object has not moved since.
+  return { key: `${parent.kind}:${parent.slug}`, label: path.endsWith(parent.name) ? path : parent.name }
 }

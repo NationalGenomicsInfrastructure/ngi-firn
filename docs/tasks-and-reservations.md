@@ -20,6 +20,16 @@ Cancelling an activation returns the steps that were not carried out to `planned
 
 `checkStatuses` (`activationPlan.server.ts`) walks the selected steps in execution order (`orderStepsByDependency`) and tracks each object's status with the shared rules of `schemas/inventory/metadata.ts`. Check new preconditions against that simulated status, not the stored one, or steps that build on each other cannot be activated together.
 
+## Unrecorded ticks at the bench
+
+The Plans tab of `/scan` keeps ticks in `localStorage` (`useActivationDrafts`) until they are recorded. Rules that keep them honest:
+
+- A draft is keyed by activation id and `activationVersion`, so it does not follow work handed to someone else. The client knows no user id.
+- `shared-device.client.ts` clears all drafts whenever nobody is logged in. Anything else kept on the device for a user belongs there too.
+- Drafts are pruned only against a work list the server has just answered with, or a failed request would wipe them.
+- The attempt (operation id and report time) is stored with the draft and resent unchanged while the ticks are unchanged, so a lost response is replayed. A new id would answer `already_resolved` for work that had in fact been recorded.
+- A keyboard-wedge scanner types Enter into whatever has focus: bench buttons take no focus on tap and ignore clicks with `event.detail === 0`, the confirm button of the summary dialog included.
+
 ## Follow-up steps
 
 A step with `followUpOf` (the receipt to-do of a consignment) is pulled into the activation of the step it follows, or the activation would finish before anyone heard from the recipient. `activations.record` only touches the steps it lists, so a client offering "mark the rest done" must leave steps with `followUpOf` (on `DisplayTaskStep`) out.
@@ -96,7 +106,7 @@ Destination overrides at activation offer stored destinations only (`liveMoveTar
 
 ## Planning mode and the safety net
 
-A tab plans a task while `PLANNING_SESSION_KEY` holds a session in `sessionStorage` (`app/utils/tasks/planningSession.ts`). The state and its actions are `usePlanningSession`, which holds it in a VueUse `useSessionStorage` ref shared through `createSharedComposable`. `plugins/planning-session.client.ts` ends the session whenever nobody is logged in, because lab computers are shared; logout paths need no extra call. The banner is `TaskPlanningBar`, rendered client-only in `layouts/private.vue`, and `pages/scan.vue` shows a notice instead because it has its own layout.
+A tab plans a task while `PLANNING_SESSION_KEY` holds a session in `sessionStorage` (`app/utils/tasks/planningSession.ts`). The state and its actions are `usePlanningSession`, which holds it in a VueUse `useSessionStorage` ref shared through `createSharedComposable`. `plugins/shared-device.client.ts` ends the session whenever nobody is logged in, because lab computers are shared; logout paths need no extra call. The banner is `TaskPlanningBar`, rendered client-only in `layouts/private.vue`, and `pages/scan.vue` shows a notice instead because it has its own layout.
 
 `app/plugins/trpc.ts` has a link that rejects every `inventory.*` mutation while a session exists, except `inventory.barcodes.applyBarcodeScan` (`/scan` is always live). Read the session through `readPlanningSession()` there, never through the composable: the link runs outside components. The move, locate/place and "Act" dialogs and the grid drag-and-drop confirmation plan instead: they build their steps with `app/utils/tasks/planning.ts` and submit them with `usePlanningSession().plan()`; the add item and add container steppers use `planNewObject()`. The destination lookups of the dialogs go through `useItemMoveTargets` / `useContainerMoveTargets`, which ask the task while planning. For rendering, ask `useIsPlanning()`, which stays false until mounted. A control that writes to the inventory must either plan its change as a step or be disabled while planning; the link only makes the omission fail instead of moving a sample. Disable with `TaskPlanningLock`, which keeps the control in place and explains why in a tooltip. Wrap a whole dialog or drawer, because tooltips inside a trigger slot do not show; drop `to` from a locked link button; keep `v-if` on the wrapper. Pages that only create rooms or equipment stay reachable, with `TaskPlanningNotice` and a disabled submit. A new inventory procedure is covered automatically as long as it lives under `inventory.`.
 
