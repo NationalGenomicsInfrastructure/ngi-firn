@@ -6,6 +6,12 @@ This application uses **CouchDB** as the document database, connected via the **
 
 Please find the detail information on the database [in the separate document](./couchDatabase.md).
 
+### Slugs
+
+Entities are addressed in URLs by their slug. Build slugs from names only with `generateSlug` (`server/database/couchdb.ts`), which keeps `a-z`, `0-9` and hyphens. This is not cosmetic: during server rendering Nuxt decodes the path before routing, so an encoded `?` in a slug ends the path there. Clicking a link still works, while a reload or a shared address does not.
+
+Slugs created before this rule may contain other characters. Input schemas therefore accept any non-empty slug; tightening them would make those entities unreachable.
+
 ## Data fetching
 
 For data transmission between the `server` and the client `app`, traditional [REST](./api.md) and [tRPC](./trpc.md) are available. The latter is preferred for type-safety.

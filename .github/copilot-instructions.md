@@ -188,6 +188,8 @@ const { state, asyncStatus } = useQueryColada(approvedUsersQuery)
 
 > ⚠️ **All observers of one query key must agree on `enabled`.** Pinia Colada keeps one options object per cache entry, the last observer's, and invalidation refetches only if that one is enabled. A closed dialog watching a page's query with `enabled: isOpen.value` therefore leaves the page stale after every mutation. Give shared queries one composable (as `useTaskSteps` does), or mount the dialog's query only while the dialog is open. Details: `docs/trpc.md` → "Pitfall: one `enabled` per query key".
 
+> ⚠️ **Slugs are URL path segments: build them from names only with `generateSlug`** (`server/database/couchdb.ts`), which keeps `a-z`, `0-9` and hyphens. Server rendering decodes the path before routing, so an encoded `?` cuts the address short on reload although clicking works. Do not tighten input slug schemas: older entities may carry other characters. Details: `docs/data.md` → "Slugs".
+
 #### Defining reusable mutations
 
 Put all mutations in `app/utils/mutations/`, wrapped in `defineMutation()`. This makes them reusable across components without re-creating the mutation state each time.

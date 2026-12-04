@@ -89,12 +89,28 @@ export function isCouchConflict(error: unknown): boolean {
   return err?.code === 409 || err?.status === 409 || err?.statusCode === 409
 }
 
+/* Letters that Unicode normalization does not split into a plain letter and an accent. */
+const SLUG_TRANSLITERATIONS: Record<string, string> = {
+  æ: 'ae', œ: 'oe', ø: 'o', ß: 'ss', đ: 'd', ð: 'd', þ: 'th',
+  ł: 'l', ŋ: 'n', ŧ: 't', ħ: 'h', ı: 'i', μ: 'u'
+}
+
 /**
- * Generate a slug from a name string.
- * The slug is lowercased, spaces are replaced with hyphens, and a random 7-character alphanumeric suffix is appended to ensure uniqueness.
+ * Generate a slug from a name string: the name reduced to `a-z`, `0-9` and single hyphens, plus a
+ * random alphanumeric suffix to ensure uniqueness. Slugs are path segments, and server rendering
+ * decodes a path before routing it, so a reserved character such as `?` would cut the address short.
+ * Accented letters keep their base letter; a name with nothing usable yields the suffix alone.
  */
 export function generateSlug(name: string): string {
-  return `${name.trim().toLowerCase().replace(/\s+/g, '-')}-${Math.random().toString(36).substring(3, 10)}`
+  const base = name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]/g, character => SLUG_TRANSLITERATIONS[character] ?? '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+  const suffix = Math.random().toString(36).substring(3, 10)
+  return base ? `${base}-${suffix}` : suffix
 }
 
 // Database operations
