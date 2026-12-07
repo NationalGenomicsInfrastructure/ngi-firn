@@ -43,7 +43,7 @@ useHead(() => ({
       leading="i-lucide-arrow-left"
       size="sm"
       label="Back to your tasks"
-      to="/tasks/own"
+      to="/tasks"
     />
     <PageTitle
       :title="task?.title ?? 'Task'"

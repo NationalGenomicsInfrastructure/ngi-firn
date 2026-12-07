@@ -14,10 +14,6 @@ const data = {
         {
           title: 'Display unclaimed',
           url: '/tasks/unclaimed'
-        },
-        {
-          title: 'View your own',
-          url: '/tasks/own'
         }
       ]
     }

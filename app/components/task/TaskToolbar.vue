@@ -41,7 +41,7 @@ async function release() {
   const updated = await releaseAsync(input.value)
   // Giving up a private task can take away the right to see it; do not stay on a dead page.
   if (updated.visibility === 'private' && updated.viewerRole === 'public') {
-    await navigateTo('/tasks/own')
+    await navigateTo('/tasks')
   }
 }
 </script>
