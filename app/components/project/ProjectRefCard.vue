@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { InventoryProjectRef } from '~~/types/inventory'
+import { isProjectActive, projectNameFragments, projectPiLabel } from '~/utils/projects/name'
 
 const props = withDefaults(defineProps<{
   project: InventoryProjectRef
@@ -40,10 +41,9 @@ onBeforeUnmount(() => {
   if (confirmTimer) clearTimeout(confirmTimer)
 })
 
-// Project names look like "A.Doe_23_01": the first two fragments identify the PI, the last two the year/sequence.
-const fragments = computed(() => props.project.projectName?.split(/[_.]/g) ?? [])
-const title = computed(() => [fragments.value[0], fragments.value[1]].filter(Boolean).join('. ') || props.project.projectName)
-const isActive = computed(() => !['closed', 'aborted'].includes(props.project.status?.toLowerCase() ?? ''))
+const fragments = computed(() => projectNameFragments(props.project.projectName))
+const title = computed(() => projectPiLabel(props.project.projectName))
+const isActive = computed(() => isProjectActive(props.project.status))
 const avatar = computed(() => isActive.value ? 'outline-primary' : 'outline-gray')
 </script>
 

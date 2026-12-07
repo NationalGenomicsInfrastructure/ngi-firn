@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { projectNameFragments } from '~/utils/projects/name'
 import { createGlobalFilter, toSearchText } from '~/utils/table/globalFilter'
 import type { ColumnDef, Table } from '@tanstack/vue-table'
 import type { ProjectSummaryListItemSchema } from '~~/schemas/projects'
@@ -91,7 +92,7 @@ const formattedProjects = computed((): FormattedProjectSummary[] | undefined => 
       open_dateFormatted: formatDate(project.open_date, formatOptions),
       close_dateFormatted: formatDate(project.close_date, formatOptions),
       modification_timeFormatted: formatDate(project.modification_time, formatOptions),
-      projectNameFragments: project.project_name?.split(/[_.]/g) ?? []
+      projectNameFragments: projectNameFragments(project.project_name)
     }
   })
 })

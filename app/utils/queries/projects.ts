@@ -1,3 +1,4 @@
+import { projectNameFragments } from '~/utils/projects/name'
 import type {
   ProjectsAvailableResultSchema,
   ProjectSingleResultSchema,
@@ -104,8 +105,8 @@ export const projectBookmarksQuery = defineQueryOptions<FirnProjectBookmark[]>({
 
     // Sort bookmarks by last name.
     return [...bookmarks].sort((a, b) => {
-      const aSecondFragment = a.projectName?.split(/[_.]/g)[1] ?? ''
-      const bSecondFragment = b.projectName?.split(/[_.]/g)[1] ?? ''
+      const aSecondFragment = projectNameFragments(a.projectName)[1] ?? ''
+      const bSecondFragment = projectNameFragments(b.projectName)[1] ?? ''
 
       return aSecondFragment.localeCompare(bSecondFragment, undefined, { numeric: true, sensitivity: 'base' })
     })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { projectNameFragments } from '~/utils/projects/name'
 import { useQuery } from '@pinia/colada'
 import type { FirnProjectBookmark } from '~~/types/projects-firn'
 import { projectBookmarksQuery } from '~/utils/queries/projects'
@@ -27,9 +28,9 @@ function detailsUrl(projectId: string) {
 }
 
 function displayName(bookmark: FirnProjectBookmark) {
-  const projectNameFragments = bookmark.projectName?.split(/[_.]/g) ?? []
-  if (projectNameFragments.length === 4) {
-    return `${projectNameFragments[0]}.${projectNameFragments[1]} ${projectNameFragments[2]}/${projectNameFragments[3]}`
+  const fragments = projectNameFragments(bookmark.projectName)
+  if (fragments.length === 4) {
+    return `${fragments[0]}.${fragments[1]} ${fragments[2]}/${fragments[3]}`
   }
   else {
     return bookmark.projectId

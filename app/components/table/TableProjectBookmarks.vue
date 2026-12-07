@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ColumnDef, Table } from '@tanstack/vue-table'
 import type { FirnProjectBookmark } from '~~/types/projects-firn'
+import { projectNameFragments } from '~/utils/projects/name'
 
 interface FormattedFirnProjectBookmark extends FirnProjectBookmark {
   projectNameFragments: string[]
@@ -23,7 +24,7 @@ const table = useTemplateRef<Table<FormattedFirnProjectBookmark>>('table')
 const formattedBookmarks = computed((): FormattedFirnProjectBookmark[] => {
   return (props.bookmarks ?? []).map(bookmark => ({
     ...bookmark,
-    projectNameFragments: bookmark.projectName?.split(/[_.]/g) ?? []
+    projectNameFragments: projectNameFragments(bookmark.projectName)
   }))
 })
 

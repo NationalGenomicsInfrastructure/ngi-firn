@@ -66,10 +66,6 @@ function removeProject(projectId: string) {
   selectedProjects.value = selectedProjects.value.filter(project => project.projectId !== projectId)
 }
 
-function projectLabel(project: ProjectPickerSelection) {
-  return project.projectName ? `${project.projectId} · ${project.projectName}` : project.projectId
-}
-
 // Users are kept as full objects for display; only the firnIds are sent to the server.
 const responsibleUsers = ref<DisplayUserToUsers[]>([])
 const viewerUsers = ref<DisplayUserToUsers[]>([])
@@ -171,16 +167,11 @@ const onSubmit = handleSubmit(async (formValues) => {
               <li
                 v-for="project in selectedProjects"
                 :key="project.projectId"
-                class="max-w-full"
               >
-                <NButton
-                  size="sm"
-                  btn="soft-primary hover:outline-error"
-                  leading="i-lucide-folder-kanban"
-                  trailing="i-lucide-x"
-                  :label="projectLabel(project)"
-                  :aria-label="`Remove ${project.projectId}`"
-                  @click="removeProject(project.projectId)"
+                <ButtonProjectLink
+                  :project="project"
+                  removable
+                  @remove="removeProject(project.projectId)"
                 />
               </li>
             </ul>
