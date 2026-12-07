@@ -13,3 +13,9 @@ export const UI_ACCENT_EDGE = 'border-l-8 border-l-primary-700 dark:border-l-pri
 
 /* Slimmer variant for small, repeated cards (e.g. room cards in a grid). */
 export const UI_ACCENT_EDGE_SM = 'border-l-6 border-l-primary-700 dark:border-l-primary-500'
+
+/*
+ * Content frame of a form stepper step. Full width up to a cap: a frame sized by its content makes
+ * the cards jump in width from step to step.
+ */
+export const UI_STEPPER_CONTENT = 'h-full w-full max-w-4xl flex flex-col p-2 sm:p-4 mx-auto'

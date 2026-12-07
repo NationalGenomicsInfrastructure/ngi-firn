@@ -406,7 +406,7 @@ async function onValidatingSubmit() {
       :items="items"
     >
       <template #content="{ item }">
-        <div class="h-full flex flex-col p-2 sm:p-4 mx-auto">
+        <div :class="UI_STEPPER_CONTENT">
           <form
             v-if="item.stage === 1"
             class="mx-auto p-4 space-y-4 w-full"

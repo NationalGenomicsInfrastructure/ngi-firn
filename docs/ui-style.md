@@ -26,7 +26,8 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Single clickable result | follow `InventorySearchHitCard` | `app/components/inventory/search/SearchHitCard.vue` |
 | Actions on what a detail page shows | `<PageToolbar label="…">` under the page title, closing actions in `#end` | `app/components/page/PageToolbar.vue`, see `TaskToolbar` |
 | Confirm before a consequential action | `<DialogConfirmAction :action>` | `app/components/dialog/DialogConfirmAction.vue` |
-| Raw class strings | `UI_LABEL_STYLE`, `UI_ACCENT_EDGE`, `UI_ACCENT_EDGE_SM` | `app/utils/ui.ts` (auto-imported) |
+| Step content of a form stepper (constant width across steps) | `<div :class="UI_STEPPER_CONTENT">` inside `#content` | `app/utils/ui.ts`, see `StepperTaskCreate` |
+| Raw class strings | `UI_LABEL_STYLE`, `UI_ACCENT_EDGE`, `UI_ACCENT_EDGE_SM`, `UI_STEPPER_CONTENT` | `app/utils/ui.ts` (auto-imported) |
 
 ### FilterBar
 
