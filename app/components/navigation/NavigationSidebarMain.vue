@@ -79,8 +79,8 @@ const { setOpen } = useSidebar()
                     class="soft hover:text-primary-500/50
                     focus:outline-primary-50 focus:text-primary-50
                     dark:focus:outline-primary-400 dark:focus:text-primary-400
-                    active:outline-primary-50 active:text-primary-50
-                    dark:active:outline-primary-400 dark:active:text-primary-400
+                    data-[active=true]:outline-primary-50 data-[active=true]:text-primary-50
+                    dark:data-[active=true]:outline-primary-400 dark:data-[active=true]:text-primary-400
                     text-primary-50 dark:text-primary-400"
                     style="background-color: transparent;"
                     @click="() => {

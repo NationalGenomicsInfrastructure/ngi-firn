@@ -8,20 +8,20 @@ const data = {
       isActive: true,
       items: [
         {
-          title: 'Create new',
+          title: 'Archive',
+          url: '/tasks/archive'
+        },
+        {
+          title: 'Create',
           url: '/tasks/create'
         },
         {
-          title: 'Display unclaimed',
+          title: 'Unclaimed',
           url: '/tasks/unclaimed'
         },
         {
-          title: 'See yours',
+          title: 'Yours',
           url: '/tasks'
-        },
-        {
-          title: 'Archive',
-          url: '/tasks/archive'
         }
       ]
     }
