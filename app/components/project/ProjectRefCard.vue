@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import type { InventoryProjectRef } from '~~/types/inventory'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   project: InventoryProjectRef
   unlinking?: boolean
-}>()
+  /* Shown but not usable, e.g. when the server does not offer unlinking to this user. */
+  unlinkDisabled?: boolean
+  /* Inventory links cannot be planned; a task's own project links can, so they pass false. */
+  lockWhilePlanning?: boolean
+}>(), {
+  unlinking: false,
+  unlinkDisabled: false,
+  lockWhilePlanning: true
+})
 
 const emit = defineEmits<{
   unlink: []
@@ -92,6 +100,7 @@ const avatar = computed(() => isActive.value ? 'outline-primary' : 'outline-gray
         />
         <TaskPlanningLock
           v-slot="{ locked }"
+          :when="lockWhilePlanning"
         >
           <NButton
             size="sm"
@@ -99,7 +108,7 @@ const avatar = computed(() => isActive.value ? 'outline-primary' : 'outline-gray
             :leading="confirmingUnlink ? 'i-lucide-triangle-alert' : 'i-lucide-unlink'"
             :label="confirmingUnlink ? 'Tap again' : 'Unlink'"
             :loading="unlinking"
-            :disabled="locked"
+            :disabled="locked || unlinkDisabled"
             @click="onUnlink"
           />
         </TaskPlanningLock>

@@ -3,6 +3,7 @@ import type {
   CreateTaskSchemaInput,
   SetSharingSchemaInput,
   TaskBySlugSchemaInput,
+  TaskProjectLinkSchemaInput,
   TransferOwnershipSchemaInput,
   UpdateTaskMetadataSchemaInput
 } from '~~/schemas/tasks/tasks'
@@ -101,6 +102,48 @@ export const setTaskSharing = defineMutation(() => {
     }
   })
   return { setTaskSharing: mutate, ...mutation }
+})
+
+/*
+ * Link and unlink share one shape. Both are server-confirmed: the server resolves the project in
+ * the projects DB, and the project's task listing (under lists()) has to follow either way.
+ */
+function defineTaskProjectLink(procedure: 'linkProject' | 'unlinkProject') {
+  const linking = procedure === 'linkProject'
+  return () => useMutation({
+    mutation: (input: TaskScoped<TaskProjectLinkSchemaInput>) => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.tasks[procedure].mutate(input)
+    },
+    onSuccess(task, input) {
+      // Before applyTask: the details page must see the project details as refetching, not as missing.
+      useQueryCache().invalidateQueries({ key: TASKS_QUERY_KEYS.projects(input.taskSlug), exact: true })
+      applyTask(task)
+      showSuccess(
+        `Project "${input.projectId}" has been ${linking ? 'linked to' : 'unlinked from'} "${task.title}".`,
+        linking ? 'Project linked' : 'Project unlinked'
+      )
+    },
+    onError(error: Error, input) {
+      showError(error.message, linking ? 'Project could not be linked' : 'Project could not be unlinked')
+      // A refused change (e.g. the task was archived meanwhile) means the shown task is outdated.
+      useQueryCache().invalidateQueries({ key: TASKS_QUERY_KEYS.detail(input.taskSlug) })
+    }
+  })
+}
+
+const useLinkTaskProject = defineTaskProjectLink('linkProject')
+
+export const linkTaskProject = defineMutation(() => {
+  const { mutate, ...mutation } = useLinkTaskProject()
+  return { linkTaskProject: mutate, ...mutation }
+})
+
+const useUnlinkTaskProject = defineTaskProjectLink('unlinkProject')
+
+export const unlinkTaskProject = defineMutation(() => {
+  const { mutate, ...mutation } = useUnlinkTaskProject()
+  return { unlinkTaskProject: mutate, ...mutation }
 })
 
 export const transferTaskOwnership = defineMutation(() => {

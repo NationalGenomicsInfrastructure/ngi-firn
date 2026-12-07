@@ -21,7 +21,7 @@ const isPlanning = useIsPlanning()
 <template>
   <NCard
     title="Placement"
-    description="Say whether it is here, and where it goes."
+    description="Select the object's future spot in the grid if it has already arrived."
     card="outline-gray"
     :una="{ cardContent: 'space-y-4', cardDescription: 'text-muted' }"
   >

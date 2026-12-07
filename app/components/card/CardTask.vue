@@ -8,9 +8,13 @@ import { TASK_STATUS_META, TASK_VIEWER_ROLE_LABELS } from '~/utils/tasks/meta'
 
 /* Everything recorded about a task apart from its steps. Styled after docs/ui-style.md. */
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   task: DisplayTask
-}>()
+  /* False when the page lists the projects in a section of its own (the task's Details tab). */
+  showProjects?: boolean
+}>(), {
+  showProjects: true
+})
 
 const statusMeta = computed(() => TASK_STATUS_META[props.task.status])
 const panel = computed(() => TASK_PANELS.find(entry => entry.id === props.task.quadrant))
@@ -46,7 +50,7 @@ const actors = computed(() => {
 })
 
 const links = computed(() => [
-  ...(props.task.projectRefs ?? []),
+  ...(props.showProjects ? props.task.projectRefs ?? [] : []),
   ...(props.task.inventoryRefs ?? [])
 ])
 
@@ -178,7 +182,7 @@ const timestamps = computed(() => [
 
     <div class="space-y-1.5">
       <p :class="UI_LABEL_STYLE">
-        Linked projects and inventory
+        {{ showProjects ? 'Linked projects and inventory' : 'Linked inventory' }}
       </p>
       <ul
         v-if="links.length"

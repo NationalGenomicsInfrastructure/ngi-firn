@@ -13,7 +13,14 @@ import { DateTime } from 'luxon'
 import { couchDB, generateCouchDocId, generateSlug, isCouchConflict } from '../../database/couchdb'
 import type { FirnUser } from '../../../types/auth'
 import type { DocumentReference, TypedDocumentReference } from '../../../types/references'
-import type { Container, InventoryItem, Room, SerializedEntityRef, StorageEquipment } from '../../../types/inventory'
+import type {
+  Container,
+  InventoryItem,
+  InventoryProjectRef,
+  Room,
+  SerializedEntityRef,
+  StorageEquipment
+} from '../../../types/inventory'
 import type { DisplayTask, TaskDocument, TaskStepDocument } from '../../../types/productivity'
 import type { TaskInventoryContextKind, TaskListOptions } from '../../../schemas/tasks/common'
 import type {
@@ -28,9 +35,11 @@ import {
   resolveProjectRefs
 } from './references.server'
 import { ForbiddenError } from '../../auth/errors'
+import { ProjectService } from '../projects.server'
 import { loadActivationsForTask } from './stepState.server'
 import {
   assertCanClaimTask,
+  assertCanEditTask,
   assertCanManageTask,
   assertCanReadTask,
   assertCanReleaseResponsibility,
@@ -221,7 +230,7 @@ export const TaskService = {
 
   async updateMetadata(actor: FirnUser, slug: string, patch: UpdateTaskMetadataSchemaInput): Promise<TaskDocument> {
     const task = await TaskService.requireReadableTask(actor, slug)
-    assertCanManageTask(task, actor)
+    assertCanEditTask(task, actor)
     if (patch.expectedEditVersion !== undefined && patch.expectedEditVersion !== task.editVersion) {
       throw new TaskConflictError('The task was edited since you loaded it; please reload and retry.')
     }
@@ -238,6 +247,41 @@ export const TaskService = {
       updatedAt: DateTime.now().toISO()
     }
     return TaskService.writeWithCas(task, updated)
+  },
+
+  /* Link a project (LIMS project id) to the task; linking it twice changes nothing. */
+  async linkProject(actor: FirnUser, slug: string, projectId: string): Promise<TaskDocument> {
+    const task = await TaskService.requireReadableTask(actor, slug)
+    assertCanEditTask(task, actor)
+    if (task.projectRefs?.some(ref => ref.slug === projectId)) return task
+    const projectRefs = await resolveProjectRefs([projectId])
+    const updated: TaskDocument = {
+      ...task,
+      projectRefs: dedupeProjectRefs([...(task.projectRefs ?? []), ...projectRefs]),
+      editVersion: task.editVersion + 1,
+      updatedAt: DateTime.now().toISO()
+    }
+    return TaskService.writeWithCas(task, updated)
+  },
+
+  /* Unlink a project (LIMS project id) from the task; unlinking it twice changes nothing. */
+  async unlinkProject(actor: FirnUser, slug: string, projectId: string): Promise<TaskDocument> {
+    const task = await TaskService.requireReadableTask(actor, slug)
+    assertCanEditTask(task, actor)
+    if (!task.projectRefs?.some(ref => ref.slug === projectId)) return task
+    const updated: TaskDocument = {
+      ...task,
+      projectRefs: dedupeProjectRefs(task.projectRefs.filter(ref => ref.slug !== projectId)),
+      editVersion: task.editVersion + 1,
+      updatedAt: DateTime.now().toISO()
+    }
+    return TaskService.writeWithCas(task, updated)
+  },
+
+  /* Full details (application, affiliation, status) of the task's projects, from the projects DB. */
+  async getProjectDetails(actor: FirnUser, slug: string): Promise<InventoryProjectRef[]> {
+    const task = await TaskService.requireReadableTask(actor, slug)
+    return ProjectService.resolveInventoryProjectRefs(task.projectRefs)
   },
 
   async setSharing(actor: FirnUser, slug: string, input: SetSharingSchemaInput): Promise<TaskDocument> {

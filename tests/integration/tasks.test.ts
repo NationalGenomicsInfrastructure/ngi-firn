@@ -284,7 +284,7 @@ describe('Membership rules', () => {
     const forOwner = await TaskService.getDisplayTask(owner, task.slug)
     const forStranger = await TaskService.getDisplayTask(stranger, task.slug)
 
-    expect(Object.keys(forOwner.actions).sort()).toEqual(['activate', 'archive', 'cancel', 'planSteps', 'setSharing'])
+    expect(Object.keys(forOwner.actions).sort()).toEqual(['activate', 'archive', 'cancel', 'edit', 'planSteps', 'setSharing'])
     expect(Object.keys(forStranger.actions)).toEqual(['claim'])
   })
 })
@@ -348,6 +348,37 @@ describe('Lifecycle rules', () => {
     const released = await TaskService.releaseResponsibility(colleagueA, task.slug)
 
     expect(released.responsibleUsers).toHaveLength(0)
+  })
+})
+
+describe('Details and project links', () => {
+  it('lets the owner edit details of a finished task, but not of an archived one', async () => {
+    const task = await makeTask(owner, { title: 'BCTEST Edit details', dueDate: '2020-01-01' })
+    await TaskService.cancelTask(owner, task.slug)
+
+    const renamed = await TaskService.updateMetadata(owner, task.slug, { title: 'BCTEST Edited' })
+    expect(renamed.title).toBe('BCTEST Edited')
+    // A past due date that was not part of the patch is kept as it is.
+    expect(renamed.dueDate).toBe('2020-01-01')
+
+    await TaskService.archiveTask(owner, task.slug)
+    await expect(TaskService.updateMetadata(owner, task.slug, { title: 'BCTEST Too late' }))
+      .rejects.toBeInstanceOf(ForbiddenError)
+    await expect(TaskService.unlinkProject(owner, task.slug, 'P00000'))
+      .rejects.toBeInstanceOf(ForbiddenError)
+  })
+
+  it('refuses project link changes by anyone but the owner, and ignores unlinking an unlinked project', async () => {
+    const task = await makeTask(owner, { title: 'BCTEST Project links' })
+    await TaskService.setSharing(owner, task.slug, { responsibleFirnIds: [colleagueB.firnId] })
+
+    await expect(TaskService.linkProject(colleagueB, task.slug, 'P00000')).rejects.toBeInstanceOf(ForbiddenError)
+    await expect(TaskService.unlinkProject(colleagueB, task.slug, 'P00000')).rejects.toBeInstanceOf(ForbiddenError)
+
+    const before = await TaskService.getTaskDocBySlug(task.slug)
+    const after = await TaskService.unlinkProject(owner, task.slug, 'P00000')
+    expect(after.editVersion).toBe(before!.editVersion)
+    expect(after.projectRefs).toBeNull()
   })
 })
 

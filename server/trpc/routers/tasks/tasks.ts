@@ -11,9 +11,10 @@
  * listByProject - Tasks linked to a project (LIMS project id)
  * listByInventory - Tasks linked to an inventory object (kind + slug)
  * getBySlug - One task
+ * getProjects - Full details of a task's linked projects (fetched from the projects DB)
  *
  * MUTATIONS:
- * create, updateMetadata, setSharing, publish, transferOwnership, archive, cancel
+ * create, updateMetadata, linkProject, unlinkProject, setSharing, publish, transferOwnership, archive, cancel
  * claim, releaseResponsibility
  */
 
@@ -27,11 +28,13 @@ import {
   listTasksSchema,
   setSharingSchema,
   taskBySlugSchema,
+  taskProjectLinkSchema,
   transferOwnershipSchema,
   updateTaskMetadataSchema
 } from '~~/schemas/tasks/tasks'
 import type { TaskListResult as TaskListPage } from '../../../crud/tasks/tasks.server'
 import type { FirnUser } from '~~/types/auth'
+import type { InventoryProjectRef } from '~~/types/inventory'
 import type { DisplayTask, TaskDocument } from '~~/types/productivity'
 
 async function taskService() {
@@ -78,6 +81,12 @@ export const tasksRouter = createTRPCRouter({
       return (await taskService()).getDisplayTask(ctx.firnUser, input.taskSlug)
     }),
 
+  getProjects: taskProcedure
+    .input(taskBySlugSchema)
+    .query(async ({ input, ctx }): Promise<InventoryProjectRef[]> => {
+      return (await taskService()).getProjectDetails(ctx.firnUser, input.taskSlug)
+    }),
+
   // Mutations
 
   create: taskProcedure
@@ -90,6 +99,20 @@ export const tasksRouter = createTRPCRouter({
     .input(withTaskSlug(updateTaskMetadataSchema))
     .mutation(async ({ input: { taskSlug, ...patch }, ctx }): Promise<DisplayTask> => {
       return toDisplay(await (await taskService()).updateMetadata(ctx.firnUser, taskSlug, patch), ctx.firnUser)
+    }),
+
+  linkProject: taskProcedure
+    .input(withTaskSlug(taskProjectLinkSchema))
+    .mutation(async ({ input, ctx }): Promise<DisplayTask> => {
+      const task = await (await taskService()).linkProject(ctx.firnUser, input.taskSlug, input.projectId)
+      return toDisplay(task, ctx.firnUser)
+    }),
+
+  unlinkProject: taskProcedure
+    .input(withTaskSlug(taskProjectLinkSchema))
+    .mutation(async ({ input, ctx }): Promise<DisplayTask> => {
+      const task = await (await taskService()).unlinkProject(ctx.firnUser, input.taskSlug, input.projectId)
+      return toDisplay(task, ctx.firnUser)
     }),
 
   setSharing: taskProcedure

@@ -14,6 +14,10 @@ const data = {
         {
           title: 'Display unclaimed',
           url: '/tasks/unclaimed'
+        },
+        {
+          title: 'See yours',
+          url: '/tasks'
         }
       ]
     }

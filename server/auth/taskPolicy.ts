@@ -180,6 +180,22 @@ function planStepsRefusal(task: TaskDocument, actor: FirnUser): Refusal {
   return null
 }
 
+/*
+ * Details and project links stay editable after a task is completed or cancelled, so they can be
+ * tidied up afterwards; only archiving freezes them.
+ */
+function editRefusal(task: TaskDocument, actor: FirnUser): Refusal {
+  if (!isTaskOwner(task, actor)) return 'Only the task owner can manage this task.'
+  if (task.archivedAt) return 'An archived task can no longer be edited.'
+  return null
+}
+
+/* Throw unless the actor may edit the task's details and project links. */
+export function assertCanEditTask(task: TaskDocument, actor: FirnUser): void {
+  assertCanReadTask(task, actor)
+  throwIfRefused(editRefusal(task, actor))
+}
+
 /* Throw unless the actor may add, change, remove and reorder the task's steps. */
 export function assertCanPlanSteps(task: TaskDocument, actor: FirnUser): void {
   assertCanReadTask(task, actor)
@@ -377,6 +393,7 @@ export function taskActionsFor(
 
   if (claimRefusal(task, actor) === null && !isTaskClaimed(task)) actions.claim = ready
 
+  if (editRefusal(task, actor) === null) actions.edit = ready
   if (planStepsRefusal(task, actor) === null) actions.planSteps = ready
 
   if (canExecuteTask(task, actor)) {

@@ -17,7 +17,7 @@
  *
  * INVENTORY CROSS-REFERENCES:
  * buildProjectDocumentRef(projectId) - Build a DocumentReference (with slug/name hints) for a project, keyed by its LIMS project_id
- * resolveInventoryProjectRefs(projectRefs) - Resolve a DocumentReferenceMap to InventoryProjectRef stubs
+ * resolveInventoryProjectRefs(projectRefs) - Resolve a DocumentReferenceMap (or a plain reference list) to InventoryProjectRef stubs
  */
 
 import 'dotenv/config'
@@ -559,14 +559,14 @@ export const ProjectService = {
    * Resolve a DocumentReferenceMap to InventoryProjectRef stubs by fetching the referenced
    * project documents from the projects DB in a single batch call.
    *
-   * This is a generic helper used by any inventory document type that carries projectRefs
-   * (Container, InventoryItem, …). All project-DB-aware logic lives here so it is not
+   * This is a generic helper used by any document type that carries projectRefs: inventory
+   * documents store them as a map (Container, InventoryItem, …), tasks as a plain list. All project-DB-aware logic lives here so it is not
    * duplicated per document type.
    *
    * Returns an empty array (never throws) if the projects DB is unavailable, so callers
    * can degrade gracefully and render the document without project stubs.
    */
-  async resolveInventoryProjectRefs(projectRefs: DocumentReferenceMap | null | undefined): Promise<InventoryProjectRef[]> {
+  async resolveInventoryProjectRefs(projectRefs: DocumentReferenceMap | DocumentReference[] | null | undefined): Promise<InventoryProjectRef[]> {
     if (!projectRefs) return []
     const projectDocIds = [...new Set(
       Object.values(projectRefs)

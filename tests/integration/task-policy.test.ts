@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
+  assertCanEditTask,
   assertCanReleaseResponsibility,
   assertTaskCanBeCancelled,
   assertTaskCanBePublished,
@@ -100,11 +101,11 @@ describe('taskActionsFor', () => {
   const offered = (task: TaskDocument, actor: FirnUser) => Object.keys(taskActionsFor(task, actor, [])).sort()
 
   it('offers the owner of a draft everything but claiming and releasing', () => {
-    expect(offered(shared({ status: 'draft' }), owner)).toEqual(['activate', 'archive', 'cancel', 'planSteps', 'publish', 'setSharing'])
+    expect(offered(shared({ status: 'draft' }), owner)).toEqual(['activate', 'archive', 'cancel', 'edit', 'planSteps', 'publish', 'setSharing'])
   })
 
-  it.each(['completed', 'cancelled'] as const)('offers the owner of a %s task no cancelling', (status) => {
-    expect(offered(shared({ status }), owner)).toEqual(['archive', 'setSharing'])
+  it.each(['completed', 'cancelled'] as const)('offers the owner of a %s task no cancelling, but editing', (status) => {
+    expect(offered(shared({ status }), owner)).toEqual(['archive', 'edit', 'setSharing'])
   })
 
   it('leaves the owner of an archived task only the sharing', () => {
@@ -114,6 +115,13 @@ describe('taskActionsFor', () => {
   it('offers a responsible user releasing, and a viewer of a private task nothing', () => {
     expect(offered(shared(), responsible)).toEqual(['activate', 'releaseResponsibility'])
     expect(offered(shared(), viewer)).toEqual([])
+  })
+
+  it('lets only the owner edit details and project links, until the task is archived', () => {
+    expect(() => assertCanEditTask(shared(), owner)).not.toThrow()
+    expect(() => assertCanEditTask(shared({ status: 'cancelled' }), owner)).not.toThrow()
+    expect(() => assertCanEditTask(shared({ archivedAt: ARCHIVED }), owner)).toThrow(ForbiddenError)
+    expect(() => assertCanEditTask(shared(), responsible)).toThrow(ForbiddenError)
   })
 
   it('offers nothing to someone who cannot read the task', () => {

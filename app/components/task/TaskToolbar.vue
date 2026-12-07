@@ -76,6 +76,10 @@ async function release() {
       :disabled="isClaiming"
       @click="run(() => claimAsync(input))"
     />
+    <DialogTaskEdit
+      v-if="actions.edit"
+      :task="task"
+    />
     <DialogTaskPeople
       v-if="actions.setSharing"
       :task="task"

@@ -159,6 +159,10 @@ const projectSummaryLinks = computed(() =>
             <NIcon name="i-lucide-package" />
             Inventory
           </NTabsTrigger>
+          <NTabsTrigger value="tasks">
+            <NIcon name="i-lucide-list-checks" />
+            Tasks
+          </NTabsTrigger>
           <NTabsTrigger value="timeline">
             <NIcon name="i-lucide-calendar-range" />
             Timeline
@@ -227,6 +231,11 @@ const projectSummaryLinks = computed(() =>
         <NTabsContent value="inventory">
           <!-- Mounted lazily by the tab, so the inventory is only queried once it is opened. -->
           <LazyProjectInventory :project-id="project.project_id" />
+        </NTabsContent>
+
+        <NTabsContent value="tasks">
+          <!-- Mounted lazily by the tab, so the tasks are only queried once it is opened. -->
+          <LazyProjectTasks :project-id="project.project_id" />
         </NTabsContent>
 
         <NTabsContent value="timeline">

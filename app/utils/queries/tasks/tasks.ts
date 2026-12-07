@@ -2,6 +2,7 @@ import { defineQueryOptions } from '@pinia/colada'
 import type { TaskListOptions } from '~~/schemas/tasks/common'
 import type { ListTasksByInventorySchemaInput, ListTasksByProjectSchemaInput } from '~~/schemas/tasks/tasks'
 import type { TaskListResult } from '~~/server/crud/tasks/tasks.server'
+import type { InventoryProjectRef } from '~~/types/inventory'
 import type { DisplayTask } from '~~/types/productivity'
 
 /*
@@ -12,6 +13,7 @@ import type { DisplayTask } from '~~/types/productivity'
  *                                           my activations)
  *   ['tasks', 'detail', slug]               one task
  *   ['tasks', 'detail', slug, 'steps']      its checklist
+ *   ['tasks', 'detail', slug, 'projects']   details of its linked projects (projects DB)
  *   ['tasks', 'detail', slug, 'activations' (, activationId)]
  *
  * Invalidation only cascades downward: invalidating detail(slug) refreshes its steps and
@@ -32,6 +34,7 @@ export const TASKS_QUERY_KEYS = {
   myActivations: () => [...TASKS_QUERY_KEYS.lists(), 'my-activations'] as const,
   detail: (taskSlug: string) => [...TASKS_QUERY_KEYS.root, 'detail', taskSlug] as const,
   steps: (taskSlug: string) => [...TASKS_QUERY_KEYS.detail(taskSlug), 'steps'] as const,
+  projects: (taskSlug: string) => [...TASKS_QUERY_KEYS.detail(taskSlug), 'projects'] as const,
   activations: (taskSlug: string) => [...TASKS_QUERY_KEYS.detail(taskSlug), 'activations'] as const,
   activation: (taskSlug: string, activationId: string) =>
     [...TASKS_QUERY_KEYS.activations(taskSlug), activationId] as const
@@ -90,6 +93,17 @@ export const taskQuery = defineQueryOptions(
     query: (): Promise<DisplayTask> => {
       const { $trpc } = useNuxtApp()
       return $trpc.tasks.getBySlug.query({ taskSlug })
+    }
+  })
+)
+
+// Full details (application, affiliation, status) of a task's linked projects
+export const taskProjectsQuery = defineQueryOptions(
+  (taskSlug: string) => ({
+    key: TASKS_QUERY_KEYS.projects(taskSlug),
+    query: (): Promise<InventoryProjectRef[]> => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.tasks.getProjects.query({ taskSlug })
     }
   })
 )

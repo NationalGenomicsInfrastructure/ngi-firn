@@ -50,6 +50,11 @@ export const setSharingSchema = z.object({
   viewerFirnIds: z.array(firnIdSchema).optional()
 })
 
+/* Link a task to, or unlink it from, one project (LIMS project id). */
+export const taskProjectLinkSchema = z.object({
+  projectId: z.string().trim().min(1, { message: 'LIMS project identifier is required' })
+})
+
 export const transferOwnershipSchema = z.object({
   newOwnerFirnId: firnIdSchema
 })
@@ -73,6 +78,7 @@ export const listTasksByInventorySchema = taskListOptionsSchema.extend({
 export type CreateTaskSchemaInput = z.infer<typeof createTaskSchema>
 export type UpdateTaskMetadataSchemaInput = z.infer<typeof updateTaskMetadataSchema>
 export type SetSharingSchemaInput = z.infer<typeof setSharingSchema>
+export type TaskProjectLinkSchemaInput = z.infer<typeof taskProjectLinkSchema>
 export type TransferOwnershipSchemaInput = z.infer<typeof transferOwnershipSchema>
 export type TaskBySlugSchemaInput = z.infer<typeof taskBySlugSchema>
 export type ListTasksByProjectSchemaInput = z.infer<typeof listTasksByProjectSchema>

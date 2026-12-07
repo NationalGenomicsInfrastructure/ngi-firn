@@ -2,8 +2,9 @@
 import { useQuery } from '@pinia/colada'
 import type { ProjectLinkEntityKind } from '~~/schemas/inventory/projectLinks'
 import type { SerializedEntityRef } from '~~/types/inventory'
-import { linkEntitiesToProject as useLinkMutation } from '~/utils/mutations/inventory/projectLinks'
+import type { ProjectPickerSelection } from '~/components/project/ProjectPicker.vue'
 import { projectBookmarksQuery } from '~/utils/queries/projects'
+import { linkEntitiesToProject as useLinkMutation } from '~/utils/mutations/inventory/projectLinks'
 
 export interface LinkableEntity {
   entityKind: ProjectLinkEntityKind
@@ -18,60 +19,26 @@ const props = defineProps<{
 
 const emit = defineEmits<{ done: [] }>()
 
-// Fixed height keeps the dialog (and the tab bar) from jumping when switching tabs.
-const TAB_CONTENT_STYLE = 'pt-4 h-[28rem] max-h-[55vh] overflow-y-auto'
-
 // Anchored to the top instead of centered, so a height change never moves the tab bar.
 const DIALOG_CONTENT_STYLE = 'top-[8vh] translate-y-0 max-h-[84vh] overflow-y-auto sm:max-w-2xl'
 
 // Declared first so the search query stays idle until the dialog is opened.
 const isOpen = ref(false)
+// Loaded with the page, so the picker opens on the right tab instead of flipping to Bookmarks.
+useQuery(projectBookmarksQuery)
+const selected = ref<ProjectPickerSelection | null>(null)
+const selectedProjectId = computed(() => selected.value?.projectId ?? null)
 
-const {
-  queryInput,
-  isLoading,
-  isError,
-  error,
-  responseData,
-  results,
-  isDegraded,
-  canShowMore,
-  showMore,
-  reset
-} = useProjectSearch({ enabled: isOpen })
 const { linkEntitiesToProject, isLoading: isLinking } = useLinkMutation()
 
-const { state: bookmarksState } = useQuery(projectBookmarksQuery)
-const bookmarks = computed(() =>
-  bookmarksState.value.status === 'success' ? bookmarksState.value.data : []
-)
-
-const selectedProjectId = ref<string | null>(null)
-const preferredTab = ref<'bookmarks' | 'search'>('bookmarks')
-// Without bookmarks there is only the search.
-const activeTab = computed({
-  get: () => bookmarks.value.length > 0 ? preferredTab.value : 'search',
-  set: (tab: string) => { preferredTab.value = tab as 'bookmarks' | 'search' }
-})
-
 const count = computed(() => props.entities.length)
-const projects = computed(() => results.value?.items ?? [])
+// Marking projects as linked only makes sense for a single entity.
+const linkedIds = computed(() => count.value === 1 ? (props.entities[0]?.projectRefs ?? []).map(ref => ref.slug) : [])
 
 const alreadyLinked = computed(() => selectedProjectId.value
   ? props.entities.filter(entity => entity.projectRefs?.some(ref => ref.slug === selectedProjectId.value)).length
   : 0)
 const toLink = computed(() => count.value - alreadyLinked.value)
-
-// A new result set can no longer contain the previous selection, unless it is a bookmark.
-watch(projects, (list) => {
-  if (
-    selectedProjectId.value
-    && !list.some(project => project.project_id === selectedProjectId.value)
-    && !bookmarks.value.some(bookmark => bookmark.projectId === selectedProjectId.value)
-  ) {
-    selectedProjectId.value = null
-  }
-})
 
 async function handleLink() {
   if (!selectedProjectId.value) return
@@ -88,13 +55,10 @@ async function handleLink() {
   }
 }
 
+// The picker clears its search once it is disabled by the closing dialog.
 function onDialogOpenChange(open: boolean) {
   isOpen.value = open
-  if (!open) {
-    selectedProjectId.value = null
-    preferredTab.value = 'bookmarks'
-    reset()
-  }
+  if (!open) selected.value = null
 }
 </script>
 
@@ -120,150 +84,11 @@ function onDialogOpenChange(open: boolean) {
       </template>
 
       <div class="p-4 space-y-4">
-        <NTabs v-model="activeTab">
-          <NTabsList
-            v-if="bookmarks.length > 0"
-            class="mx-auto"
-          >
-            <NTabsTrigger value="bookmarks">
-              <NIcon name="i-radix-icons-star-filled" />
-              Bookmarks ({{ bookmarks.length }})
-            </NTabsTrigger>
-            <NTabsTrigger value="search">
-              <NIcon name="i-lucide-search" />
-              Search
-            </NTabsTrigger>
-          </NTabsList>
-          <NTabsContent
-            v-if="bookmarks.length > 0"
-            value="bookmarks"
-            :class="TAB_CONTENT_STYLE"
-          >
-            <ul
-              class="divide-y divide-border rounded-md border border-border"
-              role="radiogroup"
-              aria-label="Bookmarked projects"
-            >
-              <li
-                v-for="bookmark in bookmarks"
-                :key="bookmark.projectId"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  :aria-checked="bookmark.projectId === selectedProjectId"
-                  class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
-                  :class="bookmark.projectId === selectedProjectId ? 'bg-primary-50 dark:bg-primary-950' : ''"
-                  @click="selectedProjectId = bookmark.projectId"
-                >
-                  <NIcon
-                    :name="bookmark.projectId === selectedProjectId ? 'i-lucide-circle-dot' : 'i-lucide-circle'"
-                    class="shrink-0"
-                  />
-                  <span class="min-w-0 truncate">
-                    <span class="font-semibold">{{ bookmark.projectId }}</span>
-                    <span
-                      v-if="bookmark.projectName"
-                      class="text-muted"
-                    > · {{ bookmark.projectName }}</span>
-                  </span>
-                </button>
-              </li>
-            </ul>
-          </NTabsContent>
-          <NTabsContent
-            value="search"
-            :class="[TAB_CONTENT_STYLE, 'space-y-4']"
-          >
-            <NInput
-              :model-value="queryInput"
-              placeholder="Project ID, name, application, people…"
-              leading="i-lucide-search"
-              aria-label="Search projects"
-              @update:model-value="queryInput = ($event as string) ?? ''"
-            />
-
-            <p
-              v-if="isDegraded"
-              class="text-xs text-muted"
-            >
-              Search index unavailable: matching project ID prefixes and names only.
-            </p>
-            <NAlert
-              v-if="isError"
-              alert="border-error"
-              title="Error loading projects"
-              :description="error != null ? String(error) : 'Something went wrong. Please try again.'"
-              icon="i-lucide-alert-circle"
-            />
-            <NAlert
-              v-else-if="responseData && !responseData.available"
-              alert="border-warning"
-              title="Projects database is not available."
-              description="Please try again later."
-              icon="i-lucide-database-off"
-            />
-            <NAlert
-              v-else-if="isLoading && !responseData"
-              alert="border-gray"
-              title="Loading projects..."
-              icon="i-lucide-loader-2"
-            />
-            <template v-else-if="results">
-              <p
-                v-if="projects.length === 0"
-                class="text-sm text-muted"
-              >
-                No projects match the search.
-              </p>
-              <ul
-                v-else
-                class="divide-y divide-border rounded-md border border-border"
-                role="radiogroup"
-                aria-label="Projects"
-              >
-                <li
-                  v-for="project in projects"
-                  :key="project.project_id"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    :aria-checked="project.project_id === selectedProjectId"
-                    class="flex w-full items-start gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
-                    :class="project.project_id === selectedProjectId ? 'bg-primary-50 dark:bg-primary-950' : ''"
-                    @click="selectedProjectId = project.project_id"
-                  >
-                    <NIcon
-                      :name="project.project_id === selectedProjectId ? 'i-lucide-circle-dot' : 'i-lucide-circle'"
-                      class="mt-0.5 shrink-0"
-                    />
-                    <span class="min-w-0">
-                      <span class="font-semibold">{{ project.project_id }}</span>
-                      <span class="text-muted"> · {{ project.project_name }}</span>
-                      <span class="block text-xs text-muted truncate">
-                        {{ [project.application, project.status].filter(Boolean).join(' · ') }}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              </ul>
-              <div
-                v-if="canShowMore"
-                class="flex justify-center"
-              >
-                <NButton
-                  size="sm"
-                  btn="soft-primary"
-                  leading="i-lucide-chevrons-down"
-                  label="Show more"
-                  :loading="isLoading"
-                  @click="showMore()"
-                />
-              </div>
-            </template>
-          </NTabsContent>
-        </NTabs>
+        <ProjectPicker
+          v-model="selected"
+          :enabled="isOpen"
+          :linked-ids="linkedIds"
+        />
 
         <p
           v-if="selectedProjectId"

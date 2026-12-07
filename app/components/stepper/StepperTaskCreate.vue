@@ -4,6 +4,7 @@ import { toTypedSchema } from '@vee-validate/zod'
 import { createTaskSchema } from '~~/schemas/tasks/tasks'
 import type { TaskImportance, TaskVisibility } from '~~/schemas/tasks/enums'
 import type { DisplayUserToUsers } from '~~/types/auth'
+import type { ProjectPickerSelection } from '~/components/project/ProjectPicker.vue'
 import { createTask } from '~/utils/mutations/tasks/tasks'
 import { focusFirstFormFieldError } from '~/utils/inventory/room'
 import { displayUserName } from '~/utils/users/display'
@@ -18,7 +19,7 @@ const STEP1_FIELDS = ['title', 'description', 'visibility', 'importance', 'dueDa
 
 const items = [
   { title: 'Basics', description: 'Describe the task', icon: 'i-lucide-info', stage: 1 },
-  { title: 'Links', description: 'Projects and inventory', icon: 'i-lucide-link', stage: 2 },
+  { title: 'Projects', description: 'Link projects', icon: 'i-lucide-folder-kanban', stage: 2 },
   { title: 'People', description: 'Manage roles', icon: 'i-lucide-users', stage: 3 },
   { title: 'Review', description: 'Confirm and create', icon: 'i-lucide-clipboard-check', stage: 4 }
 ]
@@ -49,9 +50,25 @@ const { handleSubmit, validate, errors, resetForm, values } = useForm({
   keepValuesOnUnmount: true
 })
 
+// Title, description, importance and due date are bound by FormFieldsTaskBasics.
 const { value: visibilityValue, setValue: setVisibilityValue } = useField<TaskVisibility>('visibility')
-const { value: importanceValue, setValue: setImportanceValue } = useField<TaskImportance>('importance')
-const { value: dueDateValue, setValue: setDueDateValue } = useField<string | undefined>('dueDate')
+const { value: importanceValue } = useField<TaskImportance>('importance')
+
+// Kept with their names for display; only the LIMS ids are sent to the server.
+const selectedProjects = ref<ProjectPickerSelection[]>([])
+const selectedProjectIds = computed(() => selectedProjects.value.map(project => project.projectId))
+
+function addProject(project: ProjectPickerSelection) {
+  if (!selectedProjectIds.value.includes(project.projectId)) selectedProjects.value.push(project)
+}
+
+function removeProject(projectId: string) {
+  selectedProjects.value = selectedProjects.value.filter(project => project.projectId !== projectId)
+}
+
+function projectLabel(project: ProjectPickerSelection) {
+  return project.projectName ? `${project.projectId} · ${project.projectName}` : project.projectId
+}
 
 // Users are kept as full objects for display; only the firnIds are sent to the server.
 const responsibleUsers = ref<DisplayUserToUsers[]>([])
@@ -82,6 +99,7 @@ const onSubmit = handleSubmit(async (formValues) => {
     const task = await createTaskAsync({
       ...formValues,
       description: formValues.description?.trim() || undefined,
+      projectIds: selectedProjectIds.value,
       responsibleFirnIds: responsibleUsers.value.map(user => user.firnId),
       viewerFirnIds: viewerUsers.value.map(user => user.firnId)
     })
@@ -90,6 +108,7 @@ const onSubmit = handleSubmit(async (formValues) => {
     resetForm()
     responsibleUsers.value = []
     viewerUsers.value = []
+    selectedProjects.value = []
     // Jump directly; looping prevStep() freezes reka-ui's stepper (see StepperInventoryEquipmentAdd).
     stepper?.value?.goToStep(0)
     emit('created', task.slug)
@@ -107,7 +126,7 @@ const onSubmit = handleSubmit(async (formValues) => {
     :items="items"
   >
     <template #content="{ item }">
-      <div class="h-full flex flex-col p-2 sm:p-4 mx-auto">
+      <div :class="UI_STEPPER_CONTENT">
         <!-- Step 1: metadata -->
         <form
           v-if="item.stage === 1"
@@ -120,62 +139,7 @@ const onSubmit = handleSubmit(async (formValues) => {
             card="outline-gray"
             :una="{ cardContent: 'space-y-4', cardDescription: 'text-muted' }"
           >
-            <NFormField
-              name="title"
-              label="Title"
-              :una="{ formLabel: UI_LABEL_STYLE }"
-            >
-              <NInput placeholder="e.g. Aliquot the new antibody batch" />
-            </NFormField>
-
-            <NFormField
-              name="description"
-              label="Description"
-              :una="{ formLabel: UI_LABEL_STYLE }"
-            >
-              <NInput
-                type="textarea"
-                :rows="3"
-                placeholder="Optional notes"
-              />
-            </NFormField>
-
-            <NFormField
-              name="importance"
-              label="Importance"
-              :una="{ formLabel: UI_LABEL_STYLE }"
-            >
-              <FormFieldTaskImportance
-                :model-value="importanceValue"
-                @update:model-value="setImportanceValue"
-              />
-            </NFormField>
-
-            <NFormField
-              name="visibility"
-              label="Visibility"
-              :una="{ formLabel: UI_LABEL_STYLE }"
-            >
-              <FormFieldTaskVisibility
-                :model-value="visibilityValue"
-                @update:model-value="setVisibilityValue"
-              />
-            </NFormField>
-
-            <NFormField
-              name="dueDate"
-              label="Due date"
-              :una="{ formLabel: UI_LABEL_STYLE }"
-            >
-              <FormFieldDatePeriod
-                name="dueDate"
-                :model-value="dueDateValue"
-                :min-days="0"
-                clearable
-                empty-text="No due date"
-                @update:model-value="setDueDateValue"
-              />
-            </NFormField>
+            <FormFieldsTaskBasics />
           </NCard>
 
           <div class="flex justify-end">
@@ -188,21 +152,50 @@ const onSubmit = handleSubmit(async (formValues) => {
           </div>
         </form>
 
-        <!-- Step 3: projects and inventory (placeholder) -->
+        <!-- Step 2: projects -->
         <form
           v-else-if="item.stage === 2"
           class="mx-auto p-4 space-y-4 w-full"
           @submit.prevent="stepper?.nextStep()"
         >
           <NCard
-            title="Projects and inventory"
-            description="Linking projects and inventory will be added here in a later version."
+            title="Projects"
+            description="Optionally link the projects this task belongs to."
             card="outline-gray"
             :una="{ cardContent: 'space-y-4', cardDescription: 'text-muted' }"
           >
-            <p class="text-sm text-muted">
-              You can link projects and inventory after the task has been created.
+            <ul
+              v-if="selectedProjects.length"
+              class="flex flex-wrap gap-2"
+            >
+              <li
+                v-for="project in selectedProjects"
+                :key="project.projectId"
+                class="max-w-full"
+              >
+                <NButton
+                  size="sm"
+                  btn="soft-primary hover:outline-error"
+                  leading="i-lucide-folder-kanban"
+                  trailing="i-lucide-x"
+                  :label="projectLabel(project)"
+                  :aria-label="`Remove ${project.projectId}`"
+                  @click="removeProject(project.projectId)"
+                />
+              </li>
+            </ul>
+            <p
+              v-else
+              class="text-sm text-muted"
+            >
+              No projects linked.
             </p>
+            <div class="flex justify-end">
+              <DialogTaskLinkProject
+                :action="addProject"
+                :linked-project-ids="selectedProjectIds"
+              />
+            </div>
           </NCard>
 
           <div class="flex justify-between">
@@ -222,7 +215,7 @@ const onSubmit = handleSubmit(async (formValues) => {
           </div>
         </form>
 
-        <!-- Step 4: people -->
+        <!-- Step 3: people -->
         <form
           v-else-if="item.stage === 3"
           class="mx-auto p-4 space-y-4 w-full"
@@ -234,6 +227,17 @@ const onSubmit = handleSubmit(async (formValues) => {
             card="outline-gray"
             :una="{ cardDescription: 'text-muted' }"
           >
+            <NFormField
+              name="visibility"
+              label="Visibility"
+              :una="{ formLabel: UI_LABEL_STYLE }"
+              class="mb-4"
+            >
+              <FormFieldTaskVisibility
+                :model-value="visibilityValue"
+                @update:model-value="setVisibilityValue"
+              />
+            </NFormField>
             <FormFieldTaskPeople
               v-model:responsible="responsibleUsers"
               v-model:viewers="viewerUsers"
@@ -259,7 +263,7 @@ const onSubmit = handleSubmit(async (formValues) => {
           </div>
         </form>
 
-        <!-- Step 5: review and confirmation -->
+        <!-- Step 4: review and confirmation -->
         <form
           v-else-if="item.stage === 4"
           class="mx-auto p-4 space-y-4 w-full"
@@ -302,6 +306,14 @@ const onSubmit = handleSubmit(async (formValues) => {
                 </p>
                 <p class="font-medium">
                   {{ visibilityLabel }}
+                </p>
+              </div>
+              <div>
+                <p :class="[UI_LABEL_STYLE, 'mb-0.5']">
+                  Projects
+                </p>
+                <p class="font-medium">
+                  {{ selectedProjectIds.length ? selectedProjectIds.join(', ') : '—' }}
                 </p>
               </div>
               <div>
