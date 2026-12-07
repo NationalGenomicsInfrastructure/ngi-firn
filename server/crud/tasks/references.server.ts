@@ -133,9 +133,22 @@ export async function resolveStepPayload(input: StepPayloadInput): Promise<TaskS
       const target = await requireInventoryDoc(input.target.kind, input.target.slug) as Container | InventoryItem
       return { ...base, action: input.action, targetKind: input.target.kind, target: await snapshotObjectRef(target, false) }
     }
-    case 'move':
-    case 'locate':
     case 'place': {
+      if (input.stampArrivalDate && input.target.kind !== 'item') {
+        throw new TaskValidationError('Only items have an arrival date to set.')
+      }
+      const target = await requireInventoryDoc(input.target.kind, input.target.slug) as Container | InventoryItem
+      return {
+        ...base,
+        action: 'place',
+        targetKind: input.target.kind,
+        target: await snapshotObjectRef(target, false),
+        destination: await resolveDestination(input.destination),
+        stampArrivalDate: input.stampArrivalDate ?? false
+      }
+    }
+    case 'move':
+    case 'locate': {
       const target = await requireInventoryDoc(input.target.kind, input.target.slug) as Container | InventoryItem
       const destination = await resolveDestination(input.destination)
       return {

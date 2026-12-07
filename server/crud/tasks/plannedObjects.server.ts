@@ -75,7 +75,9 @@ async function registerAndPlan(
       kind: 'inventory',
       action: 'place',
       target: { kind: object.kind, slug: doc.slug },
-      destination
+      destination,
+      // A new item arrives when its placement is recorded, unless the planner already dated it.
+      stampArrivalDate: object.kind === 'item' && !object.definition.arrivalDate
     })
     const [step] = await TaskStepService.insertSteps(task, [{ payload }])
     return step!

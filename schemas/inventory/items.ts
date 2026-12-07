@@ -107,6 +107,11 @@ export const locateItemSchema = z.object({
   newParentSlug: z.string().min(1, { message: 'Target parent identifier is required' }),
   newParentKind: itemParentKindSchema,
   position: gridPositionSchema.nullish(),
+  /*
+   * Receiving an expected item is its arrival: `place` may stamp this date (YYYY-MM-DD) on every
+   * placed item. Lost items arrived long ago, so the server refuses it for `locate`.
+   */
+  arrivalDate: z.iso.date().nullish(),
   logComment: z.string().nullish()
 }).superRefine((input, ctx) => {
   if (input.position && input.itemSlug.length > 1) {

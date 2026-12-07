@@ -83,7 +83,12 @@ live in `schemas/inventory/metadata.ts`.
 **Incoming.** "Not received yet" in the add steppers calls `registerExpectedItem` /
 `registerExpectedContainer`: no parent, no position, no parent counters, but a barcode, so the
 label can be printed before the delivery arrives. `placeItem` / `placeContainer` stores the object
-for the first time (`awaiting_placement` → `available`). An order that never arrives is deleted;
+for the first time (`awaiting_placement` → `available`). `placeItem` also accepts an optional
+`arrivalDate` that is written to every placed item and recorded in the action log; the place dialog
+sends today's date by default (users can untick it). `locateItem` refuses it. A planned `place`
+step of an item carries `stampArrivalDate` instead: recording the step sets the arrival date to the
+reported day (Europe/Stockholm). `addNewObject` sets the flag for a new item planned without an
+arrival date. An order that never arrives is deleted;
 it cannot be disposed. While a task is being planned, the same steppers register the object the same way and add a `place` step to the task instead (see `docs/tasks.md`).
 
 **Outgoing.** `consign` goes through `alterItem` / `alterContainer`, requires a log comment naming

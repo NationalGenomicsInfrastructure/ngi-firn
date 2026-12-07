@@ -470,6 +470,7 @@ function projectPayload(payload: TaskStepPayload, targetLocation: DisplayTaskTar
     destination,
     expectedStatus: payload.expectedStatus,
     notes: payload.notes,
+    stampArrivalDate: payload.action === 'place' && payload.stampArrivalDate,
     targetLocation
   }
 }

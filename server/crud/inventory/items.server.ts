@@ -310,7 +310,12 @@ async function moveItemOne(
   requestedPosition: GridPosition | null,
   firnUser: FirnUser,
   logComment: string | null | undefined,
-  options: { actionType?: InventoryActionType, newStatus?: InventoryStatusType, execution?: InventoryExecutionContext } = {}
+  options: {
+    actionType?: InventoryActionType
+    newStatus?: InventoryStatusType
+    arrivalDate?: string
+    execution?: InventoryExecutionContext
+  } = {}
 ): Promise<InventoryItem> {
   const formerParent = await ContainerService.resolveParentRef(existing.parent)
   if (existing.parent && !formerParent) {
@@ -331,6 +336,7 @@ async function moveItemOne(
     parent: toParentRef(newParent.doc),
     position,
     ...(options.newStatus && { status: options.newStatus }),
+    ...(options.arrivalDate && { arrivalDate: options.arrivalDate }),
     updatedAt: now
   }
   const changes = [
@@ -339,7 +345,8 @@ async function moveItemOne(
       { parent: newParent.doc, position: moved.position }
     ),
     ...createInventoryChangeRecords([
-      { field: 'status', before: existing.status, after: moved.status }
+      { field: 'status', before: existing.status, after: moved.status },
+      { field: 'arrivalDate', before: existing.arrivalDate, after: moved.arrivalDate }
     ])
   ]
   moved.actionLog = [
@@ -402,6 +409,7 @@ async function rollbackItemMove(
     parent: before.parent,
     position: before.position,
     status: before.status,
+    arrivalDate: before.arrivalDate,
     actionLog: before.actionLog,
     updatedAt: new Date().toISOString()
   }
@@ -488,6 +496,9 @@ async function storeUnplacedItems(
   firnUser: FirnUser,
   execution?: InventoryExecutionContext
 ): Promise<InventoryItem[]> {
+  if (input.arrivalDate && action !== 'place') {
+    throw new Error('An arrival date can only be set when placing expected items.')
+  }
   const newParent = await resolveItemParent(input.newParentSlug, input.newParentKind)
   const items: InventoryItem[] = []
   for (const slug of input.itemSlug) {
@@ -512,7 +523,12 @@ async function storeUnplacedItems(
         items.length === 1 ? input.position ?? null : null,
         firnUser,
         input.logComment,
-        { actionType: action, newStatus: statusFromAction(action) ?? item.status, execution }
+        {
+          actionType: action,
+          newStatus: statusFromAction(action) ?? item.status,
+          arrivalDate: input.arrivalDate ?? undefined,
+          execution
+        }
       )
       placed.push({ before: item, after })
     }

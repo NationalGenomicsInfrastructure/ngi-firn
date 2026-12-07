@@ -100,6 +100,17 @@ describe('Expected objects', () => {
     expect(await storedIn(shelfBox.slug)).toBe(1)
   })
 
+  it('can record their arrival date when placed, but not when located', async () => {
+    const vial = await expectVial('CUSTODY Arriving Vial')
+    const destination = { itemSlug: [vial.slug], newParentSlug: shelfBox.slug, newParentKind: 'container' as const }
+    await expect(ItemService.locateItem({ ...destination, arrivalDate: '2026-12-07' }, user))
+      .rejects.toThrow('only be set when placing')
+
+    const [placed] = await ItemService.placeItem({ ...destination, arrivalDate: '2026-12-07' }, user)
+    expect(placed!.arrivalDate).toBe('2026-12-07')
+    expect(placed!.actionLog.at(-1)!.changes).toContainEqual({ field: 'arrivalDate', before: null, after: '2026-12-07' })
+  })
+
   it('cannot take content until placed, and are no move target', async () => {
     const box = await expectBox('CUSTODY Ordered Box')
     await expect(makeVial('CUSTODY Early Vial', box)).rejects.toThrow('cannot take any content')

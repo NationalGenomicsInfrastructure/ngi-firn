@@ -279,6 +279,45 @@ describe('a planned container as a destination', () => {
   })
 })
 
+describe('the arrival date of a planned placement', () => {
+  it('is stamped from the reported day when an undated new item is placed', async () => {
+    const task = await makeTask('NEWTEST arrival')
+    const undated = await addNewObject(owner, task.slug, newVial(inFreezer()))
+    const dated = await addNewObject(owner, task.slug, addNewObjectSchema.parse({
+      operationId: opId(),
+      object: { kind: 'item', definition: { category: 'cryovial', name: 'NEWTEST Dated', arrivalDate: '2026-01-15' } },
+      destination: inFreezer()
+    }))
+    const box = await addNewObject(owner, task.slug, newBox(inFreezer()))
+    expect([undated, dated, box].map(step => step.payload.kind === 'inventory' && step.payload.action === 'place'
+      && step.payload.stampArrivalDate)).toEqual([true, false, false])
+
+    await TaskService.publishTask(owner, task.slug)
+    const activation = await TaskActivationService.activateSteps(owner, task.slug, {
+      stepIds: [undated.stepId, dated.stepId], operationId: opId()
+    })
+    // 23:30 UTC on 31 March is already 1 April in Stockholm.
+    await recordAllDone(owner, task.slug, {
+      activationId: activation.activationId, operationId: opId(), source: 'paper', reportedAt: '2026-03-31T23:30:00Z'
+    })
+
+    expect((await targetOf<InventoryItem>(undated)).arrivalDate).toBe('2026-04-01')
+    expect((await targetOf<InventoryItem>(dated)).arrivalDate).toBe('2026-01-15')
+  })
+
+  it('is refused for a container', async () => {
+    const task = await makeTask('NEWTEST arrival box')
+    const box = await targetOf<Container>(await addNewObject(owner, task.slug, newBox(inFreezer())))
+    const other = await makeTask('NEWTEST arrival box again')
+    await expect(TaskStepService.addSteps(owner, other.slug, [{
+      payload: {
+        kind: 'inventory', action: 'place', target: { kind: 'container', slug: box.slug },
+        destination: inFreezer(), stampArrivalDate: true
+      }
+    }])).rejects.toThrow('Only items have an arrival date')
+  })
+})
+
 describe('deleting a task', () => {
   async function exists(id: string): Promise<boolean> {
     return (await couchDB.getDocument(id)) !== null

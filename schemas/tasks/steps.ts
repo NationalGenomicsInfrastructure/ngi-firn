@@ -59,7 +59,9 @@ export const inventoryStepPayloadInputSchema = z.discriminatedUnion('action', [
     ...inventoryStepBase,
     action: z.literal('place'),
     target: containerOrItemTargetSchema,
-    destination: taskDestinationInputSchema
+    destination: taskDestinationInputSchema,
+    /* Stamp the item's arrival date when the step is recorded; refused for containers. */
+    stampArrivalDate: z.boolean().optional()
   }),
   z.object({
     ...inventoryStepBase,

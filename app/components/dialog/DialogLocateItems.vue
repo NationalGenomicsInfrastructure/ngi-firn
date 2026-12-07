@@ -42,12 +42,31 @@ const targetOptions = computed(() =>
 
 const isLoadingTargets = computed(() => targetsStatus.value === 'loading')
 
+/*
+ * Placing an expected item is its arrival, so the date is stamped by default (opt-out). Not
+ * offered for `locate` (lost items arrived long ago). A planned placement has no date yet: its
+ * step stamps the day it is recorded as done.
+ */
+const offersArrivalDate = computed(() => action.value === 'place')
+const setArrivalDate = ref(true)
+const arrivalDate = ref(todayIsoDate())
+
+function todayIsoDate(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
 const isLocateDisabled = computed(() => {
   if (count.value === 0) return true
+  if (offersArrivalDate.value && !isPlanning.value && setArrivalDate.value && !arrivalDate.value) return true
   return isLoadingTargets.value || targetOptions.value.length === 0 || selectedTarget.value == null
 })
 
 watch(isOpen, () => {
+  if (isOpen.value) {
+    setArrivalDate.value = true
+    arrivalDate.value = todayIsoDate()
+  }
   if (isOpen.value && !selectedTarget.value) {
     selectedTarget.value = targetOptions.value[0]?.value
   }
@@ -99,7 +118,13 @@ async function handleLocate() {
 
   try {
     if (isPlanning.value) {
-      await plan(relocationSteps(action.value, 'item', slugs.value, { kind: newParentKind!, slug: newParentSlug! }))
+      await plan(relocationSteps(
+        action.value,
+        'item',
+        slugs.value,
+        { kind: newParentKind!, slug: newParentSlug! },
+        { stampArrivalDate: offersArrivalDate.value && setArrivalDate.value }
+      ))
       isOpen.value = false
       emit('done')
       return
@@ -109,7 +134,8 @@ async function handleLocate() {
       action: action.value,
       itemSlug: slugs.value,
       newParentSlug: newParentSlug!,
-      newParentKind: newParentKind!
+      newParentKind: newParentKind!,
+      ...(offersArrivalDate.value && setArrivalDate.value && { arrivalDate: arrivalDate.value })
       // position omitted: batches auto-place into the first free slots.
     })
 
@@ -189,6 +215,29 @@ async function handleLocate() {
         description="Fetching locations that can accept the selected items."
         icon="i-lucide-loader-2"
       />
+
+      <div
+        v-if="offersArrivalDate"
+        class="flex flex-col gap-3 sm:flex-row sm:items-end"
+      >
+        <NFormField
+          name="setArrivalDate"
+          label="Arrival date"
+          :una="{ formLabel: FORM_LABEL_STYLE }"
+        >
+          <NCheckbox
+            v-model="setArrivalDate"
+            :label="isPlanning ? 'Set arrival date to the day the placement is recorded' : 'Set arrival date'"
+          />
+        </NFormField>
+        <NInput
+          v-if="!isPlanning"
+          v-model="arrivalDate"
+          type="date"
+          class="sm:w-48"
+          :disabled="!setArrivalDate"
+        />
+      </div>
     </div>
 
     <template #footer>

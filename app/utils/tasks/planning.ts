@@ -23,14 +23,18 @@ export function plannableAlterActions(kind: TaskTargetKind): PlannableAlterActio
     isAlterAction(action) && (action !== 'dispose' || kind === 'item'))
 }
 
+/* `stampArrivalDate` only applies to placing items; the server refuses it otherwise. */
 export function relocationSteps(
   action: RelocatingAction,
   kind: TaskTargetKind,
   slugs: string[],
-  destination: TaskDestinationInput
+  destination: TaskDestinationInput,
+  options: { stampArrivalDate?: boolean } = {}
 ): StepDefinitionSchemaInput[] {
   return slugs.map(slug => ({
-    payload: { kind: 'inventory', action, target: { kind, slug }, destination }
+    payload: action === 'place'
+      ? { kind: 'inventory', action, target: { kind, slug }, destination, stampArrivalDate: options.stampArrivalDate }
+      : { kind: 'inventory', action, target: { kind, slug }, destination }
   }))
 }
 

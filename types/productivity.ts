@@ -172,6 +172,12 @@ export interface TaskInventoryPlacePayload extends TaskInventoryStepBase {
   targetKind: 'container' | 'item'
   target: TaskInventoryObjectRef<Container | InventoryItem>
   destination: TaskInventoryDestination
+  /*
+   * Placing an expected item is its arrival, but the date is unknown while planning: when set, the
+   * recorded step stamps the item's arrival date from the reported time (Europe/Stockholm day).
+   * Items only; containers have no arrival date.
+   */
+  stampArrivalDate: boolean
 }
 
 /* Consign has no destination; `notes` names the recipient. */
@@ -514,6 +520,8 @@ export type DisplayTaskInventoryStepPayload = {
   destination: DisplayTaskInventoryDestination | null
   expectedStatus: InventoryStatusType | null
   notes: string | null
+  /* A `place` step that stamps the item's arrival date when recorded; false for every other action. */
+  stampArrivalDate: boolean
   /* Where the target sits right now, to fetch it from. Null once the step is resolved. */
   targetLocation: DisplayTaskTargetLocation | null
 }

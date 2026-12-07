@@ -12,6 +12,7 @@
  * already carries a receipt stamped with this operationId, the physical action is known to have
  * committed and is not applied again. Matching the current status alone is never treated as proof.
  */
+import { DateTime } from 'luxon'
 import { couchDB } from '../../database/couchdb'
 import type { FirnUser } from '../../../types/auth'
 import type { Container, InventoryItem, StorageEquipment } from '../../../types/inventory'
@@ -41,7 +42,7 @@ import { toUserRef } from '../users.server'
 import { TaskService } from './tasks.server'
 import { TaskStepService } from './steps.server'
 import { findActivation, toDisplayActivation } from './activation.server'
-import { TaskNotFoundError, TaskValidationError } from './common'
+import { TASK_TIMEZONE, TaskNotFoundError, TaskValidationError } from './common'
 import { runOperation } from './operations.server'
 import { invalidateStepsForDeletedResource } from './invalidation.server'
 import {
@@ -460,6 +461,12 @@ async function firstMissingResource(payload: TaskInventoryStepPayload): Promise<
   return null
 }
 
+/* The calendar day the executor reports the step happened (recording time if unreported). */
+function arrivalDateOf(execution: InventoryExecutionContext): string {
+  const reported = execution.reportedAt ? DateTime.fromISO(execution.reportedAt) : DateTime.now()
+  return reported.setZone(TASK_TIMEZONE).toISODate()!
+}
+
 /* Dispatch the stored inventory action to the matching item/container service with execution context. */
 async function applyInventoryAction(
   payload: TaskInventoryStepPayload,
@@ -480,7 +487,10 @@ async function applyInventoryAction(
       const moveInput = { itemSlug: [targetSlug], newParentSlug: parentSlug, newParentKind: parentKind, position, logComment: note }
       if (payload.action === 'move') await ItemService.moveItem(moveInput, actor, execution)
       else if (payload.action === 'locate') await ItemService.locateItem(moveInput, actor, execution)
-      else await ItemService.placeItem(moveInput, actor, execution)
+      else {
+        const arrivalDate = payload.stampArrivalDate ? arrivalDateOf(execution) : null
+        await ItemService.placeItem({ ...moveInput, arrivalDate }, actor, execution)
+      }
     }
     else {
       const moveInput = { containerSlug: [targetSlug], newParentSlug: parentSlug, newParentKind: parentKind, position, logComment: note }

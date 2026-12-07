@@ -236,7 +236,11 @@ export const locateItem = defineMutation(() => {
       return $trpc.inventory.items[action === 'place' ? 'placeItem' : 'locateItem'].mutate(input)
     },
     onMutate(input): ItemSnapshotsContext {
-      return captureItems(useQueryCache(), input.itemSlug, undefined, item => ({ ...item, status: 'available' }))
+      return captureItems(useQueryCache(), input.itemSlug, undefined, item => ({
+        ...item,
+        status: 'available',
+        ...(input.arrivalDate && { arrivalDate: input.arrivalDate })
+      }))
     },
     onError(error: Error, input, context) {
       restoreItems(useQueryCache(), context)
