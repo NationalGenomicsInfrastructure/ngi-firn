@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { entityKindSchema } from '../basic'
 import { gridPositionSchema } from '../inventory/grid'
+import { taskStatusSchema } from './enums'
 
 /*
  * Building blocks shared by the task input schemas.
@@ -41,11 +42,11 @@ export function withTaskSlug<Shape extends z.ZodRawShape>(schema: z.ZodObject<Sh
   return schema.extend({ taskSlug: taskSlugSchema })
 }
 
-/* Paging options of every task listing. */
+/* Paging options of every task listing; `status` keeps only tasks in one of the given states. */
 export const taskListOptionsSchema = z.object({
   limit: z.number().int().min(1).max(TASK_MAX_PAGE_SIZE).optional(),
   offset: z.number().int().min(0).optional(),
-  includeArchived: z.boolean().optional()
+  status: z.array(taskStatusSchema).min(1).optional()
 })
 
 // ---------------------------------------------------------------------------------------------

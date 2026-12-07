@@ -284,7 +284,7 @@ describe('Membership rules', () => {
     const forOwner = await TaskService.getDisplayTask(owner, task.slug)
     const forStranger = await TaskService.getDisplayTask(stranger, task.slug)
 
-    expect(Object.keys(forOwner.actions).sort()).toEqual(['activate', 'archive', 'cancel', 'edit', 'planSteps', 'setSharing'])
+    expect(Object.keys(forOwner.actions).sort()).toEqual(['activate', 'cancel', 'edit', 'planSteps', 'setSharing'])
     expect(Object.keys(forStranger.actions)).toEqual(['claim'])
   })
 })
@@ -307,32 +307,34 @@ describe('Lifecycle rules', () => {
     await expect(TaskService.publishTask(owner, task.slug)).rejects.toThrow(/cancelled task cannot be published/i)
   })
 
-  it('refuses to publish or cancel an archived task', async () => {
-    const task = await makeTask(owner, { title: 'BCTEST Lifecycle archived' })
-    await TaskService.archiveTask(owner, task.slug)
-
-    await expect(TaskService.publishTask(owner, task.slug)).rejects.toBeInstanceOf(ForbiddenError)
-    await expect(TaskService.cancelTask(owner, task.slug)).rejects.toBeInstanceOf(ForbiddenError)
-    expect((await TaskService.getDisplayTask(owner, task.slug)).status).toBe('draft')
-  })
-
-  it('treats a repeated cancel as harmless, even after archiving', async () => {
+  it('treats a repeated cancel as harmless', async () => {
     const task = await makeTask(owner, { title: 'BCTEST Lifecycle cancel twice' })
     const cancelled = await TaskService.cancelTask(owner, task.slug)
-    const archived = await TaskService.archiveTask(owner, task.slug)
 
     const repeated = await TaskService.cancelTask(owner, task.slug)
 
     expect(repeated.cancelledAt).toBe(cancelled.cancelledAt)
-    expect(repeated.editVersion).toBe(archived.editVersion)
+    expect(repeated.editVersion).toBe(cancelled.editVersion)
   })
 
-  it.each(['cancelTask', 'archiveTask'] as const)('refuses to release responsibility after %s', async (close) => {
+  it('cancels the open steps together with the task', async () => {
+    const task = await makeTask(owner, { title: 'BCTEST Lifecycle cancel steps' })
+    await addSteps(owner, task.slug, [{ payload: textStep('one') }, { payload: textStep('two') }])
+    await TaskService.publishTask(owner, task.slug)
+
+    await TaskService.cancelTask(owner, task.slug)
+
+    const steps = await TaskService.getStepsForTask(task._id)
+    expect(steps.map(step => step.state)).toEqual(['cancelled', 'cancelled'])
+    expect(steps[0]!.outcome?.notes).toMatch(/together with its task/i)
+  })
+
+  it('refuses to release responsibility after cancelTask', async () => {
     const task = await makeTask(owner, {
-      title: `BCTEST Lifecycle release ${close}`,
+      title: 'BCTEST Lifecycle release cancelTask',
       responsibleFirnIds: [colleagueA.firnId]
     })
-    await TaskService[close](owner, task.slug)
+    await TaskService.cancelTask(owner, task.slug)
 
     await expect(TaskService.releaseResponsibility(colleagueA, task.slug)).rejects.toBeInstanceOf(ForbiddenError)
     expect((await TaskService.getDisplayTask(owner, task.slug)).responsibleUsers).toHaveLength(1)
@@ -352,7 +354,7 @@ describe('Lifecycle rules', () => {
 })
 
 describe('Details and project links', () => {
-  it('lets the owner edit details of a finished task, but not of an archived one', async () => {
+  it('lets the owner edit details of a finished task', async () => {
     const task = await makeTask(owner, { title: 'BCTEST Edit details', dueDate: '2020-01-01' })
     await TaskService.cancelTask(owner, task.slug)
 
@@ -360,12 +362,6 @@ describe('Details and project links', () => {
     expect(renamed.title).toBe('BCTEST Edited')
     // A past due date that was not part of the patch is kept as it is.
     expect(renamed.dueDate).toBe('2020-01-01')
-
-    await TaskService.archiveTask(owner, task.slug)
-    await expect(TaskService.updateMetadata(owner, task.slug, { title: 'BCTEST Too late' }))
-      .rejects.toBeInstanceOf(ForbiddenError)
-    await expect(TaskService.unlinkProject(owner, task.slug, 'P00000'))
-      .rejects.toBeInstanceOf(ForbiddenError)
   })
 
   it('refuses project link changes by anyone but the owner, and ignores unlinking an unlinked project', async () => {
@@ -383,22 +379,22 @@ describe('Details and project links', () => {
 })
 
 describe('Listings', () => {
-  it('excludes archived tasks by default and paginates stably', async () => {
+  it('filters by status and paginates stably', async () => {
     const t1 = await makeTask(owner, { title: 'BCTEST Listing one' })
     const t2 = await makeTask(owner, { title: 'BCTEST Listing two' })
-    await TaskService.archiveTask(owner, t2.slug)
+    await TaskService.cancelTask(owner, t2.slug)
 
-    const visible = await TaskService.listForUser(owner)
-    const slugs = visible.tasks.map(t => t.slug)
-    expect(slugs).toContain(t1.slug)
-    expect(slugs).not.toContain(t2.slug)
+    const all = (await TaskService.listForUser(owner)).tasks.map(t => t.slug)
+    expect(all).toEqual(expect.arrayContaining([t1.slug, t2.slug]))
 
-    const withArchived = await TaskService.listForUser(owner, { includeArchived: true })
-    expect(withArchived.tasks.map(t => t.slug)).toContain(t2.slug)
+    const closed = (await TaskService.listForUser(owner, { status: ['completed', 'cancelled'] })).tasks
+    expect(closed.map(t => t.slug)).toContain(t2.slug)
+    expect(closed.map(t => t.slug)).not.toContain(t1.slug)
+    expect(closed.every(t => t.status === 'completed' || t.status === 'cancelled')).toBe(true)
 
     // Stable pagination: first page + second page reconstruct the full ordering.
-    const page1 = await TaskService.listForUser(owner, { includeArchived: true, limit: 2, offset: 0 })
-    const page2 = await TaskService.listForUser(owner, { includeArchived: true, limit: 2, offset: 2 })
+    const page1 = await TaskService.listForUser(owner, { limit: 2, offset: 0 })
+    const page2 = await TaskService.listForUser(owner, { limit: 2, offset: 2 })
     expect(page1.total).toBe(page2.total)
     const combined = [...page1.tasks, ...page2.tasks].map(t => t.slug)
     expect(new Set(combined).size).toBe(combined.length)

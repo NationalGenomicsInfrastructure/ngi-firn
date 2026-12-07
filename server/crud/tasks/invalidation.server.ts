@@ -7,6 +7,8 @@
  * the cancellation cascades to the steps that depended on it, the holds those steps still carried on
  * OTHER inventory are released, and the affected activations are recomputed.
  *
+ * cancelOpenSteps is also how cancelling a whole task cancels its open steps.
+ *
  * Imported by the inventory services, so it must not import them (see stepState.server.ts).
  */
 import { couchDB } from '../../database/couchdb'
@@ -15,6 +17,7 @@ import type { TaskActivationDocument, TaskStepDocument } from '../../../types/pr
 import { isLiveActivation } from '../../auth/taskPolicy'
 import { toUserRef } from '../users.server'
 import {
+  completeTaskIfDone,
   isActivationMember,
   isOpenStepState,
   loadActivationsForTask,
@@ -71,44 +74,68 @@ export async function invalidateStepsForDeletedResource(
       }
     }
 
-    const activations = (await loadActivationsForTask(taskId))
-      .filter(isLiveActivation)
-    const touched = new Map<string, TaskActivationDocument>()
+    cancelled.push(...await cancelOpenSteps(
+      taskId,
+      steps.filter(step => doomed.has(step.stepId)),
+      actor,
+      step => direct.has(step.stepId) ? DELETED_REASON : PREREQUISITE_REASON
+    ))
+    // The cancelled steps may have been the last open ones of a task that had completed work.
+    await completeTaskIfDone(taskId)
+  }
+  return cancelled
+}
 
-    for (const step of steps) {
-      if (!doomed.has(step.stepId) || !isOpenStepState(step.state)) continue
+/*
+ * Cancel the open steps among `steps` (all of task `taskId`): release the holds an activated step
+ * still carries, record the cancellation with `noteFor(step)`, and recompute the activations they
+ * belonged to. Steps that are already terminal are skipped, so a repeated call is harmless. Returns
+ * the public ids of the cancelled steps.
+ */
+export async function cancelOpenSteps(
+  taskId: string,
+  steps: TaskStepDocument[],
+  actor: FirnUser | null,
+  noteFor: (step: TaskStepDocument) => string
+): Promise<string[]> {
+  const open = steps.filter(step => isOpenStepState(step.state))
+  if (open.length === 0) return []
 
-      // An activated step still carries holds on the inventory that was NOT deleted; release them.
-      const activation = step.state === 'planned'
-        ? undefined
-        // The fallback covers a cancellation that was interrupted while releasing the step.
-        : activations.find(candidate => isActivationMember(candidate, step.stepId))
-          ?? activations.find(candidate => candidate.manifest.some(entry => entry.stepId === step.stepId))
-      if (activation) {
-        const payload = activation.manifest.find(entry => entry.stepId === step.stepId)?.snapshot ?? step.payload
-        if (payload.kind === 'inventory') {
-          await releaseStepHolds(payload, activation.activationId, step.stepId, activation.activationVersion, null)
-        }
-        touched.set(activation._id, activation)
+  const activations = (await loadActivationsForTask(taskId)).filter(isLiveActivation)
+  const touched = new Map<string, TaskActivationDocument>()
+  const cancelled: string[] = []
+
+  for (const step of open) {
+    // An activated step still carries holds on inventory; release them.
+    const activation = step.state === 'planned'
+      ? undefined
+      // The fallback covers a cancellation that was interrupted while releasing the step.
+      : activations.find(candidate => isActivationMember(candidate, step.stepId))
+        ?? activations.find(candidate => candidate.manifest.some(entry => entry.stepId === step.stepId))
+    if (activation) {
+      const payload = activation.manifest.find(entry => entry.stepId === step.stepId)?.snapshot ?? step.payload
+      if (payload.kind === 'inventory') {
+        await releaseStepHolds(payload, activation.activationId, step.stepId, activation.activationVersion, null)
       }
-
-      await writeStepOutcome(step, 'cancelled', {
-        result: 'cancelled',
-        performedBy: actor ? toUserRef(actor) : null,
-        performedAt: null,
-        recordedAt: new Date().toISOString(),
-        source: 'online',
-        notes: direct.has(step.stepId) ? DELETED_REASON : PREREQUISITE_REASON,
-        operationId: null,
-        receiptLogRef: null,
-        failureReason: null
-      })
-      cancelled.push(step.stepId)
+      touched.set(activation._id, activation)
     }
 
-    for (const activationDocId of touched.keys()) {
-      await refreshActivationState(activationDocId)
-    }
+    await writeStepOutcome(step, 'cancelled', {
+      result: 'cancelled',
+      performedBy: actor ? toUserRef(actor) : null,
+      performedAt: null,
+      recordedAt: new Date().toISOString(),
+      source: 'online',
+      notes: noteFor(step),
+      operationId: null,
+      receiptLogRef: null,
+      failureReason: null
+    })
+    cancelled.push(step.stepId)
+  }
+
+  for (const activationDocId of touched.keys()) {
+    await refreshActivationState(activationDocId)
   }
   return cancelled
 }

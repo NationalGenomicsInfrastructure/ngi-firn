@@ -287,9 +287,11 @@ export interface TaskDocument extends BaseDocument {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  /*
+   * There is no archive: a closed task stays (listed on the Archive page) until its owner deletes it
+   * with all its steps, activations and operations. Inventory keeps its own action log.
+   */
   cancelledAt: string | null
-  /* Independent archival axis; an archived task may be in any status. */
-  archivedAt: string | null
 }
 
 /*
@@ -617,7 +619,6 @@ export interface DisplayTask {
   updatedAt: string
   completedAt: string | null
   cancelledAt: string | null
-  archivedAt: string | null
 }
 
 /* Client-safe projection of an activation. */

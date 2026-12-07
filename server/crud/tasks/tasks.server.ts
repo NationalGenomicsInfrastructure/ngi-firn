@@ -36,7 +36,8 @@ import {
 } from './references.server'
 import { ForbiddenError } from '../../auth/errors'
 import { ProjectService } from '../projects.server'
-import { loadActivationsForTask } from './stepState.server'
+import { cancelOpenSteps } from './invalidation.server'
+import { loadActivationsForTask, loadStepsForTask } from './stepState.server'
 import {
   assertCanClaimTask,
   assertCanEditTask,
@@ -104,14 +105,21 @@ export function refToEntityStub(ref: DocumentReference, kind: SerializedEntityRe
   return { slug: ref.slug ?? ref.id, name: ref.name ?? ref.slug ?? ref.id, kind }
 }
 
+const TASK_CANCELLED_NOTE = 'Cancelled together with its task.'
+
+/* A listing's optional status filter; without one every status is listed. */
+function hasListedStatus(task: TaskDocument, options: TaskListOptions): boolean {
+  return !options.status || options.status.includes(task.status)
+}
+
 /*
- * A task with work in flight cannot be cancelled or archived out from under its executor: its
+ * A task with work in flight cannot be cancelled (or deleted, see deletion.server.ts) out from under its executor: its
  * activation still holds inventory and someone may be mid-way through the physical work. The
  * activation has to be cancelled first, which asks per step whether it was physically performed, so
  * holds are never released blindly.
  */
-async function assertNoLiveActivation(task: TaskDocument, verb: 'cancelled' | 'archived'): Promise<void> {
-  const refusal = liveWorkRefusal(await loadActivationsForTask(task._id), verb)
+async function assertNoLiveActivation(task: TaskDocument): Promise<void> {
+  const refusal = liveWorkRefusal(await loadActivationsForTask(task._id), 'cancelled')
   if (refusal) throw new TaskValidationError(refusal)
 }
 
@@ -175,8 +183,7 @@ export const TaskService = {
       createdAt: now,
       updatedAt: now,
       completedAt: null,
-      cancelledAt: null,
-      archivedAt: null
+      cancelledAt: null
     }
     const result = await couchDB.createDocument({ ...doc, _id: generateCouchDocId('task') })
     const created = await couchDB.getDocument<TaskDocument>(result.id)
@@ -346,35 +353,29 @@ export const TaskService = {
     return TaskService.writeWithCas(task, updated)
   },
 
-  async archiveTask(actor: FirnUser, slug: string): Promise<TaskDocument> {
-    const task = await TaskService.requireReadableTask(actor, slug)
-    assertCanManageTask(task, actor)
-    if (task.archivedAt) return task
-    await assertNoLiveActivation(task, 'archived')
-    const updated: TaskDocument = {
-      ...task,
-      archivedAt: DateTime.now().toISO(),
-      editVersion: task.editVersion + 1,
-      updatedAt: DateTime.now().toISO()
-    }
-    return TaskService.writeWithCas(task, updated)
-  },
-
+  /*
+   * Cancel the task and its open steps. No activation is live (refused otherwise), so the steps
+   * hold nothing. A retry on an already cancelled task finishes cancelling steps an interrupted call
+   * left open.
+   */
   async cancelTask(actor: FirnUser, slug: string): Promise<TaskDocument> {
     const task = await TaskService.requireReadableTask(actor, slug)
     assertCanManageTask(task, actor)
-    if (task.status === 'cancelled') return task
-    assertTaskCanBeCancelled(task)
-    await assertNoLiveActivation(task, 'cancelled')
-    const now = DateTime.now().toISO()
-    const updated: TaskDocument = {
-      ...task,
-      status: 'cancelled',
-      cancelledAt: now,
-      editVersion: task.editVersion + 1,
-      updatedAt: now
+    let cancelled = task
+    if (task.status !== 'cancelled') {
+      assertTaskCanBeCancelled(task)
+      await assertNoLiveActivation(task)
+      const now = DateTime.now().toISO()
+      cancelled = await TaskService.writeWithCas(task, {
+        ...task,
+        status: 'cancelled',
+        cancelledAt: now,
+        editVersion: task.editVersion + 1,
+        updatedAt: now
+      })
     }
-    return TaskService.writeWithCas(task, updated)
+    await cancelOpenSteps(task._id, await loadStepsForTask(task._id), actor, () => TASK_CANCELLED_NOTE)
+    return cancelled
   },
 
   // -------------------------------------------------------------------------
@@ -446,7 +447,7 @@ export const TaskService = {
 
     const docs = (await couchDB.getDocumentsByIds<TaskDocument>([...ids]))
       .filter((d): d is TaskDocument => !!d && d.type === 'task')
-      .filter(d => options.includeArchived ? true : !d.archivedAt)
+      .filter(d => hasListedStatus(d, options))
       .filter(d => resolveTaskRole(d, actor) !== null)
 
     return TaskService.paginateAndProject(actor, docs, options)
@@ -460,7 +461,7 @@ export const TaskService = {
     const docs = rows
       .map(r => r.doc)
       .filter((d): d is TaskDocument => !!d && d.type === 'task')
-      .filter(d => d.responsibleUsers.length === 0 && !d.archivedAt && d.status === 'open' && d.visibility === 'public')
+      .filter(d => d.responsibleUsers.length === 0 && d.status === 'open' && d.visibility === 'public')
     return TaskService.paginateAndProject(actor, docs, options)
   },
 
@@ -489,7 +490,7 @@ export const TaskService = {
     const ids = [...new Set(rows.map(r => r.id).filter((id): id is string => !!id))]
     const docs = (await couchDB.getDocumentsByIds<TaskDocument>(ids))
       .filter((d): d is TaskDocument => !!d && d.type === 'task')
-      .filter(d => options.includeArchived ? true : !d.archivedAt)
+      .filter(d => hasListedStatus(d, options))
       .filter(d => resolveTaskRole(d, actor) !== null)
     return TaskService.paginateAndProject(actor, docs, options)
   },
@@ -548,8 +549,8 @@ export const TaskService = {
   async toDisplayTask(task: TaskDocument, actor: FirnUser, steps: TaskStepDocument[]): Promise<DisplayTask> {
     const now = DateTime.now()
     const { urgency, reason: urgencyReason } = computeUrgency(task, now)
-    // Activations only matter where they can block an action: to members of an unarchived task.
-    const mayBeBlocked = !task.archivedAt && canExecuteTask(task, actor)
+    // Activations only matter where they can block an action: to the task's members.
+    const mayBeBlocked = canExecuteTask(task, actor)
     const [creator, managingOwner, responsibleUsers, viewers, activations] = await Promise.all([
       toDisplayActor(task.creator),
       toDisplayActor(task.managingOwner),
@@ -583,8 +584,7 @@ export const TaskService = {
       createdAt: task.createdAt,
       updatedAt: task.updatedAt,
       completedAt: task.completedAt,
-      cancelledAt: task.cancelledAt,
-      archivedAt: task.archivedAt
+      cancelledAt: task.cancelledAt
     }
   }
 }

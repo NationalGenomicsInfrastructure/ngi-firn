@@ -9,7 +9,7 @@ import type {
 } from '~~/schemas/tasks/tasks'
 import type { DisplayTask } from '~~/types/productivity'
 import { TASKS_QUERY_KEYS } from '~/utils/queries/tasks/tasks'
-import { applyTask, isConflictError } from '~/utils/mutations/tasks/cache'
+import { applyTask, cachedSteps, inventoryRefsOf, invalidatePhysical, isConflictError } from '~/utils/mutations/tasks/cache'
 
 /*
  * Mutations of the task aggregate (tasks.* procedures).
@@ -126,7 +126,7 @@ function defineTaskProjectLink(procedure: 'linkProject' | 'unlinkProject') {
     },
     onError(error: Error, input) {
       showError(error.message, linking ? 'Project could not be linked' : 'Project could not be unlinked')
-      // A refused change (e.g. the task was archived meanwhile) means the shown task is outdated.
+      // A refused change (e.g. the owner changed meanwhile) means the shown task is outdated.
       useQueryCache().invalidateQueries({ key: TASKS_QUERY_KEYS.detail(input.taskSlug) })
     }
   })
@@ -166,10 +166,10 @@ export const transferTaskOwnership = defineMutation(() => {
 
 /*
  * Lifecycle and responsibility mutations share one shape: { taskSlug } in, DisplayTask out.
- * Cancelling also cancels the task's planned steps, so its checklist is refreshed too.
+ * Cancelling also cancels the task's open steps on the server, so its checklist is refreshed too.
  */
 function defineTaskTransition(
-  procedure: 'publish' | 'archive' | 'cancel' | 'claim' | 'releaseResponsibility',
+  procedure: 'publish' | 'cancel' | 'claim' | 'releaseResponsibility',
   messages: { success: (task: DisplayTask) => string, successTitle: string, errorTitle: string },
   refreshSteps = false
 ) {
@@ -205,15 +205,29 @@ export const publishTask = defineMutation(() => {
   return { publishTask: mutate, ...mutation }
 })
 
-const useArchiveTask = defineTaskTransition('archive', {
-  success: task => `Task "${task.title}" has been archived.`,
-  successTitle: 'Task archived',
-  errorTitle: 'Task could not be archived'
-})
-
-export const archiveTask = defineMutation(() => {
-  const { mutate, ...mutation } = useArchiveTask()
-  return { archiveTask: mutate, ...mutation }
+/*
+ * Delete a draft or closed task with its steps, activations and the objects it registered but never
+ * received. The caller navigates away; the detail cache is left alone so the open page does not
+ * refetch a task that is gone. Pass `title` for the message.
+ */
+export const deleteTask = defineMutation(() => {
+  const { mutate, ...mutation } = useMutation({
+    mutation: ({ taskSlug }: TaskBySlugSchemaInput & { title: string }) => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.tasks.delete.mutate({ taskSlug })
+    },
+    onError(error: Error, input) {
+      showError(error.message, 'Task could not be deleted')
+      useQueryCache().invalidateQueries({ key: TASKS_QUERY_KEYS.detail(input.taskSlug), exact: true })
+    },
+    onSuccess(_result, input) {
+      // Unreceived objects registered by the task's steps were removed from the inventory.
+      invalidatePhysical(inventoryRefsOf(cachedSteps(input.taskSlug)))
+      useQueryCache().invalidateQueries({ key: TASKS_QUERY_KEYS.lists() })
+      showSuccess(`Task "${input.title}" has been deleted.`, 'Task deleted')
+    }
+  })
+  return { deleteTask: mutate, ...mutation }
 })
 
 const useCancelTask = defineTaskTransition('cancel', {

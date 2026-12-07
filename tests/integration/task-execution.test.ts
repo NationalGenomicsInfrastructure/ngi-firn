@@ -527,12 +527,11 @@ describe('cancellation', () => {
     expect((await ContainerService.getContainerBySlug(boxB.slug))?.reservations ?? null).toBeNull()
   })
 
-  it('refuses to cancel or archive a task while its activation is in progress', async () => {
+  it('refuses to cancel a task while its activation is in progress', async () => {
     const vial = await makeVial('BCTEST Task Cancel Blocked')
     const { slug, steps, activationId } = await makeActiveTask('BCTEST Task cancel blocked', [checkoutStep(vial)])
 
     await expect(TaskService.cancelTask(owner, slug)).rejects.toThrow(/in progress/i)
-    await expect(TaskService.archiveTask(owner, slug)).rejects.toThrow(/in progress/i)
 
     // Once the activation is cancelled explicitly, the task can be cancelled, and then nothing runs.
     await TaskRecoveryService.cancelActivation(owner, slug, {
@@ -917,7 +916,6 @@ describe('Task authorization', () => {
     const forOwner = await TaskService.getDisplayTask(owner, task.slug)
     const forExecutor = await TaskService.getDisplayTask(colleague, task.slug)
     expect(forOwner.actions.cancel?.blockedReason).toMatch(/in progress/i)
-    expect(forOwner.actions.archive?.blockedReason).toMatch(/in progress/i)
     expect(forExecutor.actions.releaseResponsibility?.blockedReason).toBeTruthy()
 
     await TaskRecoveryService.cancelActivation(colleague, task.slug, {

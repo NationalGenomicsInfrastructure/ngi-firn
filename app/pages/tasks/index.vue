@@ -7,15 +7,13 @@ definePageMeta({
   layout: 'private'
 })
 
-const { state, asyncStatus } = useQuery(tasksQuery({ limit: TASK_MAX_PAGE_SIZE }))
+// Filtered on the server, so closed tasks (listed on the archive page) never fill up the page.
+const { state, asyncStatus } = useQuery(tasksQuery({ limit: TASK_MAX_PAGE_SIZE, status: ['draft', 'open'] }))
 
-// The listing also returns public and view-only tasks; "own" means owned or assigned and still active.
+// The listing also returns public and view-only tasks; "own" means owned or assigned.
 const tasks = computed(() => {
   if (state.value.status !== 'success') return []
-  return state.value.data.tasks.filter(task =>
-    (task.viewerRole === 'owner' || task.viewerRole === 'responsible')
-    && (task.status === 'draft' || task.status === 'open')
-  )
+  return state.value.data.tasks.filter(task => task.viewerRole === 'owner' || task.viewerRole === 'responsible')
 })
 const isLoading = computed(() => asyncStatus.value === 'loading')
 </script>

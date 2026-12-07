@@ -14,6 +14,7 @@ import { TaskService } from '../../server/crud/tasks/tasks.server'
 import { TaskStepService } from '../../server/crud/tasks/steps.server'
 import { TaskActivationService } from '../../server/crud/tasks/activation.server'
 import { addNewObject, planningMoveTargets } from '../../server/crud/tasks/plannedObjects.server'
+import { deleteTask } from '../../server/crud/tasks/deletion.server'
 import { operationDocId } from '../../server/crud/tasks/operations.server'
 import { TaskConflictError, TaskValidationError } from '../../server/crud/tasks/common'
 import { type AddNewObjectSchemaInput, addNewObjectSchema } from '../../schemas/tasks/steps'
@@ -275,5 +276,82 @@ describe('a planned container as a destination', () => {
     expect(await ContainerService.getContainerBySlug(box.slug)).toMatchObject({ status: 'available', reservations: null })
     expect((await ItemService.getItemsByParent(box._id, 'container')).map(item => item.name).sort())
       .toEqual(['NEWTEST Mover', 'NEWTEST Vial'])
+  })
+})
+
+describe('deleting a task', () => {
+  async function exists(id: string): Promise<boolean> {
+    return (await couchDB.getDocument(id)) !== null
+  }
+
+  async function operationIdsOf(taskId: string): Promise<string[]> {
+    const rows = (await couchDB.queryView<string, null>('firn-tasks', 'operations_by_task', { key: taskId })).rows
+    return rows.map(row => row.id).filter((id): id is string => !!id)
+  }
+
+  it('removes a draft with its steps, operations and the objects it never received', async () => {
+    const task = await makeTask('NEWTEST delete draft')
+    const place = await addNewObject(owner, task.slug, newVial(inFreezer()))
+    const vial = await targetOf<InventoryItem>(place)
+    const operations = await operationIdsOf(task.taskId)
+    expect(operations.length).toBeGreaterThan(0)
+
+    await deleteTask(owner, task.slug)
+
+    expect(await exists(task.taskId)).toBe(false)
+    expect(await exists(place._id)).toBe(false)
+    expect(await exists(vial._id)).toBe(false)
+    for (const id of operations) expect(await exists(id)).toBe(false)
+  })
+
+  it('refuses an open task, and deletes it once cancelled', async () => {
+    const task = await makeTask('NEWTEST delete open')
+    const place = await addNewObject(owner, task.slug, newBox(inFreezer()))
+    await TaskService.publishTask(owner, task.slug)
+
+    await expect(deleteTask(owner, task.slug)).rejects.toThrow(/cancel the task/i)
+    await expect(deleteTask(colleague, task.slug)).rejects.toThrow()
+
+    await TaskService.cancelTask(owner, task.slug)
+    await deleteTask(owner, task.slug)
+
+    expect(await exists(task.taskId)).toBe(false)
+    expect(await exists(place.payload.kind === 'inventory' ? place.payload.target.ref.id : '')).toBe(false)
+  })
+
+  it('completes a task once all its work is recorded, and keeps what it received when deleted', async () => {
+    const task = await makeTask('NEWTEST delete completed')
+    const place = await addNewObject(owner, task.slug, newBox(inFreezer()))
+    const box = await targetOf<Container>(place)
+    await TaskService.publishTask(owner, task.slug)
+    const activation = await TaskActivationService.activateSteps(owner, task.slug, {
+      stepIds: [place.stepId], operationId: opId()
+    })
+    await recordAllDone(owner, task.slug, { activationId: activation.activationId, operationId: opId(), source: 'online' })
+
+    const completed = await TaskService.getTaskDocBySlug(task.slug)
+    expect(completed).toMatchObject({ status: 'completed' })
+    expect(completed!.completedAt).not.toBeNull()
+    const activationDoc = (await couchDB.queryView<[string, string], null>('firn-tasks', 'activations_by_task', {
+      startkey: [task.taskId, ''], endkey: [task.taskId, '￰']
+    })).rows[0]!.id!
+
+    await deleteTask(owner, task.slug)
+
+    expect(await exists(task.taskId)).toBe(false)
+    expect(await exists(activationDoc)).toBe(false)
+    expect(await ContainerService.getContainerBySlug(box.slug)).toMatchObject({ status: 'available' })
+  })
+
+  it('leaves a task open when none of its steps was completed', async () => {
+    const task = await makeTask('NEWTEST nothing done')
+    const place = await addNewObject(owner, task.slug, newVial(inFreezer()))
+    await TaskService.publishTask(owner, task.slug)
+    const vial = await targetOf<InventoryItem>(place)
+
+    // Deleting the expected object cancels its only step; nothing was done, so nothing completes.
+    await ItemService.deleteItem({ itemSlug: [vial.slug] }, owner)
+
+    expect(await TaskService.getTaskDocBySlug(task.slug)).toMatchObject({ status: 'open', completedAt: null })
   })
 })

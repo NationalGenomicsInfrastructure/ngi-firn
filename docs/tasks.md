@@ -12,24 +12,32 @@ When you create a task, it is a `draft` by default. You can add steps to it now 
 
 As soon as a task shall be executed in the near future, it must be activated by a responsible person. Draft tasks cannot be activated yet, so it is important to publish them first. Through activation, actual reservations are made in the inventory and work can begin. After activation, every step can be `completed` or `skipped` individually, with the technical statuses `held` and `needs_reconciliation`. The former is relevant if the step depends on a prior step not yet executed and the latter if the de facto state in the freezer does not correspond to the logged state of the database.
 
-An activation can also be cancelled, in which case a task returns to the `open` state, unless also the task is explicitly `cancelled` or archived by the owner.
+An activation can also be cancelled, in which case its unperformed steps return to `planned` and the task stays `open`, unless the owner cancels the task as well.
 
-### Cancellations and archive
+### Completion
 
-Cancelling calls the task off. It is refused while an activation is still live (`active` or `needs_reconciliation`), so that activated work has to be dealt with first. A cancelled task cannot be reopened, activated or claimed. Cancelling changes the task only. Its steps keep their states, so steps that were never carried out still read `planned`.
+An open task becomes `completed` by itself (with `completedAt`) once none of its steps is open, no activation is live, and at least one step was completed. This is checked whenever an activation closes and when inventory deletion cancels steps (`completeTaskIfDone` in `stepState.server.ts`). A task whose steps were all skipped or cancelled stays open: nothing was done, so the owner decides whether to cancel it.
 
-Archiving records a date (`archivedAt`) next to the status. An archived task drops out of the task lists unless archived tasks are requested, and can still be opened directly. It cannot be activated, executed, published, claimed, released or cancelled.
+### Cancellation
+
+Cancelling calls the task off. It is refused while an activation is still live (`active` or `needs_reconciliation`), so that activated work has to be dealt with first. A cancelled task cannot be reopened, activated or claimed. Its open steps are cancelled with it (note "Cancelled together with its task."). Objects the task registered but never received stay in the inventory as `awaiting_placement` until the task is deleted.
+
+### Archive and deletion
+
+There is no archived state. The **Archive** page (`/tasks/archive`) lists the closed tasks you own or are responsible for, in two columns: completed ones by completion date and cancelled ones by cancellation date, newest first.
+
+A task is not kept forever: items and containers carry their own action log, which records who did what. The owner can delete a draft or a closed task from its page. An open task has to be cancelled first, and live activations block the deletion. Deleting removes the task with its steps, activations and operation records, and the objects its `place` steps registered that are still `awaiting_placement`. Objects that were received stay. The task document is deleted last, so an interrupted deletion can be repeated and finishes the cleanup.
 
 ### Task lifecycle in detail
 
 ```text
-             publish
-  draft ───────────────> open
+             publish                 (all work done)
+  draft ───────────────> open ─────────────────────> completed
     │                      │
     │ cancel               │ cancel
     └──────> cancelled <───┘
 
-  archive: possible from any of these states
+  delete: from draft, completed or cancelled
 ```
 
 
@@ -41,7 +49,7 @@ While the banner is shown, what is done on the inventory pages is added to the t
 
 **New items and containers** can be part of a plan. Submitting **Add item** or **Add container** while planning registers the object as expected (`awaiting_placement`, with its barcode) and adds a `place` step to the chosen parent. This is the one thing planning writes to the inventory. A container planned this way can be filled by the same task: it is offered as a destination, and every step putting something into it depends on the step that places it. Removing the `place` step deliberately does not delete the object, because a step can be removed by mistake and a label may already be printed. It stays registered as expected: whoever comes across it can search for it, see that it has no position yet and place it directly.
 
-Planning ends with **Done**, or by itself when the task can no longer be planned (it was cancelled, archived or deleted).
+Planning ends with **Done**, or by itself when the task can no longer be planned (it was cancelled or deleted).
 
 ## Activation lifecycle
 
@@ -116,9 +124,9 @@ The executor of an `active` activation can pass it to the owner or a responsible
 | `needs_reconciliation` | Declared done during cancellation, not yet recorded | `completed`, `skipped`, back to `planned` if a repeated cancellation declares it not done, or `cancelled` if its inventory is deleted |
 | `completed` | Confirmed | Final |
 | `skipped` | Deliberately not done | Final |
-| `cancelled` | Its inventory, or that of a prerequisite, was deleted | Final |
+| `cancelled` | Its inventory, or that of a prerequisite, was deleted, or its task was cancelled | Final |
 
-A resolved step cannot be returned to `planned`. To redo the work, the owner adds a new step and points any planned step that depended on the old one at the new one. Only planned steps can be edited or removed, and a step that others depend on cannot be removed until those dependencies are changed. A completed, cancelled or archived task allows no step changes at all: no adding, editing, removing or reordering.
+A resolved step cannot be returned to `planned`. To redo the work, the owner adds a new step and points any planned step that depended on the old one at the new one. Only planned steps can be edited or removed, and a step that others depend on cannot be removed until those dependencies are changed. A completed or cancelled task allows no step changes at all: no adding, editing, removing or reordering.
 
 ### Confirming a receipt
 
@@ -143,7 +151,7 @@ Each person has at most one of these. The owner is never also listed as responsi
 |---|---|---|---|---|
 | Read the task, its steps and activations | Yes | Yes | Yes | Yes |
 | Claim an open, unclaimed, public task | No | No | Yes | Yes |
-| Give up responsibility | No | Yes, on draft or open tasks that are not archived | No | No |
+| Give up responsibility | No | Yes, on draft or open tasks | No | No |
 | Preview and activate steps of an open task, overriding destinations | Yes | Yes | No | No |
 | Confirm, skip, record or hand over steps | As executor | As executor | No | No |
 | Cancel or reconcile an activation | Any | Own | No | No |
@@ -151,7 +159,7 @@ Each person has at most one of these. The owner is never also listed as responsi
 | Add, edit, remove and reorder steps | Yes | No | No | No |
 | Change visibility, responsible users and viewers | Yes | No | No | No |
 | Transfer ownership | Yes | No | No | No |
-| Publish, cancel or archive the task | Yes | No | No | No |
+| Publish, cancel or delete the task | Yes | No | No | No |
 
 The conditions in the lifecycle sections apply on top of this table.
 
@@ -178,8 +186,8 @@ No administrator override exists for tasks. Only the owner can manage a task or 
 4. Before going to the freezer, you activate the steps. Firn reserves the tubes and the destination cells, and you become the executor of this activation.
 5. You do the physical work.
 6. Back at a computer, you record the outcome, all at once or bit by bit, marking each step done or skipped. For work done from a paper list, the recording can be marked `paper` and carry the earlier time at which the work happened. The activation is finished once no step is left unresolved.
-7. You archive the task to take it off the task lists.
+7. With all steps resolved, the task completes by itself and moves to the Archive page. You delete it there once nobody needs it any more.
 
 An open task can be activated by its owner or a responsible user. If it is public and nobody is responsible for it, it also appears in the pool of unclaimed tasks.
 
-"Open" covers everything from untouched to fully worked through. Progress is visible from the step states. Nothing sets a task to `completed`, so a task whose steps are all resolved stays open until the owner archives or cancels it.
+"Open" covers everything from untouched to nearly worked through. Progress is visible from the step states.

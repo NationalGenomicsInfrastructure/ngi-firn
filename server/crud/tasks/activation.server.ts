@@ -445,7 +445,7 @@ async function toDisplayPreview(evaluation: ActivationEvaluation): Promise<Displ
   return { steps, activatable: evaluation.issues.length === 0 }
 }
 
-/* Only an open, unarchived task can be activated, by someone who may carry it out. */
+/* Only an open task can be activated, by someone who may carry it out. */
 async function requireActivatableTask(actor: FirnUser, taskSlug: string): Promise<TaskDocument> {
   const task = await TaskService.requireReadableTask(actor, taskSlug)
   assertCanExecuteTask(task, actor)

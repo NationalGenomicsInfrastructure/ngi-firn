@@ -2,13 +2,16 @@
 import { useQuery } from '@pinia/colada'
 import { tasksByProjectQuery } from '~/utils/queries/tasks/tasks'
 
-/* The tasks linked to a project that the current user may see, grouped like the task overview. */
+/*
+ * The unfinished tasks linked to a project that the current user may see, grouped like the task
+ * overview. Closed tasks are on the archive page.
+ */
 const props = defineProps<{
   projectId: string
 }>()
 
 const { state, asyncStatus } = useQuery(() => ({
-  ...tasksByProjectQuery({ projectId: props.projectId }),
+  ...tasksByProjectQuery({ projectId: props.projectId, status: ['draft', 'open'] }),
   enabled: import.meta.client
 }))
 

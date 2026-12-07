@@ -18,6 +18,10 @@ const data = {
         {
           title: 'See yours',
           url: '/tasks'
+        },
+        {
+          title: 'Archive',
+          url: '/tasks/archive'
         }
       ]
     }

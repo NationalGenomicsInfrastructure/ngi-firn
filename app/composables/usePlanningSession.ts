@@ -63,7 +63,7 @@ export function usePlanningSession() {
 
   const task = computed(() => isPlanning.value ? taskState.value.data : undefined)
   const steps = computed(() => isPlanning.value ? stepsState.value.data : undefined)
-  /* The task is gone, or the user may no longer plan it (published elsewhere, archived, handed over). */
+  /* The task is gone, or the user may no longer plan it (published elsewhere, deleted, handed over). */
   const isUnavailable = computed(() =>
     isPlanning.value
     && (hasTrpcErrorCode(taskState.value.error, 'NOT_FOUND')

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { DisplayTask } from '~~/types/productivity'
 import {
-  archiveTask,
   cancelTask,
   claimTask,
+  deleteTask,
   publishTask,
   releaseTaskResponsibility
 } from '~/utils/mutations/tasks/tasks'
@@ -28,7 +28,7 @@ const { mutateAsync: publishAsync, isLoading: isPublishing } = publishTask()
 const { mutateAsync: claimAsync, isLoading: isClaiming } = claimTask()
 const { mutateAsync: releaseAsync, isLoading: isReleasing } = releaseTaskResponsibility()
 const { mutateAsync: cancelAsync, isLoading: isCancelling } = cancelTask()
-const { mutateAsync: archiveAsync, isLoading: isArchiving } = archiveTask()
+const { mutateAsync: deleteAsync, isLoading: isDeleting } = deleteTask()
 
 const input = computed(() => ({ taskSlug: props.task.slug }))
 
@@ -43,6 +43,11 @@ async function release() {
   if (updated.visibility === 'private' && updated.viewerRole === 'public') {
     await navigateTo('/tasks')
   }
+}
+
+async function remove() {
+  await deleteAsync({ ...input.value, title: props.task.title })
+  await navigateTo('/tasks/archive')
 }
 </script>
 
@@ -109,7 +114,7 @@ async function release() {
     </template>
 
     <template
-      v-if="actions.cancel || actions.archive"
+      v-if="actions.cancel || actions.delete"
       #end
     >
       <DialogConfirmAction
@@ -126,15 +131,17 @@ async function release() {
         :action="() => cancelAsync(input)"
       />
       <DialogConfirmAction
-        v-if="actions.archive"
-        title="Archive task"
-        :description="`Archive “${task.title}”? It disappears from the task lists. This cannot be undone.`"
-        trigger-label="Archive"
-        confirm-label="Archive task"
-        icon="i-lucide-archive"
-        :loading="isArchiving"
-        :disabled="!!actions.archive.blockedReason"
-        :action="() => archiveAsync(input)"
+        v-if="actions.delete"
+        title="Delete task"
+        :description="`Delete “${task.title}” with all its steps and activations? Objects it registered that were never received are removed from the inventory. This cannot be undone.`"
+        trigger-label="Delete task"
+        confirm-label="Delete task"
+        icon="i-lucide-trash-2"
+        trigger-btn="soft-error hover:outline-error"
+        confirm-btn="soft-error hover:outline-error"
+        :loading="isDeleting"
+        :disabled="!!actions.delete.blockedReason"
+        :action="remove"
       />
     </template>
     <p

@@ -14,7 +14,7 @@
  * getProjects - Full details of a task's linked projects (fetched from the projects DB)
  *
  * MUTATIONS:
- * create, updateMetadata, linkProject, unlinkProject, setSharing, publish, transferOwnership, archive, cancel
+ * create, updateMetadata, linkProject, unlinkProject, setSharing, publish, transferOwnership, cancel, delete
  * claim, releaseResponsibility
  */
 
@@ -134,16 +134,17 @@ export const tasksRouter = createTRPCRouter({
       return toDisplay(task, ctx.firnUser)
     }),
 
-  archive: taskProcedure
-    .input(taskBySlugSchema)
-    .mutation(async ({ input, ctx }): Promise<DisplayTask> => {
-      return toDisplay(await (await taskService()).archiveTask(ctx.firnUser, input.taskSlug), ctx.firnUser)
-    }),
-
   cancel: taskProcedure
     .input(taskBySlugSchema)
     .mutation(async ({ input, ctx }): Promise<DisplayTask> => {
       return toDisplay(await (await taskService()).cancelTask(ctx.firnUser, input.taskSlug), ctx.firnUser)
+    }),
+
+  delete: taskProcedure
+    .input(taskBySlugSchema)
+    .mutation(async ({ input, ctx }): Promise<{ slug: string }> => {
+      await (await import('../../../crud/tasks/deletion.server')).deleteTask(ctx.firnUser, input.taskSlug)
+      return { slug: input.taskSlug }
     }),
 
   claim: taskProcedure

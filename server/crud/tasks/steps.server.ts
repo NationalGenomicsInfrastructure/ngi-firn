@@ -4,7 +4,7 @@
  * Steps are separate documents so editing or appending one never rewrites the whole task. Steps
  * carry no sharing fields; authorization is derived from the parent task. Structural edits (add,
  * update, remove, reorder, set dependencies) follow server/auth/taskPolicy.ts: only the owner of an
- * unfinished, unarchived task, and a single step only while it is still `planned`; an active
+ * unfinished task, and a single step only while it is still `planned`; an active
  * executable definition is never edited in place.
  *
  * Like the task service, these operations perform NO inventory mutation. Storing an inventory step

@@ -131,9 +131,9 @@ describe('Offered step actions', () => {
     expect((await TaskService.getDisplayTask(colleague, slug)).actions.planSteps).toBeUndefined()
   })
 
-  it.each(['cancelTask', 'archiveTask'] as const)('refuses every step change after %s', async (close) => {
-    const { slug, steps } = await makeTask(`PLANTEST ${close}`, [todo('one'), todo('two')])
-    await TaskService[close](owner, slug)
+  it('refuses every step change after the task is cancelled', async () => {
+    const { slug, steps } = await makeTask('PLANTEST cancelTask', [todo('one'), todo('two')])
+    await TaskService.cancelTask(owner, slug)
     const ids = steps.map(step => step.stepId)
 
     const refusals = [

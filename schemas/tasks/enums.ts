@@ -13,7 +13,8 @@ export const taskVisibilitySchema = z.enum(['private', 'public'])
 /*
  * Aggregate task lifecycle. `open` covers preliminary, partly activated and partly resolved work;
  * per-step and per-activation state is tracked on the respective documents, never inferred from
- * this field. `archivedAt` is an independent axis, not a status.
+ * this field. An open task becomes `completed` by itself once no step is open, none is live and at
+ * least one was completed (completeTaskIfDone). Closed tasks stay until their owner deletes them.
  */
 export const taskStatusSchema = z.enum(['draft', 'open', 'completed', 'cancelled'])
 
@@ -121,7 +122,7 @@ export const taskActivationInclusionSchema = z.enum(['selected', 'prerequisite',
  * `edit` covers the task's own details (title, description, importance, due date) and its project
  * links: both are owner-only bookkeeping that never touches the inventory, so they share one rule.
  */
-export const taskActionSchema = z.enum(['edit', 'setSharing', 'planSteps', 'publish', 'activate', 'claim', 'releaseResponsibility', 'cancel', 'archive'])
+export const taskActionSchema = z.enum(['edit', 'setSharing', 'planSteps', 'publish', 'activate', 'claim', 'releaseResponsibility', 'cancel', 'delete'])
 
 /* What a user can do with an activation, as offered in DisplayTaskActivation.actions. */
 export const taskActivationActionSchema = z.enum(['record', 'handover', 'cancel', 'reconcile'])

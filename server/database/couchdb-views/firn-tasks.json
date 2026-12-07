@@ -18,7 +18,7 @@
       "map": "function (doc) { if (doc.type === 'task') { emit([doc.visibility, doc.status], null); } }"
     },
     "pool": {
-      "map": "function (doc) { if (doc.type === 'task' && doc.visibility === 'public' && doc.status === 'open' && !doc.archivedAt && (!doc.responsibleUsers || doc.responsibleUsers.length === 0)) { emit(doc.dueDate || doc.createdAt, null); } }"
+      "map": "function (doc) { if (doc.type === 'task' && doc.visibility === 'public' && doc.status === 'open' && (!doc.responsibleUsers || doc.responsibleUsers.length === 0)) { emit(doc.dueDate || doc.createdAt, null); } }"
     },
     "by_status_due": {
       "map": "function (doc) { if (doc.type === 'task') { emit([doc.status, doc.dueDate || ''], null); } }"
@@ -46,6 +46,9 @@
     },
     "activations_by_task": {
       "map": "function (doc) { if (doc.type === 'taskActivation' && doc.task && doc.task.id) { emit([doc.task.id, doc.state], null); } }"
+    },
+    "operations_by_task": {
+      "map": "function (doc) { if (doc.type === 'taskOperation' && doc.task && doc.task.id) { emit(doc.task.id, null); } }"
     },
     "activations_by_executor": {
       "map": "function (doc) { if (doc.type === 'taskActivation' && doc.executor && (doc.state === 'active' || doc.state === 'needs_reconciliation')) { emit(doc.executor.id, null); } }"

@@ -116,7 +116,7 @@ export function canBeExecutor(task: TaskDocument, user: FirnUser): boolean {
   return isActiveAccount(user) && canExecuteTask(task, user)
 }
 
-/* A completed or cancelled task is closed: its work is over. Archival is a separate axis. */
+/* A completed or cancelled task is closed: its work is over. It stays until its owner deletes it. */
 export function isTaskClosed(task: Pick<TaskDocument, 'status'>): boolean {
   return task.status === 'completed' || task.status === 'cancelled'
 }
@@ -148,45 +148,45 @@ function throwIfRefused(refusal: Refusal): void {
 function claimRefusal(task: TaskDocument, actor: FirnUser): Refusal {
   if (!isActiveAccount(actor)) return 'Only approved, active users can claim tasks.'
   if (task.visibility !== 'public') return 'Only public tasks can be claimed.'
-  if (task.status !== 'open' || task.archivedAt) return 'This task is not available to claim.'
+  if (task.status !== 'open') return 'This task is not available to claim.'
   if (isTaskOwner(task, actor)) return 'You already own this task.'
   return null
 }
 
 function releaseRefusal(task: TaskDocument, actor: FirnUser): Refusal {
   if (!isTaskResponsible(task, actor)) return 'You are not responsible for this task.'
-  if (task.archivedAt || isTaskClosed(task)) {
-    return 'Responsibility for a finished or archived task can no longer be released.'
-  }
+  if (isTaskClosed(task)) return 'Responsibility for a finished task can no longer be released.'
   return null
 }
 
-function publishRefusal(task: Pick<TaskDocument, 'status' | 'archivedAt'>): Refusal {
-  if (task.archivedAt) return 'An archived task can no longer be published.'
+function publishRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
   if (task.status !== 'draft') return `A ${task.status} task cannot be published.`
   return null
 }
 
-function cancelRefusal(task: Pick<TaskDocument, 'status' | 'archivedAt'>): Refusal {
-  if (task.archivedAt) return 'An archived task can no longer be cancelled.'
+function cancelRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
   if (isTaskClosed(task)) return `A ${task.status} task cannot be cancelled.`
   return null
 }
 
+/* Published work is cancelled before it is deleted, so open work never just vanishes. */
+function deleteRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
+  if (task.status === 'draft' || isTaskClosed(task)) return null
+  return 'Cancel the task before deleting it.'
+}
+
 function planStepsRefusal(task: TaskDocument, actor: FirnUser): Refusal {
   if (!isTaskOwner(task, actor)) return 'Only the task owner can manage this task.'
-  if (task.archivedAt) return 'Steps of an archived task can no longer be changed.'
   if (isTaskClosed(task)) return `Steps of a ${task.status} task can no longer be changed.`
   return null
 }
 
 /*
  * Details and project links stay editable after a task is completed or cancelled, so they can be
- * tidied up afterwards; only archiving freezes them.
+ * tidied up afterwards.
  */
 function editRefusal(task: TaskDocument, actor: FirnUser): Refusal {
   if (!isTaskOwner(task, actor)) return 'Only the task owner can manage this task.'
-  if (task.archivedAt) return 'An archived task can no longer be edited.'
   return null
 }
 
@@ -266,13 +266,18 @@ export function assertCanReleaseResponsibility(task: TaskDocument, actor: FirnUs
  */
 
 /* Throw unless the task is a draft that can still be published. */
-export function assertTaskCanBePublished(task: Pick<TaskDocument, 'status' | 'archivedAt'>): void {
+export function assertTaskCanBePublished(task: Pick<TaskDocument, 'status'>): void {
   throwIfRefused(publishRefusal(task))
 }
 
 /* Throw unless the task is unfinished and can still be cancelled. */
-export function assertTaskCanBeCancelled(task: Pick<TaskDocument, 'status' | 'archivedAt'>): void {
+export function assertTaskCanBeCancelled(task: Pick<TaskDocument, 'status'>): void {
   throwIfRefused(cancelRefusal(task))
+}
+
+/* Throw unless the task is a draft or closed, and may therefore be deleted. */
+export function assertTaskCanBeDeleted(task: Pick<TaskDocument, 'status'>): void {
+  throwIfRefused(deleteRefusal(task))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -281,17 +286,15 @@ export function assertTaskCanBeCancelled(task: Pick<TaskDocument, 'status' | 'ar
 // As above: each is the reason for refusing, thrown by the services and read for the offered actions.
 // ---------------------------------------------------------------------------------------------
 
-/* Only an open, unarchived task can be activated. */
-export function activationRefusal(task: Pick<TaskDocument, 'status' | 'archivedAt'>): Refusal {
+/* Only an open task can be activated. */
+export function activationRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
   if (task.status !== 'open') return 'Only an open task can be activated.'
-  if (task.archivedAt) return 'An archived task cannot be activated.'
   return null
 }
 
-/* Defence in depth: steps of a cancelled or archived task are never executed. */
-export function executionRefusal(task: Pick<TaskDocument, 'status' | 'archivedAt'>): Refusal {
+/* Defence in depth: steps of a cancelled task are never executed. */
+export function executionRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
   if (task.status === 'cancelled') return 'This task was cancelled; its steps can no longer be executed.'
-  if (task.archivedAt) return 'This task is archived; its steps can no longer be executed.'
   return null
 }
 
@@ -354,7 +357,7 @@ export function isLiveActivation(activation: Pick<TaskActivationDocument, 'state
   return activation.state === 'active' || activation.state === 'needs_reconciliation'
 }
 
-/* Why live work forbids closing the task (cancelling or archiving it); null when there is none. */
+/* Why live work forbids cancelling or deleting the task; null when there is none. */
 export function liveWorkRefusal(activations: Pick<TaskActivationDocument, 'state'>[], verb: string): Refusal {
   if (!activations.some(isLiveActivation)) return null
   return `This task has activated work in progress and cannot be ${verb}. Cancel or finish the activation first.`
@@ -415,9 +418,9 @@ export function taskActionsFor(
   if (isTaskOwner(task, actor)) {
     actions.setSharing = ready
     if (publishRefusal(task) === null) actions.publish = ready
-    const closing = { blockedReason: liveWorkRefusal(activations, 'cancelled or archived') }
+    const closing = { blockedReason: liveWorkRefusal(activations, 'cancelled or deleted') }
     if (cancelRefusal(task) === null) actions.cancel = closing
-    if (!task.archivedAt) actions.archive = closing
+    if (deleteRefusal(task) === null) actions.delete = closing
   }
 
   return actions

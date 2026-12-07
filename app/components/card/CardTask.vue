@@ -58,8 +58,7 @@ const timestamps = computed(() => [
   { label: 'Created', value: props.task.createdAt },
   { label: 'Last updated', value: props.task.updatedAt },
   { label: 'Completed', value: props.task.completedAt },
-  { label: 'Cancelled', value: props.task.cancelledAt },
-  { label: 'Archived', value: props.task.archivedAt }
+  { label: 'Cancelled', value: props.task.cancelledAt }
 ].flatMap(({ label, value }) => value ? [{ label, value }] : []))
 </script>
 
@@ -83,12 +82,6 @@ const timestamps = computed(() => [
           :label="taskOptionLabel(TASK_IMPORTANCE_OPTIONS, task.importance)"
           icon="i-lucide-flag"
           badge="solid-primary"
-        />
-        <NBadge
-          v-if="task.archivedAt"
-          label="Archived"
-          icon="i-lucide-archive"
-          badge="solid-gray"
         />
       </div>
       <div

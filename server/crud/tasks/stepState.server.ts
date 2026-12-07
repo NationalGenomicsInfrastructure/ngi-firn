@@ -14,8 +14,10 @@
 import { isRelocatingAction, type RelocatingAction } from '../../../schemas/inventory/metadata'
 import { isLiveStepState, isOpenStepState, isTerminalStepState } from '../../../schemas/tasks/enums'
 import { couchDB, isCouchConflict } from '../../database/couchdb'
+import { isLiveActivation } from '../../auth/taskPolicy'
 import type {
   TaskActivationDocument,
+  TaskDocument,
   TaskActivationManifestEntry,
   TaskInventoryStepPayload,
   TaskStepDocument,
@@ -57,6 +59,39 @@ export async function loadActivationsForTask(taskId: string): Promise<TaskActiva
 }
 
 export { isLiveStepState, isOpenStepState, isTerminalStepState }
+
+/*
+ * Mark an open task completed once its work is over: no step is open, no activation is live, and at
+ * least one step was actually completed. A task whose steps were all skipped or cancelled (e.g. by
+ * inventory deletion) stays open for its owner to cancel. Call after recording step outcomes. A
+ * concurrent edit of the task (e.g. its title) is retried from a fresh read.
+ */
+export async function completeTaskIfDone(taskId: string): Promise<void> {
+  const steps = await loadStepsForTask(taskId)
+  if (steps.some(step => isOpenStepState(step.state))) return
+  if (!steps.some(step => step.state === 'completed')) return
+  if ((await loadActivationsForTask(taskId)).some(isLiveActivation)) return
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const task = await couchDB.getDocument<TaskDocument>(taskId)
+    if (!task || task.type !== 'task' || task.status !== 'open') return
+    const now = new Date().toISOString()
+    const updated: TaskDocument = {
+      ...task,
+      status: 'completed',
+      completedAt: now,
+      editVersion: task.editVersion + 1,
+      updatedAt: now
+    }
+    try {
+      await couchDB.updateDocument(task._id, updated, task._rev!)
+      return
+    }
+    catch (error) {
+      if (!isCouchConflict(error)) throw error
+    }
+  }
+}
 
 /* An inventory step that puts its target somewhere (move, locate, place). */
 export type TaskRelocatingStepPayload = Extract<TaskInventoryStepPayload, { action: RelocatingAction }>
@@ -238,6 +273,7 @@ export async function releaseStepHolds(
  *  - becomes `finished` when every member step is terminal (`cancelled` when all were cancelled,
  *    or when `abandon` marks an explicit cancellation of the whole activation);
  *  - otherwise stays (or returns to) `active`.
+ * Once the activation is closed, the task itself is completed if no work is left (completeTaskIfDone).
  */
 export async function refreshActivationState(
   activationDocId: string,
@@ -268,10 +304,14 @@ export async function refreshActivationState(
       else if (allTerminal) state = options.abandon || states.every(s => s === 'cancelled') ? 'cancelled' : 'finished'
       else if (current.state === 'needs_reconciliation') state = 'active'
     }
-    if (state === current.state && !claimsChanged) return current
+    const closed = state === 'finished' || state === 'cancelled'
+    if (state === current.state && !claimsChanged) {
+      // Also on a repeat: an earlier call may have been interrupted before completing the task.
+      if (closed) await completeTaskIfDone(current.task.id)
+      return current
+    }
 
     const now = new Date().toISOString()
-    const closed = state === 'finished' || state === 'cancelled'
     const updated: TaskActivationDocument = {
       ...current,
       reservationManifest,
@@ -281,6 +321,8 @@ export async function refreshActivationState(
     }
     try {
       const result = await couchDB.updateDocument(current._id, updated, current._rev!)
+      // A closed activation may have carried the task's last open steps.
+      if (closed) await completeTaskIfDone(current.task.id)
       return { ...updated, _rev: result.rev }
     }
     catch (error) {
