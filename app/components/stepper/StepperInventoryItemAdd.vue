@@ -5,6 +5,7 @@ import { toTypedSchema } from '@vee-validate/zod'
 import { z } from 'zod'
 import {
   createItemSchema,
+  MAX_ITEM_BATCH_SIZE,
   type CreateItemFormValues,
   type ItemParentKind,
   type ItemType
@@ -23,6 +24,7 @@ import {
 } from '~/utils/inventory/batchNames'
 import { acceptedItemCapacityQuery } from '~/utils/queries/inventory/items'
 import { EQUIPMENT_FORM_LABEL_STYLE, type SelectOption } from '~/utils/inventory/equipment'
+import { CONTAINER_CLASSIFICATION_OPTIONS, resolveClassificationFromSelect } from '~/utils/inventory/container'
 import { ITEM_TYPE_LABELS, ITEM_TYPE_OPTIONS, resolveItemTypeFromSelect } from '~/utils/inventory/item'
 import {
   TEMPERATURE_CATEGORY_OPTIONS,
@@ -42,6 +44,8 @@ const props = defineProps<{
   parentSlug: string
   parentKind: ItemParentKind
   initialValues?: Partial<CreateItemFormValues>
+  /* The number of items to start with; more than one is a batch. */
+  initialCount?: number
   submitLabel?: string
 }>()
 
@@ -51,16 +55,6 @@ const emit = defineEmits<{
 
 const STEP1_FIELDS = ['category', 'name'] as const
 type StepField = typeof STEP1_FIELDS[number]
-
-const CLASSIFICATION_OPTIONS: SelectOption<string>[] = [
-  { value: 'Sample', label: 'Sample' },
-  { value: 'Reagent', label: 'Reagent' },
-  { value: 'Control', label: 'Control' },
-  { value: 'Library', label: 'Library' },
-  { value: 'Consumable', label: 'Consumable' },
-  { value: 'Equipment', label: 'Equipment' },
-  { value: 'Other', label: 'Other' }
-]
 
 const items = computed(() => {
   const steps = [
@@ -190,11 +184,10 @@ const temperatureInputValue = computed(() => temperatureValue.value == null ? ''
 const showCustomTemperature = computed(() => temperatureCategoryValue.value === 'other')
 
 // Batch registration: N items share one definition; their names and barcodes are listed per row.
-const MAX_BATCH_COUNT = 100
 /* `scanned` rows hold a label read from the item itself; scanning fills the next row that is not. */
 type BatchRow = { name: string, barcode: string, scanned: boolean }
 
-const count = ref(1)
+const count = ref(Math.min(Math.max(Math.trunc(props.initialCount ?? 1) || 1, 1), MAX_ITEM_BATCH_SIZE))
 const numbering = ref<BatchNumbering>('number')
 const startAt = ref(1)
 const useNameAsBarcode = ref(false)
@@ -205,9 +198,9 @@ const createdBatch = ref<{ items: DisplayInventoryItem[], scattered: boolean } |
 
 // A container can only take what it has free of the chosen type; the server checks again.
 const maxCount = computed(() => {
-  if (props.parentKind !== 'container') return MAX_BATCH_COUNT
+  if (props.parentKind !== 'container') return MAX_ITEM_BATCH_SIZE
   const free = availableCapacity.value.find(entry => entry.type === categoryValue.value)?.free
-  return Math.max(1, Math.min(MAX_BATCH_COUNT, free ?? MAX_BATCH_COUNT))
+  return Math.max(1, Math.min(MAX_ITEM_BATCH_SIZE, free ?? MAX_ITEM_BATCH_SIZE))
 })
 // Planning registers one object per step, so a batch is not offered while planning.
 const batchCount = computed(() => isPlanning.value ? 1 : Math.min(count.value, maxCount.value))
@@ -322,15 +315,6 @@ watch(availableCategories, (categories) => {
     setCategoryValue(categories[0]!.value)
   }
 }, { immediate: true })
-
-function resolveClassification(value: unknown): string | undefined {
-  if (typeof value === 'string' && CLASSIFICATION_OPTIONS.some(option => option.value === value)) return value
-  if (value && typeof value === 'object' && 'value' in value) {
-    const selected = (value as { value?: unknown }).value
-    if (typeof selected === 'string' && CLASSIFICATION_OPTIONS.some(option => option.value === selected)) return selected
-  }
-  return undefined
-}
 
 function resolveNullableNumber(value: unknown): number | undefined {
   if (value === '' || value == null) return undefined
@@ -591,9 +575,9 @@ async function onValidatingSubmit() {
                 >
                   <NSelect
                     :model-value="classificationValue"
-                    :items="CLASSIFICATION_OPTIONS"
+                    :items="CONTAINER_CLASSIFICATION_OPTIONS"
                     by="value"
-                    @update:model-value="(value: unknown) => setClassificationValue(resolveClassification(value))"
+                    @update:model-value="(value: unknown) => setClassificationValue(resolveClassificationFromSelect(value) ?? undefined)"
                   />
                 </NFormField>
               </div>

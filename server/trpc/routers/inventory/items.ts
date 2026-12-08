@@ -9,6 +9,7 @@
  * getAllItems - List all items
  * getAcceptedItemCapacity - List item capacity categories accepted by a parent
  * getMoveTargets / getMoveTargetsForItems - List valid single/batch destinations
+ * getItemPlacementTargets - List parents that can take N new items of a type and temperature
  * getItemActionLog - Fetch complete action history
  * getItemProjectRefs - Fetch resolved project details
  *
@@ -31,6 +32,7 @@ import {
   deleteItemSchema,
   itemMoveTargetsBatchSchema,
   itemMoveTargetsSchema,
+  itemPlacementTargetsSchema,
   locateItemSchema,
   moveItemSchema,
   updateItemSchema
@@ -115,6 +117,13 @@ export const itemsRouter = createTRPCRouter({
     .query(async ({ input }): Promise<ItemMoveTarget[]> => {
       const { ItemService } = await import('../../../crud/inventory/items.server')
       return await ItemService.getMoveTargetsForItem(input.itemSlug)
+    }),
+
+  getItemPlacementTargets: authedProcedure
+    .input(itemPlacementTargetsSchema)
+    .query(async ({ input }): Promise<ItemMoveTarget[]> => {
+      const { ItemService } = await import('../../../crud/inventory/items.server')
+      return await ItemService.getItemPlacementTargets(input)
     }),
 
   getMoveTargetsForItems: authedProcedure

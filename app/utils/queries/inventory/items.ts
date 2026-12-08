@@ -6,7 +6,7 @@ import type {
   InventoryProjectRef,
   ItemMoveTarget
 } from '~~/types/inventory'
-import type { ItemParentKind } from '~~/schemas/inventory/items'
+import type { ItemParentKind, ItemPlacementTargetsSchemaInput } from '~~/schemas/inventory/items'
 
 export const INVENTORY_ITEMS_QUERY_KEYS = {
   root: ['inventory', 'items'] as const,
@@ -18,6 +18,7 @@ export const INVENTORY_ITEMS_QUERY_KEYS = {
   projectRefs: (slug: string) => [...INVENTORY_ITEMS_QUERY_KEYS.detailBySlug(slug), 'project-refs'] as const,
   acceptedCapacity: (parentKind: ItemParentKind, parentSlug: string) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'accepted-capacity', parentKind, parentSlug] as const,
   moveTargets: (itemSlug: string) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'move-targets', itemSlug] as const,
+  placementTargets: (args: ItemPlacementTargetsSchemaInput) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'placement-targets', args.category, args.count, args.classification ?? null, args.temperatureCategory ?? null, args.temperatureCelsius ?? null] as const,
   moveTargetsBatch: (itemSlugs: string[]) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'move-targets-batch', ...[...itemSlugs].sort()] as const
 } as const
 
@@ -85,6 +86,17 @@ export const itemMoveTargetsBatchQuery = defineQueryOptions(
     query: (): Promise<ItemMoveTarget[]> => {
       const { $trpc } = useNuxtApp()
       return $trpc.inventory.items.getMoveTargetsForItems.query(args)
+    }
+  })
+)
+
+/* The parents that can take new items of a type, count and temperature (classification only ranks). */
+export const itemPlacementTargetsQuery = defineQueryOptions(
+  (args: ItemPlacementTargetsSchemaInput) => ({
+    key: INVENTORY_ITEMS_QUERY_KEYS.placementTargets(args),
+    query: (): Promise<ItemMoveTarget[]> => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.inventory.items.getItemPlacementTargets.query(args)
     }
   })
 )

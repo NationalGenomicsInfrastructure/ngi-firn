@@ -56,6 +56,9 @@ export const createItemSchema = z.object({
 /* An item that is expected (e.g. ordered) but not received yet: it has no parent or position. */
 export const registerExpectedItemSchema = createItemSchema.omit({ parentSlug: true, parentKind: true, position: true })
 
+/* The most items one batch can register. */
+export const MAX_ITEM_BATCH_SIZE = 100
+
 /*
  * A batch registers N items that share one definition. `position` is replaced by an optional
  * `startPosition` because one slot cannot hold N items: the server fills a run of slots beginning
@@ -69,7 +72,7 @@ export const batchItemEntrySchema = z.object({
 
 const batchEntriesSchema = z.array(batchItemEntrySchema)
   .min(2, { message: 'A batch needs at least two items' })
-  .max(100, { message: 'A batch can hold at most 100 items' })
+  .max(MAX_ITEM_BATCH_SIZE, { message: `A batch can hold at most ${MAX_ITEM_BATCH_SIZE} items` })
 
 export const createItemBatchSchema = createItemSchema
   .omit({ name: true, barcode: true, position: true })
@@ -158,6 +161,15 @@ export const itemMoveTargetsSchema = z.object({
   itemSlug: z.string().min(1, { message: 'Item identifier is required' })
 })
 
+/* What new items need from a parent: used to suggest where they can be registered. */
+export const itemPlacementTargetsSchema = z.object({
+  category: itemTypeSchema,
+  count: z.number().int().min(1).max(MAX_ITEM_BATCH_SIZE),
+  classification: inventoryClassificationSchema.nullish(),
+  temperatureCategory: temperatureCategorySchema.nullish(),
+  temperatureCelsius: z.number().nullish()
+})
+
 export const itemMoveTargetsBatchSchema = z.object({
   itemSlug: z.array(z.string().min(1, { message: 'Item identifier is required' }))
     .min(1, { message: 'At least one item identifier is required' })
@@ -179,5 +191,6 @@ export type DeleteItemSchemaInput = z.infer<typeof deleteItemSchema>
 export type MoveItemSchemaInput = z.infer<typeof moveItemSchema>
 export type LocateItemSchemaInput = z.infer<typeof locateItemSchema>
 export type AlterItemSchemaInput = z.infer<typeof alterItemSchema>
+export type ItemPlacementTargetsSchemaInput = z.infer<typeof itemPlacementTargetsSchema>
 export type ItemMoveTargetsSchemaInput = z.infer<typeof itemMoveTargetsSchema>
 export type ItemMoveTargetsBatchSchemaInput = z.infer<typeof itemMoveTargetsBatchSchema>

@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayContainer } from '~~/types/inventory'
+import type { CreateItemFormValues } from '~~/schemas/inventory/items'
 import { itemsByParentQuery } from '~/utils/queries/inventory/items'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   container: DisplayContainer
-}>()
+  /* Prefill and tab for the add page, which asks what is to be stored before where. */
+  initialValues?: Partial<CreateItemFormValues>
+  initialCount?: number
+  defaultTab?: 'list' | 'add'
+}>(), { defaultTab: 'list' })
 
 const { state, asyncStatus } = useQueryColada(() => itemsByParentQuery(props.container.slug))
 
@@ -20,7 +25,7 @@ const errorMessage = computed(() =>
 
 <template>
   <PageHeadline section="Items in this container" />
-  <NTabs default-value="list">
+  <NTabs :default-value="defaultTab">
     <NTabsList class="mx-auto">
       <NTabsTrigger value="list">
         <NIcon name="i-lucide-list" />
@@ -72,6 +77,8 @@ const errorMessage = computed(() =>
       <StepperInventoryItemAdd
         :parent-slug="container.slug"
         parent-kind="container"
+        :initial-values="initialValues"
+        :initial-count="initialCount"
       />
     </NTabsContent>
   </NTabs>

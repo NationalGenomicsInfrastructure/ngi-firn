@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { DisplayStorageEquipment } from '~~/types/inventory'
+import type { CreateItemFormValues } from '~~/schemas/inventory/items'
 import { itemsByEquipmentQuery } from '~/utils/queries/inventory/items'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   equipment: DisplayStorageEquipment
-}>()
+  /* Prefill and tab for the add page, which asks what is to be stored before where. */
+  initialValues?: Partial<CreateItemFormValues>
+  initialCount?: number
+  defaultTab?: 'list' | 'add'
+}>(), { defaultTab: 'list' })
 
 const { state, asyncStatus } = useQueryColada(() => itemsByEquipmentQuery(props.equipment.slug))
 
@@ -20,7 +25,7 @@ const errorMessage = computed(() =>
 
 <template>
   <PageHeadline section="Items in this equipment" />
-  <NTabs default-value="list">
+  <NTabs :default-value="defaultTab">
     <NTabsList class="mx-auto">
       <NTabsTrigger value="list">
         <NIcon name="i-lucide-list" />
@@ -71,6 +76,8 @@ const errorMessage = computed(() =>
       <StepperInventoryItemAdd
         :parent-slug="equipment.slug"
         parent-kind="equipment"
+        :initial-values="initialValues"
+        :initial-count="initialCount"
       />
     </NTabsContent>
   </NTabs>

@@ -49,6 +49,7 @@ import type {
   CreateItemSchemaInput,
   DeleteItemSchemaInput,
   ItemParentKind,
+  ItemPlacementTargetsSchemaInput,
   ItemType,
   LocateItemSchemaInput,
   MoveItemSchemaInput,
@@ -91,6 +92,8 @@ import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
  * rollBackCreatedItems(created, firnUser) - Delete the items of a batch that failed partway
  * getMoveTargetsForItem(slug) - List parents that can accept one item
  * getMoveTargetsForItems(slugs) - List parents that can accept an item batch
+ * getItemPlacementTargets(input) - List parents that can take N new items of a type and temperature
+ * findPlacementTargets(need) - Shared filter and ranking behind both target lists
  *
  * CREATE, UPDATE, DELETE, AND MOVE:
  * createItem(input, firnUser) - Register an item and reserve parent capacity
@@ -593,6 +596,124 @@ async function storeUnplacedItems(
   return placed.map(entry => entry.after)
 }
 
+/*
+ * What a set of items to be stored needs from a parent: the count per category, the one temperature
+ * they share (null when none of them has one), the classifications of the items, and parents that
+ * are out of the question (e.g. where the items already are).
+ */
+interface PlacementNeed {
+  neededByCategory: Map<string, number>
+  requiredTemperature: { category: TemperatureCategory, celsius: number | null } | null
+  classifications: Set<NonNullable<InventoryItem['classification']>>
+  excludedParentIds: Set<string>
+}
+
+/*
+ * The equipment and containers that can take all of `need`: active, temperature compatible and with
+ * enough unreserved capacity for every category (a container must also be stored in our custody).
+ * Classification never excludes a target (moveItem
+ * doesn't check it either); a container matching the items' classification is only sorted first.
+ */
+async function findPlacementTargets(need: PlacementNeed): Promise<ItemMoveTarget[]> {
+  const { neededByCategory, requiredTemperature, classifications, excludedParentIds } = need
+  const targets = new Map<string, ItemMoveTarget>()
+  const equipment = await EquipmentService.getAllEquipment()
+  for (const parent of equipment) {
+    const temperatureMatches = requiredTemperature == null || temperaturesCompatible(
+      requiredTemperature,
+      { category: parent.temperatureCategory, celsius: parent.temperatureCelsius }
+    )
+    // Unbounded without a capacity entry; otherwise what is neither stored nor reserved.
+    const freeFor = (category: string) => allocatableCount(parent, category, 'item') ?? Number.POSITIVE_INFINITY
+    const fitsCapacity = [...neededByCategory].every(([category, count]) => freeFor(category) >= count)
+    if (parent.isActive && temperatureMatches && fitsCapacity && !excludedParentIds.has(parent._id)) {
+      const free = parent.itemCapacity && parent.itemCapacity.length > 0
+        ? Math.min(...[...neededByCategory.keys()].map(freeFor))
+        : null
+      targets.set(parent.slug, {
+        slug: parent.slug,
+        name: parent.name,
+        kind: 'equipment',
+        free: Number.isFinite(free) ? free : null,
+        classification: null,
+        temperatureCategory: parent.temperatureCategory,
+        temperatureCelsius: parent.temperatureCelsius
+      })
+    }
+  }
+
+  const categories = [...neededByCategory.keys()]
+  if (categories.length === 0) {
+    return [...targets.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  const candidatesByCategory = new Map<string, Map<string, { doc: Container, free: number }>>()
+  for (const category of categories) {
+    const result = await couchDB.queryView<[string, string], { free: number }, Container>(
+      'firn-inventory',
+      'capacity_by_accepted_category',
+      {
+        key: ['item', category],
+        include_docs: true,
+        reduce: false
+      }
+    )
+    const candidates = new Map<string, { doc: Container, free: number }>()
+    for (const row of result.rows) {
+      const container = row.doc
+      if (!container || container.type !== 'container' || excludedParentIds.has(container._id)) continue
+      // Content can only go into a container that is stored in our custody (assertParentAcceptsChildren).
+      if (!isPlacedStatus(container.status)) continue
+      if (requiredTemperature != null && !temperaturesCompatible(
+        requiredTemperature,
+        { category: container.temperatureCategory, celsius: container.temperatureCelsius }
+      )) continue
+      const free = Math.max(0, (row.value?.free ?? 0) - reservedSlotCount(container, 'item', category))
+      if (!candidates.has(container.slug)) {
+        candidates.set(container.slug, { doc: container, free })
+      }
+    }
+    candidatesByCategory.set(category, candidates)
+  }
+
+  const firstCategory = categories[0]
+  const firstCandidates = firstCategory ? candidatesByCategory.get(firstCategory) : undefined
+  for (const [slug, candidate] of firstCandidates ?? []) {
+    let fits = true
+    let minimumFree = Number.POSITIVE_INFINITY
+    for (const category of categories) {
+      const match = candidatesByCategory.get(category)?.get(slug)
+      const needed = neededByCategory.get(category) ?? 0
+      if (!match || match.free < needed) {
+        fits = false
+        break
+      }
+      minimumFree = Math.min(minimumFree, match.free)
+    }
+    if (fits) {
+      targets.set(slug, {
+        slug,
+        name: candidate.doc.name,
+        kind: 'container',
+        free: Number.isFinite(minimumFree) ? minimumFree : 0,
+        classification: candidate.doc.classification,
+        temperatureCategory: candidate.doc.temperatureCategory,
+        temperatureCelsius: candidate.doc.temperatureCelsius
+      })
+    }
+  }
+
+  const preferred = classifications.size === 1 ? [...classifications][0] : null
+  const classificationRank = (target: ItemMoveTarget) => preferred != null && target.classification === preferred ? 0 : 1
+  return [...targets.values()].sort((a, b) => {
+    const ea = resolveEffectiveCelsius(a.temperatureCategory, a.temperatureCelsius)
+    const eb = resolveEffectiveCelsius(b.temperatureCategory, b.temperatureCelsius)
+    return (classificationRank(a) - classificationRank(b))
+      || (ea == null ? -1 : eb == null ? 1 : ea - eb)
+      || a.name.localeCompare(b.name)
+  })
+}
+
 export const ItemService = {
   /* Fetch one item document by CouchDB ID. */
   async getItem(itemDocumentId: string): Promise<InventoryItem | null> {
@@ -689,99 +810,21 @@ export const ItemService = {
       items.map(item => item.classification).filter((classification): classification is NonNullable<InventoryItem['classification']> => classification != null)
     )
 
-    const targets = new Map<string, ItemMoveTarget>()
-    const equipment = await EquipmentService.getAllEquipment()
-    for (const parent of equipment) {
-      const temperatureMatches = requiredTemperature == null || temperaturesCompatible(
-        requiredTemperature,
-        { category: parent.temperatureCategory, celsius: parent.temperatureCelsius }
-      )
-      // Unbounded without a capacity entry; otherwise what is neither stored nor reserved.
-      const freeFor = (category: string) => allocatableCount(parent, category, 'item') ?? Number.POSITIVE_INFINITY
-      const fitsCapacity = [...neededByCategory].every(([category, count]) => freeFor(category) >= count)
-      if (parent.isActive && temperatureMatches && fitsCapacity && !excludedParentIds.has(parent._id)) {
-        const free = parent.itemCapacity && parent.itemCapacity.length > 0
-          ? Math.min(...[...neededByCategory.keys()].map(freeFor))
-          : null
-        targets.set(parent.slug, {
-          slug: parent.slug,
-          name: parent.name,
-          kind: 'equipment',
-          free: Number.isFinite(free) ? free : null,
-          classification: null,
-          temperatureCategory: parent.temperatureCategory,
-          temperatureCelsius: parent.temperatureCelsius
-        })
-      }
-    }
+    return findPlacementTargets({ neededByCategory, requiredTemperature, classifications, excludedParentIds })
+  },
 
-    const categories = [...neededByCategory.keys()]
-    if (categories.length === 0) {
-      return [...targets.values()].sort((a, b) => a.name.localeCompare(b.name))
-    }
-
-    const candidatesByCategory = new Map<string, Map<string, { doc: Container, free: number }>>()
-    for (const category of categories) {
-      const result = await couchDB.queryView<[string, string], { free: number }, Container>(
-        'firn-inventory',
-        'capacity_by_accepted_category',
-        {
-          key: ['item', category],
-          include_docs: true,
-          reduce: false
-        }
-      )
-      const candidates = new Map<string, { doc: Container, free: number }>()
-      for (const row of result.rows) {
-        const container = row.doc
-        if (!container || container.type !== 'container' || excludedParentIds.has(container._id)) continue
-        if (requiredTemperature != null && !temperaturesCompatible(
-          requiredTemperature,
-          { category: container.temperatureCategory, celsius: container.temperatureCelsius }
-        )) continue
-        const free = Math.max(0, (row.value?.free ?? 0) - reservedSlotCount(container, 'item', category))
-        if (!candidates.has(container.slug)) {
-          candidates.set(container.slug, { doc: container, free })
-        }
-      }
-      candidatesByCategory.set(category, candidates)
-    }
-
-    const firstCategory = categories[0]
-    const firstCandidates = firstCategory ? candidatesByCategory.get(firstCategory) : undefined
-    for (const [slug, candidate] of firstCandidates ?? []) {
-      let fits = true
-      let minimumFree = Number.POSITIVE_INFINITY
-      for (const category of categories) {
-        const match = candidatesByCategory.get(category)?.get(slug)
-        const needed = neededByCategory.get(category) ?? 0
-        if (!match || match.free < needed) {
-          fits = false
-          break
-        }
-        minimumFree = Math.min(minimumFree, match.free)
-      }
-      if (fits) {
-        targets.set(slug, {
-          slug,
-          name: candidate.doc.name,
-          kind: 'container',
-          free: Number.isFinite(minimumFree) ? minimumFree : 0,
-          classification: candidate.doc.classification,
-          temperatureCategory: candidate.doc.temperatureCategory,
-          temperatureCelsius: candidate.doc.temperatureCelsius
-        })
-      }
-    }
-
-    const preferred = classifications.size === 1 ? [...classifications][0] : null
-    const classificationRank = (target: ItemMoveTarget) => preferred != null && target.classification === preferred ? 0 : 1
-    return [...targets.values()].sort((a, b) => {
-      const ea = resolveEffectiveCelsius(a.temperatureCategory, a.temperatureCelsius)
-      const eb = resolveEffectiveCelsius(b.temperatureCategory, b.temperatureCelsius)
-      return (classificationRank(a) - classificationRank(b))
-        || (ea == null ? -1 : eb == null ? 1 : ea - eb)
-        || a.name.localeCompare(b.name)
+  /*
+   * List the parents that can take `count` new items with the given type and temperature, for
+   * choosing where to register them. Classification only ranks (see findPlacementTargets).
+   */
+  async getItemPlacementTargets(input: ItemPlacementTargetsSchemaInput): Promise<ItemMoveTarget[]> {
+    return findPlacementTargets({
+      neededByCategory: new Map([[input.category, input.count]]),
+      requiredTemperature: input.temperatureCategory
+        ? { category: input.temperatureCategory, celsius: input.temperatureCelsius ?? null }
+        : null,
+      classifications: new Set(input.classification ? [input.classification] : []),
+      excludedParentIds: new Set()
     })
   },
 
