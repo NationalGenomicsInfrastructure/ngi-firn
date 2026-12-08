@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GridPosition } from '~~/types/inventory'
+import type { DisplayInventoryItem, GridPosition } from '~~/types/inventory'
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { toTypedSchema } from '@vee-validate/zod'
 import {
@@ -8,7 +8,18 @@ import {
   type ItemParentKind,
   type ItemType
 } from '~~/schemas/inventory/items'
-import { createItem, registerExpectedItem } from '~/utils/mutations/inventory/items'
+import {
+  createItem,
+  createItemBatch,
+  registerExpectedItem,
+  registerExpectedItemBatch
+} from '~/utils/mutations/inventory/items'
+import {
+  BATCH_NUMBERING_OPTIONS,
+  generateBatchNames,
+  resolveBatchNumberingFromSelect,
+  type BatchNumbering
+} from '~/utils/inventory/batchNames'
 import { acceptedItemCapacityQuery } from '~/utils/queries/inventory/items'
 import { EQUIPMENT_FORM_LABEL_STYLE, type SelectOption } from '~/utils/inventory/equipment'
 import { ITEM_TYPE_LABELS, ITEM_TYPE_OPTIONS, resolveItemTypeFromSelect } from '~/utils/inventory/item'
@@ -55,8 +66,12 @@ const items = computed(() => {
     { title: 'Basics', description: 'Set item type and labels', icon: 'i-lucide-info', stage: 1 },
     { title: 'Details', description: 'Add optional stock details', icon: 'i-lucide-flask-conical', stage: 2 }
   ]
+  // A batch records its barcodes per item, in the names step, instead of scanning one label.
+  if (isBatch.value) {
+    steps.push({ title: 'Names', description: 'Name and label each item', icon: 'i-lucide-list-ordered', stage: 6 })
+  }
   // The scan step only exists when the user opts to record an existing label.
-  if (barcodeMode.value === 'existing') {
+  else if (barcodeMode.value === 'existing') {
     steps.push({ title: 'Barcode', description: 'Scan the existing label', icon: 'i-lucide-scan-barcode', stage: 4 })
   }
   steps.push({ title: 'Placement', description: 'Choose where it goes', icon: 'i-lucide-map-pin', stage: 5 })
@@ -67,6 +82,9 @@ const items = computed(() => {
 const stepper = useTemplateRef('itemStepper')
 const { mutateAsync: createItemAsync } = createItem()
 const { mutateAsync: registerExpectedItemAsync } = registerExpectedItem()
+const { mutateAsync: createItemBatchAsync, isLoading: isCreatingItemBatch } = createItemBatch()
+const { mutateAsync: registerExpectedItemBatchAsync, isLoading: isRegisteringItemBatch } = registerExpectedItemBatch()
+const isCreatingBatch = computed(() => isCreatingItemBatch.value || isRegisteringItemBatch.value)
 const notReceived = ref(false)
 const { isPlanning, planNewObject, isAddingObject } = usePlanningSession()
 const itemFormSchema = toTypedSchema(createItemSchema.omit({ parentSlug: true, parentKind: true, position: true, projectIds: true }))
@@ -158,6 +176,100 @@ const quantityInputValue = computed(() => quantityValue.value == null ? '' : Str
 const concentrationInputValue = computed(() => concentrationValue.value == null ? '' : String(concentrationValue.value))
 const temperatureInputValue = computed(() => temperatureValue.value == null ? '' : String(temperatureValue.value))
 const showCustomTemperature = computed(() => temperatureCategoryValue.value === 'other')
+
+// Batch registration: N items share one definition; their names and barcodes are listed per row.
+const MAX_BATCH_COUNT = 100
+type BatchRow = { name: string, barcode: string }
+
+const count = ref(1)
+const numbering = ref<BatchNumbering>('number')
+const startAt = ref(1)
+const useNameAsBarcode = ref(false)
+const batchRows = ref<BatchRow[]>([])
+const namesStepError = ref('')
+// The registered items of a finished batch, shown instead of the stepper.
+const createdBatch = ref<{ items: DisplayInventoryItem[], scattered: boolean } | null>(null)
+
+// A container can only take what it has free of the chosen type; the server checks again.
+const maxCount = computed(() => {
+  if (props.parentKind !== 'container') return MAX_BATCH_COUNT
+  const free = availableCapacity.value.find(entry => entry.type === categoryValue.value)?.free
+  return Math.max(1, Math.min(MAX_BATCH_COUNT, free ?? MAX_BATCH_COUNT))
+})
+// Planning registers one object per step, so a batch is not offered while planning.
+const batchCount = computed(() => isPlanning.value ? 1 : Math.min(count.value, maxCount.value))
+const isBatch = computed(() => batchCount.value > 1)
+const countDescription = computed(() => {
+  if (isPlanning.value) return 'Not available while planning: a step adds one object.'
+  if (props.parentKind === 'container') return `Up to ${maxCount.value} fit in this container.`
+  return 'Several items with the same details, numbered automatically.'
+})
+const firstBatchName = computed(() =>
+  generateBatchNames({ prefix: values.name ?? '', numbering: numbering.value, start: startAt.value, count: 1 })[0] ?? '')
+
+watch(maxCount, (max) => {
+  if (count.value > max) count.value = max
+})
+
+// Changing the prefix, numbering, start or count proposes the names anew, dropping manual edits.
+watch([() => values.name, numbering, startAt, batchCount], () => {
+  batchRows.value = isBatch.value
+    ? generateBatchNames({ prefix: values.name ?? '', numbering: numbering.value, start: startAt.value, count: batchCount.value })
+        .map(name => ({ name, barcode: '' }))
+    : []
+}, { immediate: true })
+
+function rowBarcode(row: BatchRow): string {
+  return useNameAsBarcode.value ? row.name : row.barcode
+}
+
+const batchEntries = computed(() => batchRows.value.map(row => ({
+  name: row.name.trim(),
+  barcode: rowBarcode(row).trim() || undefined
+})))
+
+const duplicateBarcodes = computed(() => {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const entry of batchEntries.value) {
+    const key = normalizeBarcode(entry.barcode ?? '')
+    if (key) (seen.has(key) ? duplicates : seen).add(key)
+  }
+  return duplicates
+})
+
+function isDuplicateBarcode(row: BatchRow): boolean {
+  const key = normalizeBarcode(rowBarcode(row))
+  return key.length > 0 && duplicateBarcodes.value.has(key)
+}
+
+function onCountUpdate(value: unknown) {
+  const parsed = Math.trunc(Number(value))
+  count.value = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), maxCount.value) : 1
+}
+
+function onStartAtUpdate(value: unknown) {
+  const parsed = Math.trunc(Number(value))
+  startAt.value = Number.isFinite(parsed) ? Math.max(parsed, 1) : 1
+}
+
+function onNumberingUpdate(value: unknown) {
+  const resolved = resolveBatchNumberingFromSelect(value)
+  if (resolved) numbering.value = resolved
+}
+
+function nextFromNames() {
+  if (batchEntries.value.some(entry => !entry.name)) {
+    namesStepError.value = 'Every item needs a name.'
+    return
+  }
+  if (duplicateBarcodes.value.size > 0) {
+    namesStepError.value = 'A barcode is used more than once.'
+    return
+  }
+  namesStepError.value = ''
+  stepper.value?.nextStep()
+}
 
 watch(availableCategories, (categories) => {
   if (categories.length === 0) return
@@ -255,6 +367,10 @@ const onSubmit = handleSubmit(async (formValues) => {
     // authoritative.
     barcode: barcodeMode.value === 'existing' ? formValues.barcode : undefined
   }
+  if (isBatch.value) {
+    await submitBatch(formValues)
+    return
+  }
   if (isPlanning.value) {
     try {
       await planNewObject({
@@ -280,7 +396,33 @@ const onSubmit = handleSubmit(async (formValues) => {
   if (result) onRegistered()
 })
 
+/* Register the batch; the mutation has shown the reason when it fails, and the values stay. */
+async function submitBatch(formValues: CreateItemFormValues) {
+  const { name: _prefix, barcode: _barcode, ...shared } = formValues
+  const entries = batchEntries.value
+  try {
+    createdBatch.value = notReceived.value
+      ? { items: await registerExpectedItemBatchAsync({ ...shared, entries }), scattered: false }
+      : await createItemBatchAsync({
+          ...shared,
+          parentSlug: props.parentSlug,
+          parentKind: props.parentKind,
+          startPosition: chosenPosition.value ?? undefined,
+          entries
+        })
+  }
+  catch {
+    // Nothing to do: the error toast is shown by the mutation.
+  }
+}
+
 function onRegistered() {
+  count.value = 1
+  numbering.value = 'number'
+  startAt.value = 1
+  useNameAsBarcode.value = false
+  namesStepError.value = ''
+  createdBatch.value = null
   chosenPosition.value = null
   notReceived.value = false
   resetForm()
@@ -299,8 +441,53 @@ async function onValidatingSubmit() {
 
 <template>
   <div>
+    <NCard
+      v-if="createdBatch"
+      :title="`${createdBatch.items.length} items registered`"
+      :description="createdBatch.items[0]?.parentRef ? `Stored in ${createdBatch.items[0].parentRef.name}.` : 'Registered as awaiting placement.'"
+      card="soft-gray"
+      :una="{ cardContent: 'space-y-4', cardDescription: 'text-muted' }"
+    >
+      <NAlert
+        v-if="createdBatch.scattered"
+        alert="border-warning"
+        title="Items are not side by side"
+        description="No contiguous run of free slots was available, so the next free slots were used."
+        icon="i-lucide-triangle-alert"
+      />
+      <ul class="divide-y divide-gray-200 dark:divide-gray-800 text-sm">
+        <li
+          v-for="created in createdBatch.items"
+          :key="created.slug"
+          class="flex items-center justify-between gap-4 py-2"
+        >
+          <NuxtLink
+            :to="`/inventory/items/${encodeURIComponent(created.slug)}/details`"
+            class="font-medium text-primary-400 dark:text-primary-600"
+          >
+            {{ created.name }}
+          </NuxtLink>
+          <span class="text-muted">
+            {{ created.position ? `Slot ${created.position.label}` : '' }}
+            {{ created.barcode ?? '' }}
+          </span>
+        </li>
+      </ul>
+      <div class="flex justify-between">
+        <DialogPrintBarcodes
+          :entities="createdBatch.items.map(created => ({ entityKind: 'item' as const, slug: created.slug, name: created.name, barcode: created.barcode }))"
+        />
+        <NButton
+          type="button"
+          label="Done"
+          btn="soft-primary hover:outline-primary"
+          leading="i-lucide-check"
+          @click="onRegistered()"
+        />
+      </div>
+    </NCard>
     <NAlert
-      v-if="isLoadingAcceptance"
+      v-else-if="isLoadingAcceptance"
       alert="border-gray"
       title="Checking item capacity..."
       description="Determining which item types this container can still accept."
@@ -372,6 +559,7 @@ async function onValidatingSubmit() {
                 >
                   <NSelect
                     :model-value="barcodeMode"
+                    :disabled="isBatch"
                     :items="BARCODE_MODE_OPTIONS"
                     by="value"
                     @update:model-value="onBarcodeModeUpdate"
@@ -379,12 +567,55 @@ async function onValidatingSubmit() {
                 </NFormGroup>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <NFormGroup
+                  label="Number of items"
+                  :description="countDescription"
+                  :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE, formGroupDescription: 'text-muted' }"
+                >
+                  <NInput
+                    :model-value="String(count)"
+                    type="number"
+                    min="1"
+                    :max="maxCount"
+                    step="1"
+                    :disabled="isPlanning"
+                    @update:model-value="onCountUpdate"
+                  />
+                </NFormGroup>
+                <template v-if="isBatch">
+                  <NFormGroup
+                    label="Numbering"
+                    :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE }"
+                  >
+                    <NSelect
+                      :model-value="numbering"
+                      :items="BATCH_NUMBERING_OPTIONS"
+                      by="value"
+                      @update:model-value="onNumberingUpdate"
+                    />
+                  </NFormGroup>
+                  <NFormGroup
+                    label="Start at"
+                    :description="`First name: ${firstBatchName}`"
+                    :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE, formGroupDescription: 'text-muted' }"
+                  >
+                    <NInput
+                      :model-value="String(startAt)"
+                      type="number"
+                      min="1"
+                      step="1"
+                      @update:model-value="onStartAtUpdate"
+                    />
+                  </NFormGroup>
+                </template>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <NFormField
                   name="name"
-                  label="Name"
+                  :label="isBatch ? 'Name prefix' : 'Name'"
                   :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
                 >
-                  <NInput placeholder="e.g. Sample batch 42" />
+                  <NInput :placeholder="isBatch ? 'e.g. P12345P' : 'e.g. Sample batch 42'" />
                 </NFormField>
                 <NFormField
                   name="label"
@@ -608,6 +839,73 @@ async function onValidatingSubmit() {
           </form>
 
           <form
+            v-else-if="item.stage === 6"
+            class="mx-auto p-4 space-y-4 w-full"
+            @submit.prevent="nextFromNames()"
+          >
+            <NCard
+              title="Names and barcodes"
+              description="Edit any name and scan or type a barcode per item. A blank barcode is generated on registration. Changing the prefix, numbering, start or count on the first step proposes the names again."
+              card="outline-gray"
+              :una="{ cardContent: 'space-y-3', cardDescription: 'text-muted' }"
+            >
+              <NCheckbox
+                label="Use the name as barcode"
+                :model-value="useNameAsBarcode"
+                @update:model-value="(value: boolean | 'indeterminate') => useNameAsBarcode = value === true"
+              />
+              <div
+                v-for="(row, index) in batchRows"
+                :key="index"
+                class="grid grid-cols-[2rem_1fr_1fr] items-center gap-2"
+              >
+                <span class="text-sm text-muted">{{ index + 1 }}</span>
+                <NInput
+                  :model-value="row.name"
+                  placeholder="Name"
+                  @update:model-value="(value: unknown) => row.name = String(value ?? '')"
+                />
+                <NInput
+                  :model-value="rowBarcode(row)"
+                  :disabled="useNameAsBarcode"
+                  placeholder="Generated"
+                  @update:model-value="(value: unknown) => row.barcode = String(value ?? '')"
+                />
+                <p
+                  v-if="isDuplicateBarcode(row)"
+                  class="col-start-3 text-xs text-error"
+                >
+                  This barcode is used more than once.
+                </p>
+              </div>
+              <p
+                v-if="namesStepError"
+                class="text-sm text-error"
+              >
+                {{ namesStepError }}
+              </p>
+            </NCard>
+            <div class="flex justify-between">
+              <div class="flex gap-2">
+                <slot name="cancel" />
+                <NButton
+                  type="button"
+                  label="Previous"
+                  btn="soft-gray hover:outline-gray"
+                  leading="i-lucide-arrow-left"
+                  @click="stepper?.prevStep()"
+                />
+              </div>
+              <NButton
+                type="submit"
+                label="Next"
+                btn="soft-primary hover:outline-primary"
+                trailing="i-lucide-arrow-right"
+              />
+            </div>
+          </form>
+
+          <form
             v-else-if="item.stage === 5"
             class="mx-auto p-4 space-y-4 w-full"
             @submit.prevent="stepper?.nextStep()"
@@ -618,6 +916,7 @@ async function onValidatingSubmit() {
               :parent-slug="parentSlug"
               :parent-kind="parentKind"
               child-kind="item"
+              :batch-count="batchCount"
             />
             <div class="flex justify-between">
               <div class="flex gap-2">
@@ -669,7 +968,7 @@ async function onValidatingSubmit() {
                   <p :class="EQUIPMENT_FORM_LABEL_STYLE">
                     Name
                   </p><p class="font-medium">
-                    {{ values.name || '—' }}
+                    {{ isBatch ? `${batchCount} items` : values.name || '—' }}
                   </p>
                 </div>
                 <div>
@@ -704,10 +1003,22 @@ async function onValidatingSubmit() {
                   <p :class="EQUIPMENT_FORM_LABEL_STYLE">
                     Barcode
                   </p><p class="font-medium">
-                    {{ barcodeMode === 'existing' ? (values.barcode || '—') : 'Generated on registration' }}
+                    {{ isBatch ? 'Per item, see below' : barcodeMode === 'existing' ? (values.barcode || '—') : 'Generated on registration' }}
                   </p>
                 </div>
               </div>
+              <ul
+                v-if="isBatch"
+                class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1 text-sm"
+              >
+                <li
+                  v-for="(entry, index) in batchEntries"
+                  :key="index"
+                >
+                  <span class="font-medium">{{ entry.name }}</span>
+                  <span class="text-muted"> · {{ entry.barcode ?? 'barcode generated' }}</span>
+                </li>
+              </ul>
             </NCard>
             <p
               v-if="isPlanning"
@@ -728,8 +1039,8 @@ async function onValidatingSubmit() {
               </div>
               <NButton
                 type="submit"
-                :label="isPlanning ? 'Plan new item' : props.submitLabel ?? 'Register item'"
-                :loading="isAddingObject"
+                :label="isPlanning ? 'Plan new item' : isBatch ? `Register ${batchCount} items` : props.submitLabel ?? 'Register item'"
+                :loading="isAddingObject || isCreatingBatch"
                 btn="soft-primary hover:outline-primary"
                 trailing="i-lucide-package-plus"
               />

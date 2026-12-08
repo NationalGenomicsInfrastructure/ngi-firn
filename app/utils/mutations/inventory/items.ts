@@ -4,7 +4,9 @@ import type { InventoryFlagType, PlacementAction } from '~~/schemas/inventory/me
 import { isVacatingAction, statusFromAction } from '~~/schemas/inventory/metadata'
 import type {
   AlterItemSchemaInput,
+  CreateItemBatchSchemaInput,
   CreateItemSchemaInput,
+  RegisterExpectedItemBatchSchemaInput,
   RegisterExpectedItemSchemaInput,
   DeleteItemSchemaInput,
   LocateItemSchemaInput,
@@ -53,6 +55,23 @@ function optimisticFlags(item: DisplayInventoryItem, input: AlterItemSchemaInput
   return flags && flags.length > 0 ? flags : null
 }
 
+/* Refresh what a newly registered item changes; `parent` is null for an item that has none yet. */
+function invalidateAfterItemCreate(parent: { parentKind: 'equipment' | 'container', parentSlug: string } | null) {
+  const queryCache = useQueryCache()
+  if (parent) {
+    const key = parent.parentKind === 'equipment'
+      ? INVENTORY_ITEMS_QUERY_KEYS.byEquipment(parent.parentSlug)
+      : INVENTORY_ITEMS_QUERY_KEYS.byParent(parent.parentSlug)
+    queryCache.invalidateQueries({ key, exact: true })
+  }
+  queryCache.invalidateQueries({ key: INVENTORY_ITEMS_QUERY_KEYS.root })
+  queryCache.invalidateQueries({ key: INVENTORY_QUERY_KEYS.counts(), exact: true })
+  if (parent?.parentKind === 'container') {
+    queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.capacity(parent.parentSlug), exact: true })
+    queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.occupancy(parent.parentSlug), exact: true })
+  }
+}
+
 export const createItem = defineMutation(() => {
   const { mutate, ...mutation } = useMutation({
     mutation: (input: CreateItemSchemaInput) => {
@@ -75,17 +94,7 @@ export const createItem = defineMutation(() => {
       navigateTo(`/inventory/items/${encodeURIComponent(item.slug)}/details`)
     },
     onSettled(_data, _error, input) {
-      const queryCache = useQueryCache()
-      const key = input.parentKind === 'equipment'
-        ? INVENTORY_ITEMS_QUERY_KEYS.byEquipment(input.parentSlug)
-        : INVENTORY_ITEMS_QUERY_KEYS.byParent(input.parentSlug)
-      queryCache.invalidateQueries({ key, exact: true })
-      queryCache.invalidateQueries({ key: INVENTORY_ITEMS_QUERY_KEYS.root })
-      queryCache.invalidateQueries({ key: INVENTORY_QUERY_KEYS.counts(), exact: true })
-      if (input.parentKind === 'container') {
-        queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.capacity(input.parentSlug), exact: true })
-        queryCache.invalidateQueries({ key: INVENTORY_CONTAINERS_QUERY_KEYS.occupancy(input.parentSlug), exact: true })
-      }
+      invalidateAfterItemCreate(input)
     }
   })
   return { createItem: mutate, ...mutation }
@@ -220,12 +229,50 @@ export const registerExpectedItem = defineMutation(() => {
       navigateTo(`/inventory/items/${encodeURIComponent(item.slug)}/details`)
     },
     onSettled() {
-      const queryCache = useQueryCache()
-      queryCache.invalidateQueries({ key: INVENTORY_ITEMS_QUERY_KEYS.root })
-      queryCache.invalidateQueries({ key: INVENTORY_QUERY_KEYS.counts(), exact: true })
+      invalidateAfterItemCreate(null)
     }
   })
   return { registerExpectedItem: mutate, ...mutation }
+})
+
+/* Register several items in one parent. The stepper shows the summary, so there is no navigation. */
+export const createItemBatch = defineMutation(() => {
+  const { mutate, ...mutation } = useMutation({
+    mutation: (input: CreateItemBatchSchemaInput) => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.inventory.items.createItemBatch.mutate(input)
+    },
+    onError(error: Error) {
+      showError(error.message, 'Items could not be created')
+    },
+    onSuccess({ items }) {
+      showSuccess(`${items.length} items created successfully.`, 'Items created')
+    },
+    onSettled(_data, _error, input) {
+      invalidateAfterItemCreate(input)
+    }
+  })
+  return { createItemBatch: mutate, ...mutation }
+})
+
+/* Register several items that have not been received yet. */
+export const registerExpectedItemBatch = defineMutation(() => {
+  const { mutate, ...mutation } = useMutation({
+    mutation: (input: RegisterExpectedItemBatchSchemaInput) => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.inventory.items.registerExpectedItemBatch.mutate(input)
+    },
+    onError(error: Error) {
+      showError(error.message, 'Items could not be registered')
+    },
+    onSuccess(items) {
+      showSuccess(`${items.length} items are registered and awaiting placement.`, 'Items registered')
+    },
+    onSettled() {
+      invalidateAfterItemCreate(null)
+    }
+  })
+  return { registerExpectedItemBatch: mutate, ...mutation }
 })
 
 /* Store unplaced items: `locate` re-places lost ones, `place` stores expected ones. */

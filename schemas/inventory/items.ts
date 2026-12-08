@@ -56,6 +56,29 @@ export const createItemSchema = z.object({
 /* An item that is expected (e.g. ordered) but not received yet: it has no parent or position. */
 export const registerExpectedItemSchema = createItemSchema.omit({ parentSlug: true, parentKind: true, position: true })
 
+/*
+ * A batch registers N items that share one definition. `position` is replaced by an optional
+ * `startPosition` because one slot cannot hold N items: the server fills a run of slots beginning
+ * there. Names are explicit (the client proposes them, the user edits them) and barcodes are per
+ * entry; a blank barcode means the server issues one.
+ */
+export const batchItemEntrySchema = z.object({
+  name: z.string().trim().min(1, { message: 'Item name is required' }),
+  barcode: z.string().nullish()
+})
+
+const batchEntriesSchema = z.array(batchItemEntrySchema)
+  .min(2, { message: 'A batch needs at least two items' })
+  .max(100, { message: 'A batch can hold at most 100 items' })
+
+export const createItemBatchSchema = createItemSchema
+  .omit({ name: true, barcode: true, position: true })
+  .extend({ startPosition: gridPositionSchema.nullish(), entries: batchEntriesSchema })
+
+export const registerExpectedItemBatchSchema = registerExpectedItemSchema
+  .omit({ name: true, barcode: true })
+  .extend({ entries: batchEntriesSchema })
+
 export const updateItemSchema = z.object({
   itemSlug: z.string().min(1, { message: 'Item identifier is required' }),
   classification: inventoryClassificationSchema.nullish(),
@@ -148,6 +171,9 @@ export type CreateItemFormValues = Omit<
   'parentSlug' | 'parentKind' | 'position' | 'projectIds'
 >
 export type RegisterExpectedItemSchemaInput = z.infer<typeof registerExpectedItemSchema>
+export type BatchItemEntry = z.infer<typeof batchItemEntrySchema>
+export type CreateItemBatchSchemaInput = z.infer<typeof createItemBatchSchema>
+export type RegisterExpectedItemBatchSchemaInput = z.infer<typeof registerExpectedItemBatchSchema>
 export type UpdateItemSchemaInput = z.infer<typeof updateItemSchema>
 export type DeleteItemSchemaInput = z.infer<typeof deleteItemSchema>
 export type MoveItemSchemaInput = z.infer<typeof moveItemSchema>

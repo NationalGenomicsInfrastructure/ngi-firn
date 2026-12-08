@@ -25,7 +25,8 @@ import {
   assertTargetWritable,
   executionAllowance,
   executionReceiptFields,
-  findFirstFreeUnheldGridSlot
+  findFirstFreeUnheldGridSlot,
+  findGridSlotRun
 } from './reservations.server'
 import { reservedSlotCount } from './reservationState'
 import type {
@@ -43,12 +44,15 @@ import type {
 import type { FirnUser } from '../../../types/auth'
 import type {
   AlterItemSchemaInput,
+  BatchItemEntry,
+  CreateItemBatchSchemaInput,
   CreateItemSchemaInput,
   DeleteItemSchemaInput,
   ItemParentKind,
   ItemType,
   LocateItemSchemaInput,
   MoveItemSchemaInput,
+  RegisterExpectedItemBatchSchemaInput,
   RegisterExpectedItemSchemaInput,
   UpdateItemSchemaInput
 } from '~~/schemas/inventory/items'
@@ -61,6 +65,7 @@ import {
   requiresLogComment,
   statusFromAction
 } from '~~/schemas/inventory/metadata'
+import { normalizeBarcode } from '~~/schemas/inventory/barcode'
 import { normalizeStoredCelsius, resolveEffectiveCelsius, temperaturesCompatible, formatTemperature } from '~~/schemas/inventory/temperature'
 import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 
@@ -82,12 +87,16 @@ import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
  * adjustParentOccupancy(...) - Reserve or release a resolved parent's item capacity
  * adjustParentRefOccupancy(...) - Reserve or release a stored parent reference's capacity
  * assertBatchCapacityAvailable(parent, items) - Validate a shared destination for a batch
+ * assertUniqueBatchBarcodes(entries) - Refuse a batch that repeats a supplied barcode
+ * rollBackCreatedItems(created, firnUser) - Delete the items of a batch that failed partway
  * getMoveTargetsForItem(slug) - List parents that can accept one item
  * getMoveTargetsForItems(slugs) - List parents that can accept an item batch
  *
  * CREATE, UPDATE, DELETE, AND MOVE:
  * createItem(input, firnUser) - Register an item and reserve parent capacity
  * registerExpectedItem(input, firnUser) - Register an item that has not been received yet (unplaced)
+ * createItemBatch(input, firnUser) - Register several items in one parent, kept together on a grid; all or none
+ * registerExpectedItemBatch(input, firnUser) - Register several expected items; all or none
  * updateItem(updates, firnUser) - Update item metadata and append field changes to its audit log
  * deleteItem(input) - Delete items and release each parent's capacity
  * moveItem(input, firnUser) - Re-home one or more items in a strict-atomic batch
@@ -107,6 +116,12 @@ import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 export type DeleteItemResult = {
   deleted: InventoryItem[]
   failures: { slug: string, error: string }[]
+}
+
+export type CreateItemBatchResult = {
+  items: InventoryItem[]
+  /* True when the grid had no contiguous free run, so the items are not side by side. */
+  scattered: boolean
 }
 
 const RECENT_LOG_ENTRIES = 10
@@ -253,7 +268,7 @@ async function adjustParentRefOccupancy(
 /* Ensure a shared container destination can accept every item before a batch move begins. */
 function assertBatchCapacityAvailable(
   parent: ResolvedParent,
-  items: InventoryItem[],
+  items: Pick<InventoryItem, 'category'>[],
   holdOptions: HoldEnforcementOptions = {}
 ): void {
   if (parent.kind === 'equipment') {
@@ -297,6 +312,37 @@ function assertBatchCapacityAvailable(
     if (available < count) {
       throw new Error(`Container "${parent.doc.slug}" has room for ${available} more items of type "${type}"; ${count} requested.`)
     }
+  }
+}
+
+/*
+ * Refuse a batch that supplies the same barcode twice. Barcodes are compared the way they are
+ * stored (trimmed, lower-cased); a blank one means "generate", so it never collides. Collisions
+ * with existing documents are left to BarcodeService.resolveBarcodeForCreate.
+ */
+function assertUniqueBatchBarcodes(entries: BatchItemEntry[]): void {
+  const seen = new Set<string>()
+  for (const entry of entries) {
+    const barcode = normalizeBarcode(entry.barcode ?? '')
+    if (!barcode) continue
+    if (seen.has(barcode)) {
+      throw new Error(`Barcode "${entry.barcode?.trim()}" is used more than once in this batch.`)
+    }
+    seen.add(barcode)
+  }
+}
+
+/* Remove the items a failed batch already wrote, releasing their parent capacity. */
+async function rollBackCreatedItems(created: InventoryItem[], firnUser: FirnUser): Promise<void> {
+  if (created.length === 0) return
+  try {
+    const { failures } = await ItemService.deleteItem({ itemSlug: created.map(item => item.slug) }, firnUser)
+    for (const failure of failures) {
+      logRollbackFailure(`batch item "${failure.slug}"`, failure.error)
+    }
+  }
+  catch (rollbackError) {
+    logRollbackFailure('batch creation', rollbackError)
   }
 }
 
@@ -767,6 +813,74 @@ export const ItemService = {
    */
   async registerExpectedItem(input: RegisterExpectedItemSchemaInput, firnUser: FirnUser, documentId?: string): Promise<InventoryItem> {
     return writeNewItem(await buildItemDocument(input, firnUser, null), documentId)
+  },
+
+  /*
+   * Register several items in one parent, all or none. On a grid the batch is kept together: its
+   * slots are chosen up front as one run (see findGridSlotRun). Items are still written one after
+   * another because each write updates the parent's stored counter. Equipment `itemCapacity` is not
+   * prechecked (an existing gap in assertBatchCapacityAvailable); a failure there rolls back too.
+   */
+  async createItemBatch(input: CreateItemBatchSchemaInput, firnUser: FirnUser): Promise<CreateItemBatchResult> {
+    const { entries, startPosition, ...shared } = input
+    assertUniqueBatchBarcodes(entries)
+    const parent = await resolveItemParent(input.parentSlug, input.parentKind)
+    assertParentAcceptsChildren(parent)
+    assertBatchCapacityAvailable(parent, entries.map(() => ({ category: input.category })))
+    assertTemperatureCompatible({ category: input.temperatureCategory ?? null, celsius: input.temperatureCelsius ?? null }, parent)
+
+    let positions: (GridPosition | null)[] = entries.map(() => null)
+    let scattered = false
+    const gridEntry = parent.kind === 'container'
+      ? parent.doc.capacity?.find(entry => entry.childKind === 'item' && entry.type === input.category)
+      : undefined
+    if (parent.kind === 'container' && gridEntry?.layout === 'grid') {
+      const dimensions = { rows: gridEntry.rows, columns: gridEntry.columns, levels: gridEntry.levels ?? 1 }
+      if (startPosition && !isWithinGrid(startPosition, dimensions)) {
+        throw new Error(`Start position (row ${startPosition.row}, column ${startPosition.column}) is outside the grid of "${parent.doc.slug}".`)
+      }
+      const run = await findGridSlotRun(parent.doc, gridEntry, entries.length, { start: startPosition })
+      if (!run) {
+        throw new Error(`Grid container "${parent.doc.slug}" has no room for ${entries.length} items${startPosition ? ' from the chosen start position' : ''}.`)
+      }
+      positions = run.positions
+      scattered = run.scattered
+    }
+
+    const created: InventoryItem[] = []
+    try {
+      for (const [index, entry] of entries.entries()) {
+        created.push(await ItemService.createItem(
+          { ...shared, name: entry.name, barcode: entry.barcode?.trim() || undefined, position: positions[index] },
+          firnUser
+        ))
+      }
+    }
+    catch (error) {
+      await rollBackCreatedItems(created, firnUser)
+      throw error
+    }
+    return { items: created, scattered }
+  },
+
+  /* Register several expected items (no parent yet), all or none. */
+  async registerExpectedItemBatch(input: RegisterExpectedItemBatchSchemaInput, firnUser: FirnUser): Promise<InventoryItem[]> {
+    const { entries, ...shared } = input
+    assertUniqueBatchBarcodes(entries)
+    const created: InventoryItem[] = []
+    try {
+      for (const entry of entries) {
+        created.push(await ItemService.registerExpectedItem(
+          { ...shared, name: entry.name, barcode: entry.barcode?.trim() || undefined },
+          firnUser
+        ))
+      }
+    }
+    catch (error) {
+      await rollBackCreatedItems(created, firnUser)
+      throw error
+    }
+    return created
   },
 
   /* Update metadata only; moving an item belongs to the dedicated move workflow. */

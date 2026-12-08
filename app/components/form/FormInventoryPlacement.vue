@@ -10,6 +10,8 @@ defineProps<{
   parentSlug: string
   parentKind: 'container' | 'equipment'
   childKind: 'container' | 'item'
+  /* More than one: a batch, where the chosen slot is the first of a run. */
+  batchCount?: number
 }>()
 
 const notReceived = defineModel<boolean>('notReceived', { required: true })
@@ -40,5 +42,12 @@ const isPlanning = useIsPlanning()
         </p>
       </template>
     </InventoryGridSlotPicker>
+    <p
+      v-if="(batchCount ?? 1) > 1 && (isPlanning || !notReceived)"
+      class="text-sm text-muted"
+    >
+      The {{ batchCount }} items are kept together: the chosen slot is the first one, and the others follow
+      row by row. Without a choice, the first free run of {{ batchCount }} slots is used.
+    </p>
   </NCard>
 </template>

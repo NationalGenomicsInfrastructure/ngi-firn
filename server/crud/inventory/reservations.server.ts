@@ -456,6 +456,57 @@ export async function findFirstFreeUnheldGridSlot(
   return null
 }
 
+/*
+ * Choose `count` free slots of a grid parent for one batch, keeping it physically together.
+ * Cells are walked row-major (level → row → column), skipping those that are occupied or reserved
+ * by a live claim. Without `start` the result is the first run of `count` consecutive free cells
+ * (a run may wrap onto the next row); with `start` it is the first `count` free cells from there.
+ * When no such run exists the first `count` free cells are returned and `scattered` is set.
+ * Returns null when fewer than `count` cells are free at all.
+ */
+export async function findGridSlotRun(
+  parent: Container,
+  entry: Extract<ContainerCapacityEntry, { layout: 'grid' }>,
+  count: number,
+  options: { start?: { row: number, column: number, level?: number } | null, except?: ClaimOwner } = {}
+): Promise<{ positions: GridPosition[], scattered: boolean } | null> {
+  const levels = entry.levels ?? 1
+  const occupied = new Set((await getGridOccupancy(parent._id)).map(cellKey))
+  const cells: { position: GridPosition, free: boolean }[] = []
+  for (let level = 1; level <= levels; level++) {
+    for (let row = 1; row <= entry.rows; row++) {
+      for (let column = 1; column <= entry.columns; column++) {
+        const position = { row, column, level, label: deriveGridLabel(row, column, level) }
+        cells.push({ position, free: !occupied.has(cellKey(position)) && !isGridCellHeld(parent, position, options.except) })
+      }
+    }
+  }
+
+  const startIndex = options.start
+    ? Math.max(0, cells.findIndex(cell => cellKey(cell.position) === cellKey(options.start!)))
+    : 0
+  const candidates = cells.slice(startIndex)
+  if (options.start) {
+    const free = candidates.filter(cell => cell.free).slice(0, count)
+    if (free.length < count) return null
+    // Starting where the user pointed is the request; only skipped cells make it non-contiguous.
+    const span = cells.indexOf(free[free.length - 1]!) - cells.indexOf(free[0]!) + 1
+    return { positions: free.map(cell => cell.position), scattered: span !== count }
+  }
+
+  let runStart = 0
+  let runLength = 0
+  for (let index = 0; index < candidates.length; index++) {
+    runLength = candidates[index]!.free ? runLength + 1 : 0
+    if (runLength === 1) runStart = index
+    if (runLength === count) {
+      return { positions: candidates.slice(runStart, runStart + count).map(cell => cell.position), scattered: false }
+    }
+  }
+  const free = candidates.filter(cell => cell.free).slice(0, count)
+  return free.length < count ? null : { positions: free.map(cell => cell.position), scattered: true }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Enforcement guards for ordinary inventory write boundaries
 // ---------------------------------------------------------------------------------------------

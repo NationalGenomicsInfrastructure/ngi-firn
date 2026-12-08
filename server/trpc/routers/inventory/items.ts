@@ -13,7 +13,7 @@
  * getItemProjectRefs - Fetch resolved project details
  *
  * ITEM MUTATIONS (firnUserProcedure):
- * createItem, registerExpectedItem, updateItem, moveItem, locateItem, placeItem, alterItem
+ * createItem, registerExpectedItem, createItemBatch, registerExpectedItemBatch, updateItem, moveItem, locateItem, placeItem, alterItem
  * addProjectRef, removeProjectRef
  *
  * ITEM MUTATIONS (adminProcedure):
@@ -24,7 +24,9 @@ import { z } from 'zod'
 import { createTRPCRouter, authedProcedure, firnUserProcedure, adminFirnUserProcedure } from '../../init'
 import {
   alterItemSchema,
+  createItemBatchSchema,
   createItemSchema,
+  registerExpectedItemBatchSchema,
   registerExpectedItemSchema,
   deleteItemSchema,
   itemMoveTargetsBatchSchema,
@@ -50,6 +52,12 @@ async function toDisplay(item: import('~~/types/inventory').InventoryItem): Prom
     throw new Error(`Failed to convert item "${item.slug}" for display.`)
   }
   return display
+}
+
+/* The batch variant of toDisplay: one conversion pass for every created item. */
+async function toDisplayMany(items: import('~~/types/inventory').InventoryItem[]): Promise<DisplayInventoryItem[]> {
+  const { ItemService } = await import('../../../crud/inventory/items.server')
+  return await ItemService.convertMultipleToDisplayItems(items)
 }
 
 export const itemsRouter = createTRPCRouter({
@@ -146,6 +154,23 @@ export const itemsRouter = createTRPCRouter({
       if (!ctx.firnUser) throw new Error('User context is required to register an item.')
       const { ItemService } = await import('../../../crud/inventory/items.server')
       return await toDisplay(await ItemService.registerExpectedItem(input, ctx.firnUser))
+    }),
+
+  createItemBatch: firnUserProcedure
+    .input(createItemBatchSchema)
+    .mutation(async ({ input, ctx }): Promise<{ items: DisplayInventoryItem[], scattered: boolean }> => {
+      if (!ctx.firnUser) throw new Error('User context is required to create items.')
+      const { ItemService } = await import('../../../crud/inventory/items.server')
+      const { items, scattered } = await ItemService.createItemBatch(input, ctx.firnUser)
+      return { items: await toDisplayMany(items), scattered }
+    }),
+
+  registerExpectedItemBatch: firnUserProcedure
+    .input(registerExpectedItemBatchSchema)
+    .mutation(async ({ input, ctx }): Promise<DisplayInventoryItem[]> => {
+      if (!ctx.firnUser) throw new Error('User context is required to register items.')
+      const { ItemService } = await import('../../../crud/inventory/items.server')
+      return await toDisplayMany(await ItemService.registerExpectedItemBatch(input, ctx.firnUser))
     }),
 
   updateItem: firnUserProcedure
