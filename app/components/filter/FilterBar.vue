@@ -7,8 +7,10 @@
  *
  * - `#primary`   Top row for a prominent search input. Takes precedence over `title`.
  * - `title`      Slim header row (icon, title, description) for form-style filters.
- * - `#actions`   Right-aligned content of the header row (counts, "Clear filters").
- * - default slot Filter controls, rendered in the tinted strip.
+ * - `#actions`   Right-aligned content of the header row (counts, "Clear filters", a mode switch).
+ * - `#body`      Optional white area between the header and the strip, for the main choice
+ *                (option cards, a sentence of inline selects).
+ * - default slot Filter controls, rendered in the tinted strip. Without content the strip is left out.
  */
 withDefaults(defineProps<{
   title?: string
@@ -62,8 +64,17 @@ withDefaults(defineProps<{
     </header>
 
     <div
-      class="bg-muted/40 px-5 py-4"
+      v-if="$slots.body"
+      class="px-5 py-4"
       :class="{ 'border-t border-base': $slots.primary }"
+    >
+      <slot name="body" />
+    </div>
+
+    <div
+      v-if="$slots.default"
+      class="bg-muted/40 px-5 py-4"
+      :class="{ 'border-t border-base': $slots.primary || $slots.body }"
     >
       <slot />
     </div>

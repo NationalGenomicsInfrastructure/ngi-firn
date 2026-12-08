@@ -488,6 +488,10 @@ Example sources that require this care:
 - `app/utils/inventory/room.ts` (`getRoomInfoFields`, `ROOM_TYPE_BADGE_STYLES`)
 - badge/card components that bind `:icon="field.icon"` or `:name="item.icon"`
 
+**Class strings in `.ts` files and UnoCSS**
+
+UnoCSS only scans `.vue` files for classes. A Tailwind-style class that appears only in a `.ts` string (for example a new constant in `app/utils/ui.ts` passed to `:una`) is not generated, and the element renders unstyled with no error. Put the class string in the `.vue` file that uses it, or add the exact classes to `uno.config.ts` `safelist`. Classes that are also used literally in a template appear to work, which hides the problem.
+
 **Dynamic badge colours and UnoCSS safelist**
 
 > ⚠️ `NBadge` applies its colour variant as a `badge="solid-<color>"` **HTML attribute** (plus a static `class="badge"`), **not** a class. UnoCSS therefore styles it through **attributify** as `[badge~="solid-<color>"]`. This means safelisting the class form `badge-solid-<color>` is a **no-op** — it generates `.badge-solid-<color>`, a selector that never matches the rendered element. The correct safelist entry is the attributify form `'[badge~="solid-<color>"]'`.

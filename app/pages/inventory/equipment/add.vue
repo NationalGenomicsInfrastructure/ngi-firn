@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { roomBySlugQuery } from '~/utils/queries/inventory/rooms'
+import { ROOM_CHOICE_OPTIONS, type RoomChoice } from '~/utils/inventory/location'
 
 definePageMeta({
   layout: 'private'
 })
 
 const selectedSlug = ref<string | null>(null)
+const roomChoice = ref<RoomChoice>('existing')
 
 const { state: roomState, asyncStatus: roomStatus } = useQueryColada(
   () => ({
@@ -44,24 +46,31 @@ const room = computed(() => roomState.value.status === 'success' ? roomState.val
       title="Add equipment to room"
     />
 
-    <NCard
-      card="soft-gray"
-      class="w-full my-auto"
-      :_card-content="{ class: 'p-1' }"
+    <FilterBar
+      title="Which room is the equipment in?"
+      description="Equipment always belongs to a room."
+      icon="i-lucide-map-pin"
     >
-      <div class="p-4 flex items-center gap-2 m-auto">
-        <h4 class="text-xs uppercase tracking-wide text-primary-700 dark:text-primary-300 font-medium">
-          Add equipment to
-        </h4>
-        <SelectRoom
-          v-model="selectedSlug"
+      <template #body>
+        <FormFieldOptionCards
+          v-model="roomChoice"
+          :options="ROOM_CHOICE_OPTIONS"
+          aria-label="Which room"
         />
-        <h4 class="text-xs uppercase tracking-wide text-primary-700 dark:text-primary-300 font-medium">
-          or
-        </h4>
-        <TaskPlanningLock
-          v-slot="{ locked }"
-        >
+      </template>
+
+      <div
+        v-if="roomChoice === 'existing'"
+        class="flex max-w-xl flex-col gap-1"
+      >
+        <FilterLabel>Room</FilterLabel>
+        <SelectRoom v-model="selectedSlug" />
+      </div>
+      <div
+        v-else
+        class="flex flex-wrap items-center gap-3"
+      >
+        <TaskPlanningLock v-slot="{ locked }">
           <NButton
             leading="i-lucide-building-2"
             btn="soft-primary hover:outline-primary"
@@ -72,8 +81,11 @@ const room = computed(() => roomState.value.status === 'success' ? roomState.val
             Create a new room
           </NButton>
         </TaskPlanningLock>
+        <p class="text-sm text-muted">
+          Register the room first, then come back to add the equipment to it.
+        </p>
       </div>
-    </NCard>
+    </FilterBar>
 
     <NAlert
       v-if="selectedSlug && isLoading"

@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { CreateItemFormValues, ItemParentKind } from '~~/schemas/inventory/items'
-import type { ItemPlacementCriteria } from '~/components/form/FormInventoryItemPlacementFinder.vue'
+import type { ItemPlacementCriteria } from '~/components/form/FormInventoryItemLocationBar.vue'
+import type { ItemLocationMode } from '~/utils/inventory/location'
 import { containerBySlugQuery } from '~/utils/queries/inventory/containers'
 import { equipmentBySlugQuery } from '~/utils/queries/inventory/equipment'
 
 definePageMeta({ layout: 'private' })
 
 /*
- * Two ways to pick the parent. "Find a location" asks what is to be stored first and lists the parents
- * that can take it; "Choose a location" is the plain list of all of them. The Contents pages of a
+ * Two ways to pick the parent. "Find a place for me" asks what is to be stored first and lists the parents
+ * that can take it; "I know the place" is the plain list of all of them. The Contents pages of a
  * container or equipment embed the item stepper directly and know their parent, so only this page asks.
  */
-type LocationMode = 'find' | 'choose'
-const locationMode = ref<LocationMode>('find')
+const locationMode = ref<ItemLocationMode>('find')
 const criteria = ref<ItemPlacementCriteria>({
   category: null,
   classification: undefined,
@@ -27,7 +27,7 @@ const foundTarget = ref<string | undefined>()
 const parentKind = ref<ItemParentKind>('equipment')
 const selectedSlug = ref<string | null>(null)
 
-function setLocationMode(mode: LocationMode) {
+function setLocationMode(mode: ItemLocationMode) {
   if (locationMode.value === mode) return
   locationMode.value = mode
   selectedSlug.value = null
@@ -56,12 +56,6 @@ const itemInitialCount = computed(() => locationMode.value === 'find' ? criteria
 // A changed answer starts the form over, so it never keeps values that no longer fit the location.
 const itemSectionKey = computed(() => JSON.stringify([parentKind.value, selectedSlug.value, itemInitialValues.value, itemInitialCount.value]))
 const hasSlug = computed(() => selectedSlug.value != null && selectedSlug.value.length > 0)
-
-function setParentKind(kind: ItemParentKind) {
-  if (parentKind.value === kind) return
-  parentKind.value = kind
-  selectedSlug.value = null
-}
 
 const { state: equipmentState, asyncStatus: equipmentStatus } = useQueryColada(() => ({
   ...equipmentBySlugQuery(selectedSlug.value ?? ''),
@@ -93,79 +87,14 @@ const parentNotFound = computed(() => hasSlug.value && !isLoading.value && !erro
     </div>
     <PageTitle title="Register item" />
 
-    <NCard
-      card="soft-gray"
-      class="w-full my-auto"
-      :_card-content="{ class: 'p-1' }"
-    >
-      <div class="p-4 space-y-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <h4 class="text-xs uppercase tracking-wide text-primary-700 dark:text-primary-300 font-medium">
-            Register item
-          </h4>
-          <div class="flex items-center gap-1">
-            <NButton
-              size="sm"
-              leading="i-lucide-search"
-              :btn="locationMode === 'find' ? 'soft-primary' : 'ghost-gray hover:outline-gray'"
-              label="Find a location"
-              @click="setLocationMode('find')"
-            />
-            <NButton
-              size="sm"
-              leading="i-lucide-map-pin"
-              :btn="locationMode === 'choose' ? 'soft-primary' : 'ghost-gray hover:outline-gray'"
-              label="Choose a location"
-              @click="setLocationMode('choose')"
-            />
-          </div>
-        </div>
-
-        <FormInventoryItemPlacementFinder
-          v-if="locationMode === 'find'"
-          v-model:criteria="criteria"
-          v-model:target="foundTarget"
-        />
-
-        <div
-          v-else
-          class="flex flex-wrap items-center gap-3"
-        >
-          <h4 class="text-xs uppercase tracking-wide text-primary-700 dark:text-primary-300 font-medium">
-            Register item in
-          </h4>
-          <div class="flex items-center gap-1">
-            <NButton
-              size="sm"
-              leading="i-lucide-refrigerator"
-              :btn="parentKind === 'equipment' ? 'soft-primary' : 'ghost-gray hover:outline-gray'"
-              label="Storage equipment"
-              @click="setParentKind('equipment')"
-            />
-            <NButton
-              size="sm"
-              leading="i-lucide-package"
-              :btn="parentKind === 'container' ? 'soft-primary' : 'ghost-gray hover:outline-gray'"
-              label="Container"
-              @click="setParentKind('container')"
-            />
-          </div>
-          <NSeparator
-            orientation="vertical"
-            icon
-            class="mx-0 mr-2 h-4"
-          />
-          <SelectEquipment
-            v-if="parentKind === 'equipment'"
-            v-model="selectedSlug"
-          />
-          <SelectContainer
-            v-else
-            v-model="selectedSlug"
-          />
-        </div>
-      </div>
-    </NCard>
+    <FormInventoryItemLocationBar
+      v-model:criteria="criteria"
+      v-model:target="foundTarget"
+      v-model:parent-kind="parentKind"
+      v-model:slug="selectedSlug"
+      :mode="locationMode"
+      @update:mode="setLocationMode"
+    />
 
     <NAlert
       v-if="hasSlug && isLoading"

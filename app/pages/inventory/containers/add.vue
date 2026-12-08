@@ -3,6 +3,7 @@ import { useQuery as useQueryColada } from '@pinia/colada'
 import type { ContainerParentKindType } from '~~/schemas/inventory/container'
 import { equipmentBySlugQuery } from '~/utils/queries/inventory/equipment'
 import { containerBySlugQuery } from '~/utils/queries/inventory/containers'
+import { CONTAINER_PARENT_OPTIONS } from '~/utils/inventory/location'
 
 definePageMeta({
   layout: 'private'
@@ -79,39 +80,22 @@ const parentNotFound = computed(() => hasSlug.value && !isLoading.value && !isEr
       title="Add container"
     />
 
-    <NCard
-      card="soft-gray"
-      class="w-full my-auto"
-      :_card-content="{ class: 'p-1' }"
+    <FilterBar
+      title="Where does the container go?"
+      description="Into a piece of storage equipment, or nested in another container."
+      icon="i-lucide-map-pin"
     >
-      <div class="p-4 flex flex-wrap items-center gap-3 m-auto">
-        <h4 class="text-xs uppercase tracking-wide text-primary-700 dark:text-primary-300 font-medium">
-          Add container to
-        </h4>
-
-        <div class="flex items-center gap-1">
-          <NButton
-            size="sm"
-            leading="i-lucide-refrigerator"
-            :btn="parentKind === 'equipment' ? 'soft-primary' : 'ghost-gray hover:outline-gray'"
-            label="Storage equipment"
-            @click="setParentKind('equipment')"
-          />
-          <NButton
-            size="sm"
-            leading="i-lucide-package"
-            :btn="parentKind === 'container' ? 'soft-primary' : 'ghost-gray hover:outline-gray'"
-            label="Another container"
-            @click="setParentKind('container')"
-          />
-        </div>
-
-        <NSeparator
-          orientation="vertical"
-          icon
-          class="mx-0 mr-2 h-4"
+      <template #body>
+        <FormFieldOptionCards
+          :model-value="parentKind"
+          :options="CONTAINER_PARENT_OPTIONS"
+          aria-label="Kind of parent"
+          @update:model-value="setParentKind"
         />
+      </template>
 
+      <div class="flex max-w-xl flex-col gap-1">
+        <FilterLabel>{{ parentKind === 'equipment' ? 'Storage equipment' : 'Container' }}</FilterLabel>
         <SelectEquipment
           v-if="parentKind === 'equipment'"
           v-model="selectedSlug"
@@ -121,7 +105,7 @@ const parentNotFound = computed(() => hasSlug.value && !isLoading.value && !isEr
           v-model="selectedSlug"
         />
       </div>
-    </NCard>
+    </FilterBar>
 
     <NAlert
       v-if="hasSlug && isLoading"

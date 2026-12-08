@@ -49,6 +49,9 @@ One raised surface with the accent edge and a focus ring around the whole surfac
 </FilterBar>
 ```
 
+- Form-style with a main choice: `#body` is a white area between the header and the tinted strip. Use it for the choice that shapes the rest of the form, and put the fields that follow in the strip. Without default-slot content the strip is left out.
+  - Option cards (`FormFieldOptionCards`) in `#body` for a choice that needs explaining, e.g. the container and equipment add pages (`CONTAINER_PARENT_OPTIONS`, `ROOM_CHOICE_OPTIONS` in `app/utils/inventory/location.ts`).
+  - A sentence of inline pills in `#body` for criteria the user knows before the place, e.g. `FormInventoryItemLocationBar` ("I want to store [3] of type [Plate] at [−80 °C]"). The pill classes are a constant inside that component; a mode switch goes in `#actions` as a `FormFieldSegmentedControl`.
 - Toggle chips: `size="xs"`, `class="rounded-full"`, `btn="solid-primary"` when active and `btn="outline-gray"` otherwise, plus `:aria-pressed`.
 - Form fields: `NFormField` with `:una="{ formLabel: UI_LABEL_STYLE }"`.
 - The submit button of a form is `btn="solid-primary"`; "clear" actions are `btn="link-primary"`.
@@ -70,6 +73,7 @@ One raised surface with the accent edge and a focus ring around the whole surfac
 ```
 
 - **Do** use `CardAccent` for a card without header. **Don't** put `border-l-8` on a bare `NCard`: Una removes the content's top padding when it expects a header, so the content sticks to the top edge.
+- **Do** write the classes of a new look inside a `.vue` file (template or `<script setup>`). UnoCSS only scans `.vue` files: classes that exist only in a `.ts` string, such as a new constant in `app/utils/ui.ts`, are never generated unless they are in the `safelist`, and the control silently renders unstyled.
 - **Do** keep dynamic colour classes out of the markup. Variants built from variables (`bg-${color}-100`) are not found by UnoCSS; use fixed classes or add them to the `safelist` in `uno.config.ts`.
 - **Don't** wrap the filter bar in another card or give it its own background.
 - **Don't** use `NSeparator` with a label for headings; use `PageSectionHeading`.
