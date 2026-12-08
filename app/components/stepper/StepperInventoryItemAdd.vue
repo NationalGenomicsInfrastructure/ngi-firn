@@ -2,6 +2,7 @@
 import type { DisplayInventoryItem, GridPosition } from '~~/types/inventory'
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { toTypedSchema } from '@vee-validate/zod'
+import { z } from 'zod'
 import {
   createItemSchema,
   type CreateItemFormValues,
@@ -87,7 +88,18 @@ const { mutateAsync: registerExpectedItemBatchAsync, isLoading: isRegisteringIte
 const isCreatingBatch = computed(() => isCreatingItemBatch.value || isRegisteringItemBatch.value)
 const notReceived = ref(false)
 const { isPlanning, planNewObject, isAddingObject } = usePlanningSession()
-const itemFormSchema = toTypedSchema(createItemSchema.omit({ parentSlug: true, parentKind: true, position: true, projectIds: true }))
+// A batch names its items per row (generated or scanned), so the prefix is only required for one item.
+const itemFormSchema = toTypedSchema(
+  createItemSchema
+    .omit({ parentSlug: true, parentKind: true, position: true, projectIds: true })
+    .extend({ name: z.string() })
+    .superRefine((value, ctx) => {
+      if (!isBatch.value && !value.name.trim()) {
+        ctx.addIssue({ code: 'custom', path: ['name'], message: 'Item name is required' })
+      }
+    })
+)
+const { showWarning } = useFirnToast()
 
 const defaultInitialValues: CreateItemFormValues = {
   category: 'cryovial',
@@ -179,7 +191,8 @@ const showCustomTemperature = computed(() => temperatureCategoryValue.value === 
 
 // Batch registration: N items share one definition; their names and barcodes are listed per row.
 const MAX_BATCH_COUNT = 100
-type BatchRow = { name: string, barcode: string }
+/* `scanned` rows hold a label read from the item itself; scanning fills the next row that is not. */
+type BatchRow = { name: string, barcode: string, scanned: boolean }
 
 const count = ref(1)
 const numbering = ref<BatchNumbering>('number')
@@ -211,13 +224,45 @@ watch(maxCount, (max) => {
   if (count.value > max) count.value = max
 })
 
-// Changing the prefix, numbering, start or count proposes the names anew, dropping manual edits.
-watch([() => values.name, numbering, startAt, batchCount], () => {
+function proposedNames(count: number): string[] {
+  return generateBatchNames({ prefix: values.name ?? '', numbering: numbering.value, start: startAt.value, count })
+}
+
+// Changing the prefix, numbering or start proposes every name anew, dropping manual edits and scans.
+watch([() => values.name, numbering, startAt], () => {
   batchRows.value = isBatch.value
-    ? generateBatchNames({ prefix: values.name ?? '', numbering: numbering.value, start: startAt.value, count: batchCount.value })
-        .map(name => ({ name, barcode: '' }))
+    ? proposedNames(batchCount.value).map(name => ({ name, barcode: '', scanned: false }))
     : []
 }, { immediate: true })
+
+// Changing the count keeps what was edited or scanned and only adds or drops rows at the end.
+watch(batchCount, (total) => {
+  if (!isBatch.value) {
+    batchRows.value = []
+    return
+  }
+  const names = proposedNames(total)
+  batchRows.value = Array.from({ length: total }, (_, index) =>
+    batchRows.value[index] ?? { name: names[index] ?? '', barcode: '', scanned: false })
+})
+
+const scannedCount = computed(() => batchRows.value.filter(row => row.scanned).length)
+
+/* A scanned label becomes the next free row's name and barcode; `raw` keeps its case, e.g. P12345P1. */
+function onBatchScanned(code: string, raw: string) {
+  if (batchRows.value.some(row => normalizeBarcode(rowBarcode(row)) === code)) {
+    showWarning(`"${raw}" is already in the list.`, 'Label already scanned')
+    return
+  }
+  const row = batchRows.value.find(candidate => !candidate.scanned)
+  if (!row) {
+    showWarning(`All ${batchRows.value.length} rows are filled. Raise the number of items on the first step to scan more.`, 'List is full')
+    return
+  }
+  row.name = raw
+  row.barcode = raw
+  row.scanned = true
+}
 
 function rowBarcode(row: BatchRow): string {
   return useNameAsBarcode.value ? row.name : row.barcode
@@ -553,8 +598,25 @@ async function onValidatingSubmit() {
                 </NFormField>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <NFormField
+                  name="name"
+                  :label="isBatch ? 'Name prefix' : 'Name'"
+                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
+                >
+                  <NInput :placeholder="isBatch ? 'e.g. P12345P (optional when scanning)' : 'e.g. Sample batch 42'" />
+                </NFormField>
+                <NFormField
+                  name="label"
+                  label="Additional label"
+                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE, formDescription: 'text-muted' }"
+                >
+                  <NInput placeholder="Optional" />
+                </NFormField>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <NFormGroup
                   label="Barcode"
+                  description="Automatically generate or scan existing"
                   :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE }"
                 >
                   <NSelect
@@ -565,8 +627,6 @@ async function onValidatingSubmit() {
                     @update:model-value="onBarcodeModeUpdate"
                   />
                 </NFormGroup>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <NFormGroup
                   label="Number of items"
                   :description="countDescription"
@@ -582,9 +642,16 @@ async function onValidatingSubmit() {
                     @update:model-value="onCountUpdate"
                   />
                 </NFormGroup>
-                <template v-if="isBatch">
+              </div>
+              <template v-if="isBatch">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <NSeparator
+                    class="col-span-1 sm:col-span-2"
+                    label="Batch configuration"
+                  />
                   <NFormGroup
-                    label="Numbering"
+                    label="Batch increment scheme"
+                    description="Select the batch numbering pattern"
                     :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE }"
                   >
                     <NSelect
@@ -595,7 +662,7 @@ async function onValidatingSubmit() {
                     />
                   </NFormGroup>
                   <NFormGroup
-                    label="Start at"
+                    label="Choose the offset to start from"
                     :description="`First name: ${firstBatchName}`"
                     :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE, formGroupDescription: 'text-muted' }"
                   >
@@ -607,24 +674,8 @@ async function onValidatingSubmit() {
                       @update:model-value="onStartAtUpdate"
                     />
                   </NFormGroup>
-                </template>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <NFormField
-                  name="name"
-                  :label="isBatch ? 'Name prefix' : 'Name'"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-                >
-                  <NInput :placeholder="isBatch ? 'e.g. P12345P' : 'e.g. Sample batch 42'" />
-                </NFormField>
-                <NFormField
-                  name="label"
-                  label="Additional label"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE, formDescription: 'text-muted' }"
-                >
-                  <NInput placeholder="Optional" />
-                </NFormField>
-              </div>
+                </div>
+              </template>
               <NFormField
                 name="description"
                 label="Description"
@@ -633,7 +684,7 @@ async function onValidatingSubmit() {
                 <NInput
                   type="textarea"
                   :rows="3"
-                  placeholder="Optional notes"
+                  placeholder="Optional metadata describing the item."
                 />
               </NFormField>
             </NCard>
@@ -764,13 +815,13 @@ async function onValidatingSubmit() {
               </div>
               <NFormField
                 name="notes"
-                label="Notes"
+                label="Notes for the action log entry"
                 :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
               >
                 <NInput
                   type="textarea"
                   :rows="3"
-                  placeholder="Optional notes"
+                  placeholder="Optional notes for the action log."
                 />
               </NFormField>
             </NCard>
@@ -845,38 +896,63 @@ async function onValidatingSubmit() {
           >
             <NCard
               title="Names and barcodes"
-              description="Edit any name and scan or type a barcode per item. A blank barcode is generated on registration. Changing the prefix, numbering, start or count on the first step proposes the names again."
+              description="Scan each label, or edit the names by hand. A scanned label fills the next free row as both name and barcode. A blank barcode is generated on registration. Changing the prefix, numbering or start on the first step proposes the names again."
               card="outline-gray"
               :una="{ cardContent: 'space-y-3', cardDescription: 'text-muted' }"
             >
+              <BarcodeInventoryScanner
+                continuous
+                clear-on-scan
+                placeholder="Scan the next label"
+                @scanned="onBatchScanned"
+              />
+              <p class="text-sm text-muted">
+                {{ scannedCount }} of {{ batchRows.length }} scanned
+              </p>
               <NCheckbox
                 label="Use the name as barcode"
                 :model-value="useNameAsBarcode"
                 @update:model-value="(value: boolean | 'indeterminate') => useNameAsBarcode = value === true"
               />
-              <div
-                v-for="(row, index) in batchRows"
-                :key="index"
-                class="grid grid-cols-[2rem_1fr_1fr] items-center gap-2"
-              >
-                <span class="text-sm text-muted">{{ index + 1 }}</span>
-                <NInput
-                  :model-value="row.name"
-                  placeholder="Name"
-                  @update:model-value="(value: unknown) => row.name = String(value ?? '')"
-                />
-                <NInput
-                  :model-value="rowBarcode(row)"
-                  :disabled="useNameAsBarcode"
-                  placeholder="Generated"
-                  @update:model-value="(value: unknown) => row.barcode = String(value ?? '')"
-                />
-                <p
-                  v-if="isDuplicateBarcode(row)"
-                  class="col-start-3 text-xs text-error"
-                >
-                  This barcode is used more than once.
+              <div class="grid grid-cols-[2rem_1fr_1fr] items-center gap-2">
+                <span />
+                <p :class="EQUIPMENT_FORM_LABEL_STYLE">
+                  Name
                 </p>
+                <p :class="EQUIPMENT_FORM_LABEL_STYLE">
+                  Barcode
+                </p>
+                <template
+                  v-for="(row, index) in batchRows"
+                  :key="index"
+                >
+                  <NIcon
+                    v-if="row.scanned"
+                    name="i-lucide-check"
+                    class="text-primary-500"
+                  />
+                  <span
+                    v-else
+                    class="text-sm text-muted"
+                  >{{ index + 1 }}</span>
+                  <NInput
+                    :model-value="row.name"
+                    placeholder="Name"
+                    @update:model-value="(value: unknown) => row.name = String(value ?? '')"
+                  />
+                  <NInput
+                    :model-value="rowBarcode(row)"
+                    :disabled="useNameAsBarcode"
+                    placeholder="Generated"
+                    @update:model-value="(value: unknown) => row.barcode = String(value ?? '')"
+                  />
+                  <p
+                    v-if="isDuplicateBarcode(row)"
+                    class="col-start-3 text-xs text-error"
+                  >
+                    This barcode is used more than once.
+                  </p>
+                </template>
               </div>
               <p
                 v-if="namesStepError"

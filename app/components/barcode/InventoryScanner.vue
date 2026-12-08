@@ -39,7 +39,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  'scanned': [value: string]
+  /* `value` is normalized for comparison; `raw` keeps the label as read, e.g. for use as a name. */
+  'scanned': [value: string, raw: string]
   'cleared': [boolean]
 }>()
 
@@ -71,8 +72,8 @@ function clearDebounce() {
 }
 
 /* Emit a capture, then empty the field when the caller collects many codes in a row. */
-function capture(code: string) {
-  emit('scanned', code)
+function capture(code: string, raw: string = code) {
+  emit('scanned', code, raw)
   if (props.clearOnScan) {
     localValue.value = ''
     emit('update:modelValue', '')
@@ -138,21 +139,21 @@ function onInput(value: string | undefined) {
       debounceTimer = setTimeout(() => {
         const trimmed = normalizeBarcode(localValue.value)
         // An Enter from the scanner may already have captured and emptied the field.
-        if (trimmed && isBurst(localValue.value)) capture(trimmed)
+        if (trimmed && isBurst(localValue.value)) capture(trimmed, localValue.value.trim())
       }, BURST_SETTLE_MS)
     }
     return
   }
   debounceTimer = setTimeout(() => {
     const trimmed = normalizeBarcode(next)
-    if (trimmed) capture(trimmed)
+    if (trimmed) capture(trimmed, next.trim())
   }, 300)
 }
 
 function onSubmit() {
   clearDebounce()
   const trimmed = normalizeBarcode(localValue.value)
-  if (trimmed) capture(trimmed)
+  if (trimmed) capture(trimmed, localValue.value.trim())
 }
 
 function clearValue() {
@@ -201,13 +202,13 @@ function onDetect(codes: DetectedCode[]) {
     const recentlySeen = lastCapture?.code === code && now - lastCapture.at < CONTINUOUS_COOLDOWN_MS
     // Sliding window: a label kept in view keeps extending its own cooldown.
     lastCapture = { code, at: now }
-    if (!recentlySeen) capture(code)
+    if (!recentlySeen) capture(code, detection.code.trim())
     return
   }
 
   localValue.value = code
   emit('update:modelValue', code)
-  emit('scanned', code)
+  emit('scanned', code, detection.code.trim())
   // Stop the camera once a code is captured; the user confirms with Next.
   enableCamera.value = false
 }
