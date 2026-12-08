@@ -9,7 +9,7 @@ import {
   assertCanReleaseResponsibility,
   assertTaskCanBeCancelled,
   assertTaskCanBeDeleted,
-  assertTaskCanBePublished,
+  assertTaskCanBeFinalized,
   taskActionsFor
 } from '../../server/auth/taskPolicy'
 import { ForbiddenError } from '../../server/auth/errors'
@@ -25,13 +25,13 @@ function task(status: TaskStatus) {
   } as unknown as TaskDocument
 }
 
-describe('assertTaskCanBePublished', () => {
+describe('assertTaskCanBeFinalized', () => {
   it('allows a draft', () => {
-    expect(() => assertTaskCanBePublished(task('draft'))).not.toThrow()
+    expect(() => assertTaskCanBeFinalized(task('draft'))).not.toThrow()
   })
 
   it.each(['open', 'completed', 'cancelled'] as const)('refuses a task that is %s', (status) => {
-    expect(() => assertTaskCanBePublished(task(status))).toThrow(ForbiddenError)
+    expect(() => assertTaskCanBeFinalized(task(status))).toThrow(ForbiddenError)
   })
 })
 
@@ -96,7 +96,7 @@ describe('taskActionsFor', () => {
   const offered = (task: TaskDocument, actor: FirnUser) => Object.keys(taskActionsFor(task, actor, [])).sort()
 
   it('offers the owner of a draft everything but claiming and releasing', () => {
-    expect(offered(shared({ status: 'draft' }), owner)).toEqual(['activate', 'cancel', 'delete', 'edit', 'planSteps', 'publish', 'setSharing'])
+    expect(offered(shared({ status: 'draft' }), owner)).toEqual(['activate', 'cancel', 'delete', 'edit', 'finalize', 'planSteps', 'setSharing'])
   })
 
   it('offers the owner of an open task cancelling, but no deleting', () => {

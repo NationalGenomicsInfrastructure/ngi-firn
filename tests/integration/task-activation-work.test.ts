@@ -67,7 +67,7 @@ async function makeTask(title: string, payloads: StepPayloadInput[], options: { 
 }
 
 async function activateAll(task: { slug: string, ids: string[] }, actor: FirnUser) {
-  await TaskService.publishTask(owner, task.slug)
+  await TaskService.finalizeTask(owner, task.slug)
   return TaskActivationService.activateSteps(actor, task.slug, { stepIds: task.ids, operationId: opId() })
 }
 
@@ -117,12 +117,12 @@ afterAll(async () => {
 describe('the activate action', () => {
   it('is offered to those who may carry the task out, blocked while it is a draft', async () => {
     const task = await makeTask('WORKTEST activate', [note('Label')])
-    expect((await taskActions(task.slug, owner)).activate?.blockedReason).toBe('Publish the task first.')
+    expect((await taskActions(task.slug, owner)).activate?.blockedReason).toBe('Finalize the task first.')
     expect((await taskActions(task.slug, viewer)).activate).toBeUndefined()
     await expect(TaskActivationService.activateSteps(owner, task.slug, { stepIds: task.ids, operationId: opId() }))
       .rejects.toThrow('Only an open task can be activated.')
 
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     expect((await taskActions(task.slug, responsible)).activate).toEqual({ blockedReason: null })
     await TaskService.cancelTask(owner, task.slug)
     expect((await taskActions(task.slug, owner)).activate).toBeUndefined()
@@ -222,7 +222,7 @@ describe('held steps', () => {
     const task = await makeTask('WORKTEST location', [
       { kind: 'inventory', action: 'consign', target: { kind: 'item', slug: vial.slug }, notes: 'To A. Doe' }
     ])
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     const activation = await TaskActivationService.activateSteps(owner, task.slug, { stepIds: task.ids, operationId: opId() })
     const [send, receipt] = activation.steps
     expect(receipt!.followUpOf).toBe(send!.stepId)

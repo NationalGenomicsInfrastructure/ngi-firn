@@ -122,7 +122,7 @@ export const taskActivationInclusionSchema = z.enum(['selected', 'prerequisite',
  * `edit` covers the task's own details (title, description, importance, due date) and its project
  * links: both are owner-only bookkeeping that never touches the inventory, so they share one rule.
  */
-export const taskActionSchema = z.enum(['edit', 'setSharing', 'planSteps', 'publish', 'activate', 'claim', 'releaseResponsibility', 'cancel', 'delete'])
+export const taskActionSchema = z.enum(['edit', 'setSharing', 'planSteps', 'finalize', 'activate', 'claim', 'releaseResponsibility', 'cancel', 'delete'])
 
 /* What a user can do with an activation, as offered in DisplayTaskActivation.actions. */
 export const taskActivationActionSchema = z.enum(['record', 'handover', 'cancel', 'reconcile'])

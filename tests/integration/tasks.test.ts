@@ -218,9 +218,9 @@ describe('Access control and sharing', () => {
 })
 
 describe('Pool and claiming', () => {
-  it('publishes a public task into the pool and claims it atomically under concurrency', async () => {
+  it('finalizes a public task into the pool and claims it atomically under concurrency', async () => {
     const task = await makeTask(owner, { title: 'BCTEST Pool task', visibility: 'public' })
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
 
     const pool = await TaskService.listPool(stranger)
     expect(pool.tasks.some(t => t.slug === task.slug)).toBe(true)
@@ -243,7 +243,7 @@ describe('Pool and claiming', () => {
 
   it('refuses to claim a private task', async () => {
     const task = await makeTask(owner, { title: 'BCTEST Private unclaimable' })
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     await expect(TaskService.claimTask(colleagueA, task.slug))
       .rejects.toBeInstanceOf(ForbiddenError)
   })
@@ -269,7 +269,7 @@ describe('Membership rules', () => {
       visibility: 'public',
       viewerFirnIds: [colleagueA.firnId, colleagueB.firnId]
     })
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
 
     const claimed = await TaskService.claimTask(colleagueA, task.slug)
 
@@ -279,7 +279,7 @@ describe('Membership rules', () => {
 
   it('tells each user which actions the task offers them', async () => {
     const task = await makeTask(owner, { title: 'BCTEST Members actions', visibility: 'public' })
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
 
     const forOwner = await TaskService.getDisplayTask(owner, task.slug)
     const forStranger = await TaskService.getDisplayTask(stranger, task.slug)
@@ -290,21 +290,21 @@ describe('Membership rules', () => {
 })
 
 describe('Lifecycle rules', () => {
-  it('publishes a draft once and treats a repeat as harmless', async () => {
-    const task = await makeTask(owner, { title: 'BCTEST Lifecycle publish' })
+  it('finalizes a draft once and treats a repeat as harmless', async () => {
+    const task = await makeTask(owner, { title: 'BCTEST Lifecycle finalize' })
 
-    const published = await TaskService.publishTask(owner, task.slug)
-    const repeated = await TaskService.publishTask(owner, task.slug)
+    const finalized = await TaskService.finalizeTask(owner, task.slug)
+    const repeated = await TaskService.finalizeTask(owner, task.slug)
 
-    expect(published.status).toBe('open')
-    expect(repeated.editVersion).toBe(published.editVersion)
+    expect(finalized.status).toBe('open')
+    expect(repeated.editVersion).toBe(finalized.editVersion)
   })
 
-  it('refuses to publish a cancelled task', async () => {
-    const task = await makeTask(owner, { title: 'BCTEST Lifecycle publish cancelled' })
+  it('refuses to finalize a cancelled task', async () => {
+    const task = await makeTask(owner, { title: 'BCTEST Lifecycle finalize cancelled' })
     await TaskService.cancelTask(owner, task.slug)
 
-    await expect(TaskService.publishTask(owner, task.slug)).rejects.toThrow(/cancelled task cannot be published/i)
+    await expect(TaskService.finalizeTask(owner, task.slug)).rejects.toThrow(/cancelled task cannot be finalized/i)
   })
 
   it('treats a repeated cancel as harmless', async () => {
@@ -320,7 +320,7 @@ describe('Lifecycle rules', () => {
   it('cancels the open steps together with the task', async () => {
     const task = await makeTask(owner, { title: 'BCTEST Lifecycle cancel steps' })
     await addSteps(owner, task.slug, [{ payload: textStep('one') }, { payload: textStep('two') }])
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
 
     await TaskService.cancelTask(owner, task.slug)
 
@@ -345,7 +345,7 @@ describe('Lifecycle rules', () => {
       title: 'BCTEST Lifecycle release open',
       responsibleFirnIds: [colleagueA.firnId]
     })
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
 
     const released = await TaskService.releaseResponsibility(colleagueA, task.slug)
 

@@ -4,7 +4,7 @@ import {
   cancelTask,
   claimTask,
   deleteTask,
-  publishTask,
+  finalizeTask,
   releaseTaskResponsibility
 } from '~/utils/mutations/tasks/tasks'
 
@@ -24,7 +24,7 @@ const blockedReasons = computed(() =>
   [...new Set(Object.values(actions.value).flatMap(action => action.blockedReason ?? []))]
 )
 
-const { mutateAsync: publishAsync, isLoading: isPublishing } = publishTask()
+const { mutateAsync: finalizeAsync, isLoading: isFinalizing } = finalizeTask()
 const { mutateAsync: claimAsync, isLoading: isClaiming } = claimTask()
 const { mutateAsync: releaseAsync, isLoading: isReleasing } = releaseTaskResponsibility()
 const { mutateAsync: cancelAsync, isLoading: isCancelling } = cancelTask()
@@ -57,14 +57,14 @@ async function remove() {
     label="Task actions"
   >
     <NButton
-      v-if="actions.publish"
+      v-if="actions.finalize"
       size="sm"
       btn="solid-primary"
       leading="i-lucide-send"
-      label="Publish"
-      :loading="isPublishing"
-      :disabled="isPublishing"
-      @click="run(() => publishAsync(input))"
+      label="Finalize"
+      :loading="isFinalizing"
+      :disabled="isFinalizing"
+      @click="run(() => finalizeAsync(input))"
     />
     <DialogTaskActivate
       v-if="actions.activate"

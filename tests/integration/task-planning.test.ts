@@ -196,7 +196,7 @@ describe('Consignment steps', () => {
     expect(receipt!.payload.kind === 'text' && receipt!.payload.title).toContain('PLANTEST Customer Vial')
     expect(receipt!.dependsOn).toEqual([send!.stepId])
 
-    await TaskService.publishTask(owner, slug)
+    await TaskService.finalizeTask(owner, slug)
     const activation = await activate(slug, [send!.stepId])
     expect(activation.steps.map(step => step.stepId).sort()).toEqual(steps.map(step => step.stepId).sort())
 
@@ -218,7 +218,7 @@ describe('Status check at activation', () => {
   it('places an expected object through a task', async () => {
     const vial = await expectVial('PLANTEST Incoming Vial')
     const { slug, steps } = await makeTask('PLANTEST place', [place(vial)])
-    await TaskService.publishTask(owner, slug)
+    await TaskService.finalizeTask(owner, slug)
     const activation = await activate(slug, [steps[0]!.stepId])
     await TaskExecutionService.confirmStep(owner, slug, {
       activationId: activation.activationId, stepId: steps[0]!.stepId, operationId: opId(), source: 'scanner'
@@ -232,7 +232,7 @@ describe('Status check at activation', () => {
   it('refuses work the inventory would reject', async () => {
     const vial = await makeVial('PLANTEST Gone Vial')
     const { slug, steps } = await makeTask('PLANTEST refused', [onItem('checkout', vial)])
-    await TaskService.publishTask(owner, slug)
+    await TaskService.finalizeTask(owner, slug)
     await ItemService.alterItem({ itemSlug: [vial.slug], performedAction: 'post_missing' }, owner)
 
     await expect(activate(slug, [steps[0]!.stepId])).rejects.toThrow('would be lost')
@@ -242,7 +242,7 @@ describe('Status check at activation', () => {
     const vial = await makeVial('PLANTEST Round Trip Vial')
     const back = { ...onItem('return', vial), expectedStatus: 'in_use' } as StepPayloadInput
     const { slug, steps } = await makeTask('PLANTEST round trip', [onItem('checkout', vial), back])
-    await TaskService.publishTask(owner, slug)
+    await TaskService.finalizeTask(owner, slug)
 
     const activation = await activate(slug, steps.map(step => step.stepId))
     expect(activation.state).toBe('active')

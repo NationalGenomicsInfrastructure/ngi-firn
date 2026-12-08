@@ -45,7 +45,7 @@ import {
   assertCanReadTask,
   assertCanReleaseResponsibility,
   assertTaskCanBeCancelled,
-  assertTaskCanBePublished,
+  assertTaskCanBeFinalized,
   canExecuteTask,
   executorsLosingTheirRight,
   isTaskClaimed,
@@ -318,12 +318,12 @@ export const TaskService = {
     return TaskService.writeWithCas(task, updated)
   },
 
-  /* Publish a draft task so colleagues can see and (if public and unassigned) claim it. */
-  async publishTask(actor: FirnUser, slug: string): Promise<TaskDocument> {
+  /* Finalize a draft task so colleagues can see and (if public and unassigned) claim it. */
+  async finalizeTask(actor: FirnUser, slug: string): Promise<TaskDocument> {
     const task = await TaskService.requireReadableTask(actor, slug)
     assertCanManageTask(task, actor)
     if (task.status === 'open') return task
-    assertTaskCanBePublished(task)
+    assertTaskCanBeFinalized(task)
     const updated: TaskDocument = {
       ...task,
       status: 'open',

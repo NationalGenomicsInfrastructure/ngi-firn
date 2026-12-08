@@ -8,9 +8,9 @@ Planning the steps of a task moves nothing in the inventory yet. Somebody else m
 
 ## Task lifecycle
 
-When you create a task, it is a `draft` by default. You can add steps to it now or later, until it is complete. Then you can publish the task, which means others can potentially see and claim the  `open` task for execution.
+When you create a task, it is a `draft` by default. You can add steps to it now or later, until it is complete. Then you can finalize the task, which means others can potentially see and claim the  `open` task for execution.
 
-As soon as a task shall be executed in the near future, it must be activated by a responsible person. Draft tasks cannot be activated yet, so it is important to publish them first. Through activation, actual reservations are made in the inventory and work can begin. After activation, every step can be `completed` or `skipped` individually, with the technical statuses `held` and `needs_reconciliation`. The former is relevant if the step depends on a prior step not yet executed and the latter if the de facto state in the freezer does not correspond to the logged state of the database.
+As soon as a task shall be executed in the near future, it must be activated by a responsible person. Draft tasks cannot be activated yet, so it is important to finalize them first. Through activation, actual reservations are made in the inventory and work can begin. After activation, every step can be `completed` or `skipped` individually, with the technical statuses `held` and `needs_reconciliation`. The former is relevant if the step depends on a prior step not yet executed and the latter if the de facto state in the freezer does not correspond to the logged state of the database.
 
 An activation can also be cancelled, in which case its unperformed steps return to `planned` and the task stays `open`, unless the owner cancels the task as well.
 
@@ -31,7 +31,7 @@ A task is not kept forever: items and containers carry their own action log, whi
 ### Task lifecycle in detail
 
 ```text
-             publish                 (all work done)
+            finalize                 (all work done)
   draft ───────────────> open ─────────────────────> completed
     │                      │
     │ cancel               │ cancel
@@ -159,7 +159,7 @@ Each person has at most one of these. The owner is never also listed as responsi
 | Add, edit, remove and reorder steps | Yes | No | No | No |
 | Change visibility, responsible users and viewers | Yes | No | No | No |
 | Transfer ownership | Yes | No | No | No |
-| Publish, cancel or delete the task | Yes | No | No | No |
+| Finalize, cancel or delete the task | Yes | No | No | No |
 
 The conditions in the lifecycle sections apply on top of this table.
 
@@ -182,7 +182,7 @@ No administrator override exists for tasks. Only the owner can manage a task or 
 
 1. You create a task. It is a private draft unless you choose otherwise, and you are its owner.
 2. You add the steps. On the task page, the toolbar adds to-dos (for example to label a new box), and each planned step can be edited, moved up or down, and removed there.
-3. You publish the task, which makes it `open`.
+3. You finalize the task, which makes it `open`.
 4. Before going to the freezer, you activate the steps. Firn reserves the tubes and the destination cells, and you become the executor of this activation.
 5. You do the physical work.
 6. Back at a computer, you record the outcome, all at once or bit by bit, marking each step done or skipped. For work done from a paper list, the recording can be marked `paper` and carry the earlier time at which the work happened. The activation is finished once no step is left unresolved.

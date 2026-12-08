@@ -169,7 +169,7 @@ export const transferTaskOwnership = defineMutation(() => {
  * Cancelling also cancels the task's open steps on the server, so its checklist is refreshed too.
  */
 function defineTaskTransition(
-  procedure: 'publish' | 'cancel' | 'claim' | 'releaseResponsibility',
+  procedure: 'finalize' | 'cancel' | 'claim' | 'releaseResponsibility',
   messages: { success: (task: DisplayTask) => string, successTitle: string, errorTitle: string },
   refreshSteps = false
 ) {
@@ -194,15 +194,15 @@ function defineTaskTransition(
   })
 }
 
-const usePublishTask = defineTaskTransition('publish', {
-  success: task => `Task "${task.title}" has been published.`,
-  successTitle: 'Task published',
-  errorTitle: 'Task could not be published'
+const useFinalizeTask = defineTaskTransition('finalize', {
+  success: task => `Task "${task.title}" has been finalized.`,
+  successTitle: 'Task finalized',
+  errorTitle: 'Task could not be finalized'
 })
 
-export const publishTask = defineMutation(() => {
-  const { mutate, ...mutation } = usePublishTask()
-  return { publishTask: mutate, ...mutation }
+export const finalizeTask = defineMutation(() => {
+  const { mutate, ...mutation } = useFinalizeTask()
+  return { finalizeTask: mutate, ...mutation }
 })
 
 /*

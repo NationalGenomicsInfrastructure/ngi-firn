@@ -97,8 +97,8 @@ interface ActiveTask {
 }
 
 /*
- * Create an owner-owned task with the given step payloads, publish it and activate every step
- * (owner is the executor). `configure` runs between adding steps and publishing, e.g. to set
+ * Create an owner-owned task with the given step payloads, finalize it and activate every step
+ * (owner is the executor). `configure` runs between adding steps and finalizing, e.g. to set
  * dependencies or sharing.
  */
 async function makeActiveTask(
@@ -115,7 +115,7 @@ async function makeActiveTask(
 
   if (configure) await configure(task.slug, steps)
 
-  await TaskService.publishTask(owner, task.slug)
+  await TaskService.finalizeTask(owner, task.slug)
   const activation = await TaskActivationService.activateSteps(owner, task.slug, {
     stepIds: steps.map(s => s.stepId),
     operationId: opId('act')
@@ -770,7 +770,7 @@ describe('activation state follows the step documents', () => {
       { payload: checkoutStep(first) }, { payload: checkoutStep(second) }
     ])
     for (const step of steps) createdIds.push(step._id)
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
 
     // Fail the write that marks the second step held, after the first one succeeded.
     const original = couchDB.updateDocument.bind(couchDB)
@@ -876,7 +876,7 @@ describe('Task authorization', () => {
     createdTaskIds.push(task._id)
     const steps = await TaskStepService.addSteps(owner, task.slug, [{ payload: checkoutStep(vial) }])
     for (const step of steps) createdIds.push(step._id)
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     const activation = await TaskActivationService.activateSteps(colleague, task.slug, {
       stepIds: steps.map(s => s.stepId),
       operationId: opId('act')
@@ -907,7 +907,7 @@ describe('Task authorization', () => {
     createdTaskIds.push(task._id)
     const steps = await TaskStepService.addSteps(owner, task.slug, [{ payload: checkoutStep(vial) }])
     for (const step of steps) createdIds.push(step._id)
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     const activation = await TaskActivationService.activateSteps(colleague, task.slug, {
       stepIds: steps.map(s => s.stepId),
       operationId: opId('act')

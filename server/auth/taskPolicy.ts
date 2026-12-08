@@ -159,8 +159,8 @@ function releaseRefusal(task: TaskDocument, actor: FirnUser): Refusal {
   return null
 }
 
-function publishRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
-  if (task.status !== 'draft') return `A ${task.status} task cannot be published.`
+function finalizeRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
+  if (task.status !== 'draft') return `A ${task.status} task cannot be finalized.`
   return null
 }
 
@@ -169,7 +169,7 @@ function cancelRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
   return null
 }
 
-/* Published work is cancelled before it is deleted, so open work never just vanishes. */
+/* Finalized work is cancelled before it is deleted, so open work never just vanishes. */
 function deleteRefusal(task: Pick<TaskDocument, 'status'>): Refusal {
   if (task.status === 'draft' || isTaskClosed(task)) return null
   return 'Cancel the task before deleting it.'
@@ -265,9 +265,9 @@ export function assertCanReleaseResponsibility(task: TaskDocument, actor: FirnUs
  * Services return early when the task already is in the requested state, so retries stay harmless.
  */
 
-/* Throw unless the task is a draft that can still be published. */
-export function assertTaskCanBePublished(task: Pick<TaskDocument, 'status'>): void {
-  throwIfRefused(publishRefusal(task))
+/* Throw unless the task is a draft that can still be finalized. */
+export function assertTaskCanBeFinalized(task: Pick<TaskDocument, 'status'>): void {
+  throwIfRefused(finalizeRefusal(task))
 }
 
 /* Throw unless the task is unfinished and can still be cancelled. */
@@ -382,7 +382,7 @@ export function executorsLosingTheirRight(
 /*
  * The actions to offer the actor on this task. An action is absent when the actor or the task's
  * state rules it out, and carries a `blockedReason` when something the actor can resolve stands in
- * its way (live work, or a draft still to be published). Pass the task's activations.
+ * its way (live work, or a draft still to be finalized). Pass the task's activations.
  */
 export function taskActionsFor(
   task: TaskDocument,
@@ -401,8 +401,8 @@ export function taskActionsFor(
 
   if (canExecuteTask(task, actor)) {
     if (activationRefusal(task) === null) actions.activate = ready
-    // Publishing is all a draft needs.
-    else if (publishRefusal(task) === null) actions.activate = { blockedReason: 'Publish the task first.' }
+    // Finalizing is all a draft needs.
+    else if (finalizeRefusal(task) === null) actions.activate = { blockedReason: 'Finalize the task first.' }
   }
 
   if (releaseRefusal(task, actor) === null) {
@@ -417,7 +417,7 @@ export function taskActionsFor(
 
   if (isTaskOwner(task, actor)) {
     actions.setSharing = ready
-    if (publishRefusal(task) === null) actions.publish = ready
+    if (finalizeRefusal(task) === null) actions.finalize = ready
     const closing = { blockedReason: liveWorkRefusal(activations, 'cancelled or deleted') }
     if (cancelRefusal(task) === null) actions.cancel = closing
     if (deleteRefusal(task) === null) actions.delete = closing

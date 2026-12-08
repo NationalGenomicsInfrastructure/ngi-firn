@@ -97,7 +97,7 @@ interface PlannedTask {
   steps: TaskStepDocument[]
 }
 
-/* Create and publish an owner-owned task with the given steps, without activating anything. */
+/* Create and finalize an owner-owned task with the given steps, without activating anything. */
 async function makePlannedTask(
   title: string,
   payloads: StepPayloadInput[],
@@ -111,7 +111,7 @@ async function makePlannedTask(
   for (const [dependent, prerequisite] of dependencies) {
     await TaskStepService.setDependencies(owner, task.slug, steps[dependent]!.stepId, [steps[prerequisite]!.stepId])
   }
-  await TaskService.publishTask(owner, task.slug)
+  await TaskService.finalizeTask(owner, task.slug)
   return { slug: task.slug, taskId: task._id, steps }
 }
 

@@ -77,7 +77,7 @@ async function makeTask(title: string, payloads: StepPayloadInput[]) {
   createdIds.push(task._id)
   createdTaskIds.push(task._id)
   const steps = await TaskStepService.addSteps(owner, task.slug, payloads.map(payload => ({ payload })))
-  await TaskService.publishTask(owner, task.slug)
+  await TaskService.finalizeTask(owner, task.slug)
   return { slug: task.slug, taskId: task._id, steps, ids: steps.map(step => step.stepId) }
 }
 

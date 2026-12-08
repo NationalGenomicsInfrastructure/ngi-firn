@@ -262,7 +262,7 @@ describe('a planned container as a destination', () => {
     await expect(TaskStepService.removePlannedStep(owner, task.slug, placeBox.stepId))
       .rejects.toThrow('This step is required by #2, #3. Remove those steps, or change their prerequisites or destination, first.')
 
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     const operationId = opId()
     const activation = await TaskActivationService.activateSteps(owner, task.slug, {
       stepIds: [placeVial.stepId, move!.stepId], operationId
@@ -292,7 +292,7 @@ describe('the arrival date of a planned placement', () => {
     expect([undated, dated, box].map(step => step.payload.kind === 'inventory' && step.payload.action === 'place'
       && step.payload.stampArrivalDate)).toEqual([true, false, false])
 
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     const activation = await TaskActivationService.activateSteps(owner, task.slug, {
       stepIds: [undated.stepId, dated.stepId], operationId: opId()
     })
@@ -346,7 +346,7 @@ describe('deleting a task', () => {
   it('refuses an open task, and deletes it once cancelled', async () => {
     const task = await makeTask('NEWTEST delete open')
     const place = await addNewObject(owner, task.slug, newBox(inFreezer()))
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
 
     await expect(deleteTask(owner, task.slug)).rejects.toThrow(/cancel the task/i)
     await expect(deleteTask(colleague, task.slug)).rejects.toThrow()
@@ -362,7 +362,7 @@ describe('deleting a task', () => {
     const task = await makeTask('NEWTEST delete completed')
     const place = await addNewObject(owner, task.slug, newBox(inFreezer()))
     const box = await targetOf<Container>(place)
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     const activation = await TaskActivationService.activateSteps(owner, task.slug, {
       stepIds: [place.stepId], operationId: opId()
     })
@@ -385,7 +385,7 @@ describe('deleting a task', () => {
   it('leaves a task open when none of its steps was completed', async () => {
     const task = await makeTask('NEWTEST nothing done')
     const place = await addNewObject(owner, task.slug, newVial(inFreezer()))
-    await TaskService.publishTask(owner, task.slug)
+    await TaskService.finalizeTask(owner, task.slug)
     const vial = await targetOf<InventoryItem>(place)
 
     // Deleting the expected object cancels its only step; nothing was done, so nothing completes.

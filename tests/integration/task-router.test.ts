@@ -143,7 +143,7 @@ describe('tasks router', () => {
     })
     expect(step!.payload).toMatchObject({ kind: 'inventory', action: 'move', target: { entity: { slug: vial.slug } } })
 
-    await api.publish({ taskSlug: task.slug })
+    await api.finalize({ taskSlug: task.slug })
     const activation = await api.activations.activate({ taskSlug: task.slug, stepIds: [step!.stepId], operationId: opId() })
     expect(activation.state).toBe('active')
 
@@ -203,7 +203,7 @@ describe('tasks router', () => {
       taskSlug: task.slug,
       steps: [{ payload: { kind: 'text', title: 'First' } }, { payload: { kind: 'text', title: 'Second' } }]
     })
-    await api.publish({ taskSlug: task.slug })
+    await api.finalize({ taskSlug: task.slug })
 
     const operationId = opId()
     await api.activations.activate({ taskSlug: task.slug, stepIds: [first!.stepId], operationId })
