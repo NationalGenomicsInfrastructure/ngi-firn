@@ -1,7 +1,5 @@
 import type { BaseDocument } from '../server/database/couchdb'
 import type { FirnProjectBookmark } from './projects-firn'
-import type { TodoDocument } from './productivity'
-import type { TypedDocumentReference } from './references'
 import type { FirnUserToken } from './tokens'
 
 // =============================================================================================
@@ -53,7 +51,6 @@ export interface FirnUser extends BaseDocument {
   permissions: string[]
   preferences: string[]
   projectBookmarks: FirnProjectBookmark[]
-  todoDocuments: TypedDocumentReference<TodoDocument>[]
   tokens: FirnUserToken[]
 }
 

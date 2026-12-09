@@ -81,7 +81,6 @@ export async function initializeDatabase() {
         permissions: [],
         tokens: [],
         projectBookmarks: [],
-        todoDocuments: [],
         preferences: []
       }
 
