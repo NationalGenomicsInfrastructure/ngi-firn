@@ -105,7 +105,7 @@ jobs:
             --no-analytics &
           echo "Waiting for Meilisearch to accept connections..."
           for attempt in $(seq 1 30); do
-            if curl -fsS "******127.0.0.1:7700/health" >/dev/null 2>&1; then
+            if curl -fsS "${MEILISEARCH_HOST}/health" >/dev/null 2>&1; then
               echo "Meilisearch is ready."
               break
             fi
