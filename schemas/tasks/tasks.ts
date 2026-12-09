@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { taskImportanceSchema, taskVisibilitySchema } from './enums'
+import { taskImportanceSchema, taskInventoryActionSchema, taskVisibilitySchema } from './enums'
 import {
   firnIdSchema,
   taskInventoryContextKindSchema,
@@ -75,6 +75,11 @@ export const listTasksByInventorySchema = taskListOptionsSchema.extend({
   slug: z.string().trim().min(1, { message: 'Inventory identifier is required' })
 })
 
+/* Items that have an open step with one of these actions (any task, regardless of visibility). */
+export const itemsWithOpenStepsSchema = z.object({
+  actions: z.array(taskInventoryActionSchema).min(1)
+})
+
 export type CreateTaskSchemaInput = z.infer<typeof createTaskSchema>
 export type UpdateTaskMetadataSchemaInput = z.infer<typeof updateTaskMetadataSchema>
 export type SetSharingSchemaInput = z.infer<typeof setSharingSchema>
@@ -83,3 +88,4 @@ export type TransferOwnershipSchemaInput = z.infer<typeof transferOwnershipSchem
 export type TaskBySlugSchemaInput = z.infer<typeof taskBySlugSchema>
 export type ListTasksByProjectSchemaInput = z.infer<typeof listTasksByProjectSchema>
 export type ListTasksByInventorySchemaInput = z.infer<typeof listTasksByInventorySchema>
+export type ItemsWithOpenStepsSchemaInput = z.infer<typeof itemsWithOpenStepsSchema>

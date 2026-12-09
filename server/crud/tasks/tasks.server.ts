@@ -23,6 +23,7 @@ import type {
 } from '../../../types/inventory'
 import type { DisplayTask, TaskDocument, TaskStepDocument } from '../../../types/productivity'
 import type { TaskInventoryContextKind, TaskListOptions } from '../../../schemas/tasks/common'
+import type { TaskInventoryAction } from '../../../schemas/tasks/enums'
 import type {
   CreateTaskSchemaInput,
   SetSharingSchemaInput,
@@ -478,6 +479,19 @@ export const TaskService = {
     options: TaskListOptions = {}
   ): Promise<TaskListResult> {
     return TaskService.listByLinkView(actor, 'by_inventory', await resolveInventoryDocId(kind, slug), options)
+  },
+
+  /*
+   * Slugs of the items targeted by an open step with one of the actions. Deliberately spans every
+   * task, whatever its visibility: it exposes only item slugs, so a colleague's private task can
+   * still mark an item as taken care of.
+   */
+  async listItemsWithOpenSteps(actions: TaskInventoryAction[]): Promise<string[]> {
+    const rows = (await couchDB.queryView<string, string>('firn-tasks', 'open_item_steps', { keys: actions })).rows
+    const ids = [...new Set(rows.map(r => r.value))]
+    if (ids.length === 0) return []
+    const items = await couchDB.getDocumentsByIds<InventoryItem>(ids)
+    return items.filter((d): d is InventoryItem => !!d && d.type === 'inventoryItem').map(d => d.slug)
   },
 
   async listByLinkView(

@@ -1,5 +1,6 @@
 import { defineQueryOptions } from '@pinia/colada'
 import type { TaskListOptions } from '~~/schemas/tasks/common'
+import type { TaskInventoryAction } from '~~/schemas/tasks/enums'
 import type { ListTasksByInventorySchemaInput, ListTasksByProjectSchemaInput } from '~~/schemas/tasks/tasks'
 import type { TaskListResult } from '~~/server/crud/tasks/tasks.server'
 import type { InventoryProjectRef } from '~~/types/inventory'
@@ -31,6 +32,8 @@ export const TASKS_QUERY_KEYS = {
   byInventory: (kind: ListTasksByInventorySchemaInput['kind'], slug: string, options?: TaskListOptions) =>
     [...TASKS_QUERY_KEYS.lists(), 'inventory', kind, slug, options ?? {}] as const,
   /* Under lists(), so that every workflow call refreshes it. */
+  itemsWithOpenSteps: (actions: TaskInventoryAction[]) =>
+    [...TASKS_QUERY_KEYS.lists(), 'items-with-open-steps', [...actions].sort()] as const,
   myActivations: () => [...TASKS_QUERY_KEYS.lists(), 'my-activations'] as const,
   detail: (taskSlug: string) => [...TASKS_QUERY_KEYS.root, 'detail', taskSlug] as const,
   steps: (taskSlug: string) => [...TASKS_QUERY_KEYS.detail(taskSlug), 'steps'] as const,
@@ -82,6 +85,17 @@ export const tasksByInventoryQuery = defineQueryOptions(
     query: (): Promise<TaskListResult> => {
       const { $trpc } = useNuxtApp()
       return $trpc.tasks.listByInventory.query({ kind, slug, ...options })
+    }
+  })
+)
+
+// Slugs of items that any task has an open step for (visibility-independent)
+export const itemsWithOpenStepsQuery = defineQueryOptions(
+  (actions: TaskInventoryAction[]) => ({
+    key: TASKS_QUERY_KEYS.itemsWithOpenSteps(actions),
+    query: (): Promise<string[]> => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.tasks.listItemsWithOpenSteps.query({ actions })
     }
   })
 )

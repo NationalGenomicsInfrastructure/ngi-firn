@@ -38,6 +38,9 @@
     "steps_by_target": {
       "map": "function (doc) { if (doc.type === 'taskStep' && doc.payload && doc.payload.kind === 'inventory' && doc.payload.target && doc.payload.target.ref && doc.payload.target.ref.id) { emit(doc.payload.target.ref.id, null); } }"
     },
+    "open_item_steps": {
+      "map": "function (doc) { if (doc.type === 'taskStep' && doc.payload && doc.payload.kind === 'inventory' && doc.payload.targetKind === 'item' && doc.payload.target && doc.payload.target.ref && doc.payload.target.ref.id && doc.state !== 'completed' && doc.state !== 'skipped' && doc.state !== 'cancelled') { emit(doc.payload.action, doc.payload.target.ref.id); } }"
+    },
     "steps_by_destination": {
       "map": "function (doc) { if (doc.type === 'taskStep' && doc.payload && doc.payload.kind === 'inventory' && doc.payload.destination && doc.payload.destination.parent && doc.payload.destination.parent.ref && doc.payload.destination.parent.ref.id) { emit(doc.payload.destination.parent.ref.id, null); } }"
     },

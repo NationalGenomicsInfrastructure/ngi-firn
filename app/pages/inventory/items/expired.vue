@@ -12,6 +12,8 @@ const expiredItems = computed(() =>
   itemsState.value.status === 'success' ? itemsState.value.data.filter(item => item.status === 'expired') : []
 )
 
+const { hideAssigned, visibleItems, hidableCount, isReady: filterReady } = useUnassignedItemFilter(expiredItems, ['dispose', 'consign'])
+
 const isLoading = computed(() => itemsStatus.value === 'loading')
 </script>
 
@@ -22,9 +24,22 @@ const isLoading = computed(() => itemsStatus.value === 'loading')
       description="Items ready for disposal or consignment to the user"
     />
 
+    <div class="mt-4 flex items-center gap-3 justify-end">
+      <NLabel
+        for="hideAssigned"
+        class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium"
+      >
+        Hide {{ hidableCount }} item{{ hidableCount === 1 ? '' : 's' }} already assigned to a task
+      </NLabel>
+      <NSwitch
+        v-model="hideAssigned"
+        :disabled="!filterReady"
+      />
+    </div>
+
     <div class="mt-4">
       <TableItemsOverview
-        :items="expiredItems"
+        :items="visibleItems"
         :loading="isLoading"
       />
     </div>

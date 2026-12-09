@@ -10,6 +10,7 @@
  * listPool - Public, open, unassigned tasks available for claiming
  * listByProject - Tasks linked to a project (LIMS project id)
  * listByInventory - Tasks linked to an inventory object (kind + slug)
+ * listItemsWithOpenSteps - Slugs of items that have an open step with given actions (any task)
  * getBySlug - One task
  * getProjects - Full details of a task's linked projects (fetched from the projects DB)
  *
@@ -23,6 +24,7 @@ import { taskProcedure } from './procedure'
 import { withTaskSlug } from '~~/schemas/tasks/common'
 import {
   createTaskSchema,
+  itemsWithOpenStepsSchema,
   listTasksByInventorySchema,
   listTasksByProjectSchema,
   listTasksSchema,
@@ -73,6 +75,12 @@ export const tasksRouter = createTRPCRouter({
     .input(listTasksByInventorySchema)
     .query(async ({ input: { kind, slug, ...options }, ctx }): Promise<TaskListPage> => {
       return (await taskService()).listByInventory(ctx.firnUser, kind, slug, options)
+    }),
+
+  listItemsWithOpenSteps: taskProcedure
+    .input(itemsWithOpenStepsSchema)
+    .query(async ({ input }): Promise<string[]> => {
+      return (await taskService()).listItemsWithOpenSteps(input.actions)
     }),
 
   getBySlug: taskProcedure
