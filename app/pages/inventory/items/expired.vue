@@ -1,0 +1,32 @@
+<script setup lang="ts">
+import { useQuery as useQueryColada } from '@pinia/colada'
+import { allItemsQuery } from '~/utils/queries/inventory/items'
+
+definePageMeta({
+  layout: 'private'
+})
+
+const { state: itemsState, asyncStatus: itemsStatus } = useQueryColada(allItemsQuery)
+
+const expiredItems = computed(() =>
+  itemsState.value.status === 'success' ? itemsState.value.data.filter(item => item.status === 'expired') : []
+)
+
+const isLoading = computed(() => itemsStatus.value === 'loading')
+</script>
+
+<template>
+  <main class="mx-auto max-w-7xl px-4 py-8 lg:px-8 sm:px-6">
+    <PageTitle
+      title="Expired items"
+      description="Items ready for disposal or consignment to the user"
+    />
+
+    <div class="mt-4">
+      <TableItemsOverview
+        :items="expiredItems"
+        :loading="isLoading"
+      />
+    </div>
+  </main>
+</template>

@@ -74,6 +74,14 @@ const data = {
         {
           title: 'Add item',
           url: '/inventory/items/add'
+        },
+        {
+          title: 'Incoming items',
+          url: '/inventory/items/incoming'
+        },
+        {
+          title: 'Expired items',
+          url: '/inventory/items/expired'
         }
       ]
     },
