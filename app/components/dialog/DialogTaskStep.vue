@@ -103,7 +103,7 @@ async function save() {
       />
       <NButton
         v-else
-        label="Add step"
+        label="Add free-text step"
         size="sm"
         btn="soft-primary hover:outline-primary"
         leading="i-lucide-list-plus"

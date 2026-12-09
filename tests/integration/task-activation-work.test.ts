@@ -117,7 +117,7 @@ afterAll(async () => {
 describe('the activate action', () => {
   it('is offered to those who may carry the task out, blocked while it is a draft', async () => {
     const task = await makeTask('WORKTEST activate', [note('Label')])
-    expect((await taskActions(task.slug, owner)).activate?.blockedReason).toBe('Finalize the task first.')
+    expect((await taskActions(task.slug, owner)).activate?.blockedReason).toBe('Finalize the task first to activate it.')
     expect((await taskActions(task.slug, viewer)).activate).toBeUndefined()
     await expect(TaskActivationService.activateSteps(owner, task.slug, { stepIds: task.ids, operationId: opId() }))
       .rejects.toThrow('Only an open task can be activated.')

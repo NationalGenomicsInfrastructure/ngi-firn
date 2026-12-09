@@ -7,6 +7,7 @@ const props = defineProps<{
 
 // Only for the checklist numbers the work refers to.
 const { state: stepsState } = useTaskSteps(() => props.task.slug)
+const steps = computed(() => stepsState.value.data)
 </script>
 
 <template>
@@ -17,9 +18,19 @@ const { state: stepsState } = useTaskSteps(() => props.task.slug)
     :description="stepsState.error.message || 'Something went wrong. Please try again.'"
     icon="i-lucide-alert-circle"
   />
-  <TaskActivationList
-    v-else-if="stepsState.data"
-    :task="task"
-    :steps="stepsState.data"
-  />
+  <div
+    v-else
+    class="mb-6"
+  >
+    <TaskStepsSummary
+      v-if="steps?.length"
+      :steps="steps"
+      class="mb-6"
+    />
+    <TaskActivationList
+      v-if="stepsState.data"
+      :task="task"
+      :steps="stepsState.data"
+    />
+  </div>
 </template>

@@ -198,6 +198,7 @@ export default defaultConfig({
     'i-lucide-inbox',
     'i-lucide-circle',
     'i-lucide-globe',
+    'i-lucide-list-check',
     // NProgress colour variants bound dynamically in InventoryContainerCapacityBars.vue
     // (the `progress` prop maps to a `progress-<color>` shortcut UnoCSS can't extract from a binding)
     'progress-success',

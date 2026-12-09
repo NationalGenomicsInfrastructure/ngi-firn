@@ -60,7 +60,7 @@ async function remove() {
       v-if="actions.finalize"
       size="sm"
       btn="solid-primary"
-      leading="i-lucide-send"
+      leading="i-lucide-list-check"
       label="Finalize"
       :loading="isFinalizing"
       :disabled="isFinalizing"

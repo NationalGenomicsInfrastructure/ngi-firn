@@ -20,7 +20,7 @@ async function planInInventory() {
 <template>
   <NButton
     size="sm"
-    btn="soft-primary hover:outline-primary"
+    btn="solid-primary hover:outline-primary"
     leading="i-lucide-clipboard-pen"
     label="Record inventory actions as steps"
     @click="planInInventory"

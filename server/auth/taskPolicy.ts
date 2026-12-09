@@ -402,7 +402,7 @@ export function taskActionsFor(
   if (canExecuteTask(task, actor)) {
     if (activationRefusal(task) === null) actions.activate = ready
     // Finalizing is all a draft needs.
-    else if (finalizeRefusal(task) === null) actions.activate = { blockedReason: 'Finalize the task first.' }
+    else if (finalizeRefusal(task) === null) actions.activate = { blockedReason: 'Finalize the task first to activate it.' }
   }
 
   if (releaseRefusal(task, actor) === null) {

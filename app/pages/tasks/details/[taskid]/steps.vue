@@ -13,9 +13,8 @@ const steps = computed(() => stepsState.value.data)
 
 <template>
   <section class="min-w-0 space-y-4">
-    <PageSectionHeading
-      title="Steps"
-      :meta="steps ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}` : undefined"
+    <PageHeadline
+      :section="steps ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} are planned` : `Plan steps for this task`"
     />
     <NAlert
       v-if="stepsState.status === 'error'"
@@ -24,10 +23,16 @@ const steps = computed(() => stepsState.value.data)
       :description="stepsState.error.message || 'Something went wrong. Please try again.'"
       icon="i-lucide-alert-circle"
     />
-    <TaskStepsSummary
-      v-if="steps?.length"
-      :steps="steps"
-    />
+    <div
+      v-if="task.actions.planSteps && steps"
+      class="flex flex-wrap items-center gap-2 justify-end"
+    >
+      <ButtonTaskPlanInInventory :task="task" />
+      <DialogTaskStep
+        :task-slug="task.slug"
+        :steps="steps"
+      />
+    </div>
     <TableTaskSteps
       v-if="steps || stepsStatus === 'loading'"
       :task-slug="task.slug"
@@ -35,16 +40,5 @@ const steps = computed(() => stepsState.value.data)
       :steps="steps ?? []"
       :loading="!steps"
     />
-    <!-- Next to the list they extend, not among the actions on the whole task. -->
-    <div
-      v-if="task.actions.planSteps && steps"
-      class="flex flex-wrap items-center gap-2"
-    >
-      <TaskPlanInInventory :task="task" />
-      <DialogTaskStep
-        :task-slug="task.slug"
-        :steps="steps"
-      />
-    </div>
   </section>
 </template>
