@@ -59,7 +59,7 @@ export const projectsRouter = createTRPCRouter({
     }),
 
   /**
-   * The most recently opened projects. Without the search catalog, the open projects with the
+   * The most recently opened of the open projects. Without the search catalog, those with the
    * highest project ids stand in for them: ids are issued in sequence.
    */
   listNewest: authedProcedure

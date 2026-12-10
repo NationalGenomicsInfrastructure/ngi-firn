@@ -412,7 +412,7 @@ For different pages, create specific components for slot content:
 
 ### Pitfall: a link button stays disabled
 
-`<NButton to="/somewhere" :disabled="!data">` renders a link. If it is first rendered disabled, as during server rendering before a client-only query has run, it keeps `aria-disabled="true"` and the `_link-disabled` class after `data` arrives, and cannot be clicked. Nothing is logged.
+`<NButton to="/somewhere" :disabled="!data">` renders a link, and `NLink` in UnaUI 0.67.10 copies `disabled` once in its `setup` (`disabled: props.disabled`). The link keeps its first state: if `data` is missing on the first render, it keeps `aria-disabled="true"` and cannot be clicked even after `data` arrives. Nothing is logged. Check whether this still holds after upgrading UnaUI.
 
 Render a real button and navigate from the handler:
 

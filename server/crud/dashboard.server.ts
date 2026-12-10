@@ -50,7 +50,7 @@ const WIDGETS: Record<DashboardWidgetId, WidgetDefinition> = {
   },
   'new-projects': {
     title: 'New projects',
-    description: 'The most recently opened projects.',
+    description: 'The open projects that were started most recently.',
     defaultVisible: false
   },
   'user-requests': {

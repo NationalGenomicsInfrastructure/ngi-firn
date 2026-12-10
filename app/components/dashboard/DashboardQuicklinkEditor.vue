@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toTypedSchema } from '@vee-validate/zod'
 import { QUICKLINKS_MAX, quicklinkIconSchema, quicklinkSchema, type Quicklink, type QuicklinkIcon } from '~~/schemas/dashboard'
+import { focusFirstFormFieldError } from '~/utils/inventory/room'
 
 /* Edits the list of quicklinks. Nothing is saved here: the page saves the list it holds. */
 const props = defineProps<{
@@ -14,7 +15,7 @@ const emit = defineEmits<{
 
 const EMPTY_LINK = { label: '', url: '', icon: 'i-lucide-link' as QuicklinkIcon }
 
-const { handleSubmit, resetForm, values, setFieldValue } = useForm({
+const { handleSubmit, validate, errors, resetForm, values, setFieldValue } = useForm({
   validationSchema: toTypedSchema(quicklinkSchema.omit({ id: true })),
   initialValues: { ...EMPTY_LINK }
 })
@@ -36,6 +37,12 @@ const onSubmit = handleSubmit((link) => {
     : [...props.quicklinks, { ...link, id: crypto.randomUUID() }])
   clearForm()
 })
+
+async function onValidating() {
+  await validate()
+  await focusFirstFormFieldError(errors.value)
+  onSubmit()
+}
 
 function edit(link: Quicklink) {
   editingId.value = link.id
@@ -126,7 +133,7 @@ function iconName(icon: string): string {
 
     <form
       class="space-y-3 rounded-md border border-dashed border-muted p-4"
-      @submit.prevent="onSubmit()"
+      @submit.prevent="onValidating()"
     >
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <NFormField

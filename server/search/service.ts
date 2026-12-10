@@ -307,7 +307,7 @@ export const SearchService = {
     }
   },
 
-  /* The most recently opened projects, or null when the catalog cannot serve. */
+  /* The most recently opened of the open projects, or null when the catalog cannot serve. */
   async listNewestProjects(limit: number): Promise<ProjectCatalogSearchResult['items'] | null> {
     const client = getSearchClient()
     if (!client || !isCatalogServable()) {
@@ -315,6 +315,7 @@ export const SearchService = {
     }
     try {
       const res = await client.index<ProjectCatalogIndexDocument>(projectCatalogIndexName()).search('', {
+        filter: ['status = "open"'],
         limit,
         sort: ['openDateTs:desc']
       })
