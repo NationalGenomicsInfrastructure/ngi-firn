@@ -35,6 +35,7 @@ import { DateTime } from 'luxon'
 
 import { couchDB, generateCouchDocId } from '../database/couchdb'
 import { ProjectService, PROJECTS_DB_NAME } from './projects.server'
+import { DashboardService } from './dashboard.server'
 import type { FirnUser, FirnUserQuery, GoogleUser, GoogleUserQuery, GitHubUser, SessionUser, SessionUserSecure, DisplayUserToAdmin, DisplayUserToUsers, SerializedUserRef } from '../../types/auth'
 import type { FirnProjectBookmark } from '../../types/projects-firn'
 import type { TypedDocumentReference } from '../../types/references'
@@ -271,6 +272,7 @@ export const UserService = {
       if (foundUser) {
         // Delete the user
         await couchDB.deleteDocument(foundUser._id, foundUser._rev!)
+        await DashboardService.deleteUserConfig(foundUser._id)
         return foundUser as FirnUser
       }
     }

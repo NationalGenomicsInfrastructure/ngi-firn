@@ -5,6 +5,7 @@ import { tokensRouter } from './tokens'
 import { projectsRouter } from './projects'
 import { inventoryRouter } from './inventory'
 import { tasksRouter } from './tasks'
+import { dashboardRouter } from './dashboard'
 
 export const firnRouter = createTRPCRouter({
   // test endpoint for tRPC
@@ -23,7 +24,8 @@ export const firnRouter = createTRPCRouter({
   tokens: tokensRouter,
   projects: projectsRouter,
   inventory: inventoryRouter,
-  tasks: tasksRouter
+  tasks: tasksRouter,
+  dashboard: dashboardRouter
 })
 
 // export type definition of API
