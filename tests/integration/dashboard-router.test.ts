@@ -55,7 +55,7 @@ afterAll(async () => {
 describe('dashboard router', () => {
   it('offers the defaults to a user who never saved anything', async () => {
     const page = await callerFor(user).getLandingPage()
-    expect(page.widgets.filter(widget => widget.visible).map(widget => widget.id)).toEqual(['welcome', 'project-bookmarks'])
+    expect(page.widgets.filter(widget => widget.visible).map(widget => widget.id)).toEqual(['welcome', 'project-bookmarks', 'urgent-tasks'])
     expect(ids(page)).not.toContain('user-requests')
     expect(await couchDB.getDocument(`userconfig-${user._id}`)).toBeNull()
   })
@@ -77,7 +77,7 @@ describe('dashboard router', () => {
       { id: 'unclaimed-tasks', visible: true },
       { id: 'welcome', visible: false }
     ])
-    expect(ids(page)).toEqual(['unclaimed-tasks', 'welcome', 'project-bookmarks', 'quicklinks', 'work-in-progress'])
+    expect(ids(page)).toEqual(['unclaimed-tasks', 'welcome', 'project-bookmarks', 'quicklinks', 'urgent-tasks', 'work-in-progress'])
   })
 
   it('saves again over an existing document', async () => {

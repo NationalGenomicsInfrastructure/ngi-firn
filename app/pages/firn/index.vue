@@ -5,6 +5,7 @@ import {
   DashboardWidgetProjectBookmarks,
   DashboardWidgetQuicklinks,
   DashboardWidgetUnclaimedTasks,
+  DashboardWidgetUrgentTasks,
   DashboardWidgetUserRequests,
   DashboardWidgetWorkInProgress
 } from '#components'
@@ -19,6 +20,7 @@ const WIDGET_COMPONENTS: Record<DashboardWidgetId, Component> = {
   'welcome': CardWelcome,
   'project-bookmarks': DashboardWidgetProjectBookmarks,
   'quicklinks': DashboardWidgetQuicklinks,
+  'urgent-tasks': DashboardWidgetUrgentTasks,
   'work-in-progress': DashboardWidgetWorkInProgress,
   'unclaimed-tasks': DashboardWidgetUnclaimedTasks,
   'user-requests': DashboardWidgetUserRequests

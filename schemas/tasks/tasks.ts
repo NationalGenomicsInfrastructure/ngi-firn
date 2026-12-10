@@ -66,6 +66,8 @@ export const taskBySlugSchema = z.object({
 
 export const listTasksSchema = taskListOptionsSchema
 
+export const listMyUrgentTasksSchema = taskListOptionsSchema.pick({ limit: true })
+
 export const listTasksByProjectSchema = taskListOptionsSchema.extend({
   projectId: z.string().trim().min(1, { message: 'LIMS project identifier is required' })
 })
@@ -86,6 +88,7 @@ export type SetSharingSchemaInput = z.infer<typeof setSharingSchema>
 export type TaskProjectLinkSchemaInput = z.infer<typeof taskProjectLinkSchema>
 export type TransferOwnershipSchemaInput = z.infer<typeof transferOwnershipSchema>
 export type TaskBySlugSchemaInput = z.infer<typeof taskBySlugSchema>
+export type ListMyUrgentTasksSchemaInput = z.infer<typeof listMyUrgentTasksSchema>
 export type ListTasksByProjectSchemaInput = z.infer<typeof listTasksByProjectSchema>
 export type ListTasksByInventorySchemaInput = z.infer<typeof listTasksByInventorySchema>
 export type ItemsWithOpenStepsSchemaInput = z.infer<typeof itemsWithOpenStepsSchema>

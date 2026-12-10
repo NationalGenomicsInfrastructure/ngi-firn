@@ -33,6 +33,11 @@ const WIDGETS: Record<DashboardWidgetId, WidgetDefinition> = {
     description: 'Large buttons to the pages you choose, inside or outside Firn.',
     defaultVisible: false
   },
+  'urgent-tasks': {
+    title: 'My urgent tasks',
+    description: 'Tasks you own or are responsible for that are due soon or have waited too long.',
+    defaultVisible: true
+  },
   'work-in-progress': {
     title: 'My work in progress',
     description: 'Tasks with activated steps that you still have to record.',

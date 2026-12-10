@@ -7,6 +7,7 @@
  *
  * QUERIES:
  * list - Tasks the user can see (owned, responsible, viewer or public)
+ * listMyUrgent - Open, urgent tasks the user owns or is responsible for
  * listPool - Public, open, unassigned tasks available for claiming
  * listByProject - Tasks linked to a project (LIMS project id)
  * listByInventory - Tasks linked to an inventory object (kind + slug)
@@ -27,6 +28,7 @@ import {
   itemsWithOpenStepsSchema,
   listTasksByInventorySchema,
   listTasksByProjectSchema,
+  listMyUrgentTasksSchema,
   listTasksSchema,
   setSharingSchema,
   taskBySlugSchema,
@@ -57,6 +59,12 @@ export const tasksRouter = createTRPCRouter({
     .input(listTasksSchema)
     .query(async ({ input, ctx }): Promise<TaskListPage> => {
       return (await taskService()).listForUser(ctx.firnUser, input)
+    }),
+
+  listMyUrgent: taskProcedure
+    .input(listMyUrgentTasksSchema)
+    .query(async ({ input, ctx }): Promise<TaskListPage> => {
+      return (await taskService()).listMyUrgent(ctx.firnUser, input)
     }),
 
   listPool: taskProcedure

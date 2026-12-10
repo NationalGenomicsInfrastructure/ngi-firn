@@ -454,6 +454,22 @@ export const TaskService = {
     return TaskService.paginateAndProject(actor, docs, options)
   },
 
+  /* Open, urgent tasks the actor owns or is responsible for. */
+  async listMyUrgent(actor: FirnUser, options: Pick<TaskListOptions, 'limit'> = {}): Promise<TaskListResult> {
+    const ids = new Set<string>()
+    for (const view of ['by_owner', 'by_responsible'] as const) {
+      const rows = (await couchDB.queryView<string, null>('firn-tasks', view, { key: actor._id })).rows
+      for (const row of rows) if (row.id) ids.add(row.id)
+    }
+    const now = DateTime.now()
+    const docs = (await couchDB.getDocumentsByIds<TaskDocument>([...ids]))
+      .filter((d): d is TaskDocument => !!d && d.type === 'task')
+      .filter(d => d.status === 'open' && computeUrgency(d, now).urgency === 'urgent')
+      .filter(d => resolveTaskRole(d, actor) !== null)
+
+    return TaskService.paginateAndProject(actor, docs, options)
+  },
+
   /* Public, open, unassigned tasks available for the taking. */
   async listPool(actor: FirnUser, options: TaskListOptions = {}): Promise<TaskListResult> {
     const rows = (await couchDB.queryView<string, null, TaskDocument>('firn-tasks', 'pool', {

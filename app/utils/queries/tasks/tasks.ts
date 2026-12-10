@@ -1,7 +1,7 @@
 import { defineQueryOptions } from '@pinia/colada'
 import type { TaskListOptions } from '~~/schemas/tasks/common'
 import type { TaskInventoryAction } from '~~/schemas/tasks/enums'
-import type { ListTasksByInventorySchemaInput, ListTasksByProjectSchemaInput } from '~~/schemas/tasks/tasks'
+import type { ListMyUrgentTasksSchemaInput, ListTasksByInventorySchemaInput, ListTasksByProjectSchemaInput } from '~~/schemas/tasks/tasks'
 import type { TaskListResult } from '~~/server/crud/tasks/tasks.server'
 import type { InventoryProjectRef } from '~~/types/inventory'
 import type { DisplayTask } from '~~/types/productivity'
@@ -27,6 +27,7 @@ export const TASKS_QUERY_KEYS = {
   lists: () => [...TASKS_QUERY_KEYS.root, 'list'] as const,
   list: (options?: TaskListOptions) => [...TASKS_QUERY_KEYS.lists(), 'mine', options ?? {}] as const,
   pool: (options?: TaskListOptions) => [...TASKS_QUERY_KEYS.lists(), 'pool', options ?? {}] as const,
+  myUrgent: (options?: ListMyUrgentTasksSchemaInput) => [...TASKS_QUERY_KEYS.lists(), 'my-urgent', options ?? {}] as const,
   byProject: (projectId: string, options?: TaskListOptions) =>
     [...TASKS_QUERY_KEYS.lists(), 'project', projectId, options ?? {}] as const,
   byInventory: (kind: ListTasksByInventorySchemaInput['kind'], slug: string, options?: TaskListOptions) =>
@@ -52,6 +53,17 @@ export const tasksQuery = defineQueryOptions(
     query: (): Promise<TaskListResult> => {
       const { $trpc } = useNuxtApp()
       return $trpc.tasks.list.query(options ?? {})
+    }
+  })
+)
+
+// Open, urgent tasks the current user owns or is responsible for
+export const myUrgentTasksQuery = defineQueryOptions(
+  (options?: ListMyUrgentTasksSchemaInput) => ({
+    key: TASKS_QUERY_KEYS.myUrgent(options),
+    query: (): Promise<TaskListResult> => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.tasks.listMyUrgent.query(options ?? {})
     }
   })
 )

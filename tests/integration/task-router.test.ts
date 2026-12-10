@@ -124,6 +124,28 @@ afterAll(async () => {
 })
 
 describe('tasks router', () => {
+  it('lists only open, urgent tasks that are the caller\'s own', async () => {
+    const overdue = '2020-01-01'
+    const create = async (by: FirnUser, input: Parameters<ReturnType<typeof callerFor>['create']>[0], finalize = true) => {
+      const task = await callerFor(by).create(input)
+      createdTaskSlugs.push(task.slug)
+      if (finalize) await callerFor(by).finalize({ taskSlug: task.slug })
+      return task.slug
+    }
+    const owned = await create(owner, { title: 'ROUTERTEST Urgent owned', dueDate: overdue })
+    const assigned = await create(colleague, { title: 'ROUTERTEST Urgent assigned', dueDate: overdue, responsibleFirnIds: [owner.firnId] })
+    const later = await create(owner, { title: 'ROUTERTEST Not urgent', dueDate: '2099-01-01' })
+    const draft = await create(owner, { title: 'ROUTERTEST Urgent draft', dueDate: overdue }, false)
+    const foreign = await create(colleague, { title: 'ROUTERTEST Urgent public', dueDate: overdue, visibility: 'public' })
+    const watched = await create(colleague, { title: 'ROUTERTEST Urgent watched', dueDate: overdue, viewerFirnIds: [owner.firnId] })
+
+    const result = await callerFor(owner).listMyUrgent({})
+    const slugs = result.tasks.map(task => task.slug)
+    expect(slugs).toEqual(expect.arrayContaining([owned, assigned]))
+    for (const excluded of [later, draft, foreign, watched]) expect(slugs).not.toContain(excluded)
+    expect(result.total).toBe(slugs.length)
+  })
+
   it('plans, activates and confirms work through the wire format without leaking document ids', async () => {
     const api = callerFor(owner)
     const task = await makeTask('ROUTERTEST Move vial')
