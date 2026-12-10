@@ -409,3 +409,13 @@ For different pages, create specific components for slot content:
     <NButton size="sm" variant="outline">Reset</NButton>
   </div>
 </template>
+
+### Pitfall: a link button stays disabled
+
+`<NButton to="/somewhere" :disabled="!data">` renders a link. If it is first rendered disabled, as during server rendering before a client-only query has run, it keeps `aria-disabled="true"` and the `_link-disabled` class after `data` arrives, and cannot be clicked. Nothing is logged.
+
+Render a real button and navigate from the handler:
+
+```vue
+<NButton :disabled="!data" @click="navigateTo('/somewhere')" />
+```

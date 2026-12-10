@@ -7,7 +7,7 @@ const { state, asyncStatus } = useQuery(pendingUsersQuery)
 </script>
 
 <template>
-  <section class="min-w-0">
+  <section class="min-w-0 overflow-x-auto">
     <NAlert
       v-if="state.status === 'error'"
       alert="border-error"

@@ -67,8 +67,8 @@ onUnmounted(() => {
         btn="soft-gray hover:outline-gray"
         leading="i-lucide-layout-dashboard"
         label="Customise this page"
-        to="/settings/landing-page"
         :disabled="!state.data"
+        @click="navigateTo('/settings/landing-page')"
       />
     </PageToolbar>
 

@@ -417,6 +417,8 @@ For **toggle controls and sliders**, use `NFormGroup` instead of `NFormField`:
 
 > ⚠️ **`NTable` shows only ten rows unless it gets a `pagination` prop.** Its default is `{ pageIndex: 0, pageSize: 10 }` and no pager appears on its own, so further rows vanish silently. Either render `NPagination` (see `TableItemActionLog.vue`) or pass a page size covering all rows (see `TableTaskSteps.vue`). Also set `row-id` when rows have no `id` field.
 
+> ⚠️ **Do not combine `to` with a reactive `:disabled` on `NButton`.** A button rendered as a link while disabled stays disabled (`aria-disabled="true"`) after the condition turns false, for example once a query has loaded. Use `@click="navigateTo(…)"` instead of `to`. Details: `docs/ui.md` → "Pitfall: a link button stays disabled".
+
 **Table headers** share a single constant:
 
 ```ts
