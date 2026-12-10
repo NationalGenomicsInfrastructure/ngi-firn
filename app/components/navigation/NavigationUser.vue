@@ -26,6 +26,13 @@ const navs = [
     }
   },
   {
+    label: 'Landing page',
+    leading: 'i-lucide-layout-dashboard',
+    onClick: () => {
+      navigateTo('/settings/landing-page')
+    }
+  },
+  {
     label: 'Tokens',
     leading: 'i-lucide-key-round',
     onClick: () => {

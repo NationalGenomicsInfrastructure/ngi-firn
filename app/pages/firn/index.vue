@@ -1,21 +1,37 @@
 <script setup lang="ts">
-import { useQuery } from '@pinia/colada'
-import { projectBookmarksQuery } from '~/utils/queries/projects'
+import type { Component } from 'vue'
+import {
+  CardWelcome,
+  DashboardWidgetProjectBookmarks,
+  DashboardWidgetUnclaimedTasks,
+  DashboardWidgetUserRequests,
+  DashboardWidgetWorkInProgress
+} from '#components'
+import type { DashboardWidgetId } from '~~/schemas/dashboard'
+import { hasTrpcErrorCode } from '~/utils/errors'
 
 definePageMeta({
   layout: 'private'
 })
 
+const WIDGET_COMPONENTS: Record<DashboardWidgetId, Component> = {
+  'welcome': CardWelcome,
+  'project-bookmarks': DashboardWidgetProjectBookmarks,
+  'work-in-progress': DashboardWidgetWorkInProgress,
+  'unclaimed-tasks': DashboardWidgetUnclaimedTasks,
+  'user-requests': DashboardWidgetUserRequests
+}
+
 const { setOpen } = useSidebar()
 const { session } = useUserSession()
 const { authStatusWatcher } = useAuthStatusToast()
 
-const { state: bookmarksState, asyncStatus: bookmarksAsyncStatus } = useQuery(projectBookmarksQuery)
+const { state } = useMyLandingPage()
 
-const isLoading = computed(() => bookmarksAsyncStatus.value === 'loading')
-const bookmarks = computed(() =>
-  bookmarksState.value.status === 'success' ? bookmarksState.value.data : undefined
-)
+const visibleWidgets = computed(() => state.value.data?.widgets.filter(widget => widget.visible))
+
+// A newly registered user can already open this page, but has no settings until approved.
+const isUnapproved = computed(() => hasTrpcErrorCode(state.value.error, 'UNAUTHORIZED'))
 
 onMounted(() => {
   setOpen(false)
@@ -37,24 +53,65 @@ onUnmounted(() => {
       title="Welcome to Firn!"
     />
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+    <PageToolbar
+      label="Landing page actions"
+      class="mb-8"
+    >
+      <NButton
+        btn="soft-gray hover:outline-gray"
+        leading="i-lucide-layout-dashboard"
+        label="Customise this page"
+        to="/settings/landing-page"
+        :disabled="!state.data"
+      />
+    </PageToolbar>
+
+    <div
+      v-if="visibleWidgets?.length"
+      class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start"
+    >
+      <div
+        v-for="widget in visibleWidgets"
+        :key="widget.id"
+        class="min-w-0"
+      >
+        <component :is="WIDGET_COMPONENTS[widget.id]" />
+      </div>
+    </div>
+
+    <p
+      v-else-if="visibleWidgets"
+      class="text-center text-muted"
+    >
+      All widgets are hidden.
+      <NLink
+        to="/settings/landing-page"
+        class="underline text-primary"
+      >
+        Choose what to show
+      </NLink>
+    </p>
+
+    <div
+      v-else-if="state.status === 'error'"
+      class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start"
+    >
       <CardWelcome />
+      <NAlert
+        v-if="!isUnapproved"
+        alert="border-error"
+        title="Could not load your landing page"
+        :description="state.error.message || 'Something went wrong. Please try again.'"
+        icon="i-lucide-alert-circle"
+      />
+    </div>
 
-      <section class="space-y-4 min-w-0">
-        <NAlert
-          v-if="bookmarksState.status === 'error'"
-          alert="border-error"
-          title="Could not load bookmarks"
-          :description="bookmarksState.error != null ? String(bookmarksState.error) : 'Something went wrong. Please try again.'"
-          icon="i-lucide-alert-circle"
-        />
-
-        <TableProjectBookmarks
-          v-else
-          :bookmarks="bookmarks ?? []"
-          :loading="isLoading"
-        />
-      </section>
+    <div
+      v-else
+      class="grid grid-cols-1 lg:grid-cols-2 gap-8"
+    >
+      <NSkeleton class="h-64 w-full" />
+      <NSkeleton class="h-64 w-full" />
     </div>
   </main>
 </template>

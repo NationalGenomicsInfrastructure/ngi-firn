@@ -24,6 +24,10 @@ const data = {
         {
           title: 'Theme',
           url: '/settings'
+        },
+        {
+          title: 'Landing page',
+          url: '/settings/landing-page'
         }
       ]
     }
