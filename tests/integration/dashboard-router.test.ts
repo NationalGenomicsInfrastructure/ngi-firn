@@ -63,30 +63,31 @@ describe('dashboard router', () => {
   it('offers the admin widget to administrators only', async () => {
     const page = await callerFor(user, { isAdmin: true }).getLandingPage()
     expect(ids(page)).toContain('user-requests')
-    await expect(callerFor(user).updateLandingPage({ widgets: [{ id: 'user-requests', visible: true }] }))
+    await expect(callerFor(user).updateLandingPage({ widgets: [{ id: 'user-requests', visible: true }], quicklinks: [] }))
       .rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
   it('keeps the saved order and appends widgets missing from it', async () => {
     await callerFor(user).updateLandingPage({
-      widgets: [{ id: 'unclaimed-tasks', visible: true }, { id: 'welcome', visible: false }]
+      widgets: [{ id: 'unclaimed-tasks', visible: true }, { id: 'welcome', visible: false }],
+      quicklinks: []
     })
     const page = await callerFor(user).getLandingPage()
     expect(page.widgets.slice(0, 2).map(({ id, visible }) => ({ id, visible }))).toEqual([
       { id: 'unclaimed-tasks', visible: true },
       { id: 'welcome', visible: false }
     ])
-    expect(ids(page)).toEqual(['unclaimed-tasks', 'welcome', 'project-bookmarks', 'work-in-progress'])
+    expect(ids(page)).toEqual(['unclaimed-tasks', 'welcome', 'project-bookmarks', 'quicklinks', 'work-in-progress'])
   })
 
   it('saves again over an existing document', async () => {
-    await callerFor(user).updateLandingPage({ widgets: [{ id: 'welcome', visible: true }] })
+    await callerFor(user).updateLandingPage({ widgets: [{ id: 'welcome', visible: true }], quicklinks: [] })
     expect(ids(await callerFor(user).getLandingPage())[0]).toBe('welcome')
   })
 
   it('survives concurrent first saves', async () => {
     const other = await makeUser('Concurrent')
-    const save = () => callerFor(other).updateLandingPage({ widgets: [{ id: 'welcome', visible: false }] })
+    const save = () => callerFor(other).updateLandingPage({ widgets: [{ id: 'welcome', visible: false }], quicklinks: [] })
     await Promise.all([save(), save()])
     expect((await callerFor(other).getLandingPage()).widgets[0]).toMatchObject({ id: 'welcome', visible: false })
   })
@@ -100,18 +101,49 @@ describe('dashboard router', () => {
 
   it('rejects a widget listed twice', async () => {
     await expect(callerFor(user).updateLandingPage({
-      widgets: [{ id: 'welcome', visible: true }, { id: 'welcome', visible: false }]
+      widgets: [{ id: 'welcome', visible: true }, { id: 'welcome', visible: false }],
+      quicklinks: []
     })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+  })
+
+  it('stores quicklinks in their order', async () => {
+    const quicklinks = [
+      { id: 'a', label: 'Incoming', url: '/inventory/items/incoming', icon: 'i-lucide-package' as const },
+      { id: 'b', label: 'Wiki', url: 'https://example.org/wiki?page=1#top', icon: 'i-lucide-book-open' as const }
+    ]
+    await callerFor(user).updateLandingPage({ widgets: [], quicklinks })
+    expect((await callerFor(user).getLandingPage()).quicklinks).toEqual(quicklinks)
+  })
+
+  it.each([
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    '//example.org',
+    '/\\example.org',
+    '/\t/example.org',
+    '/..//example.org',
+    'example.org',
+    'https://'
+  ])('rejects the quicklink address %j', async (url) => {
+    await expect(callerFor(user).updateLandingPage({
+      widgets: [],
+      quicklinks: [{ id: 'a', label: 'Bad', url, icon: 'i-lucide-link' }]
+    })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+  })
+
+  it('limits the number of quicklinks', async () => {
+    const quicklinks = Array.from({ length: 21 }, (_, i) => ({ id: String(i), label: 'Link', url: '/firn', icon: 'i-lucide-link' as const }))
+    await expect(callerFor(user).updateLandingPage({ widgets: [], quicklinks })).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
 
   it('refuses unapproved and retired accounts', async () => {
     await expect(callerFor(user, { allowLogin: false }).getLandingPage()).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
-    await expect(callerFor(user, { isRetired: true }).updateLandingPage({ widgets: [] })).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    await expect(callerFor(user, { isRetired: true }).updateLandingPage({ widgets: [], quicklinks: [] })).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
   })
 
   it('deletes the settings together with the user', async () => {
     const leaving = await makeUser('Leaving')
-    await callerFor(leaving).updateLandingPage({ widgets: [] })
+    await callerFor(leaving).updateLandingPage({ widgets: [], quicklinks: [] })
     await UserService.deleteUserByAdmin({
       googleId: leaving.googleId,
       googleGivenName: leaving.googleGivenName,

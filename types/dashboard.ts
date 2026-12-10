@@ -1,5 +1,5 @@
 import type { BaseDocument } from '../server/database/couchdb'
-import type { DashboardWidgetSetting } from '../schemas/dashboard'
+import type { DashboardWidgetSetting, Quicklink } from '../schemas/dashboard'
 
 /*
  * Per-user settings, one document per user with the id `userconfig-<user _id>`.
@@ -14,6 +14,7 @@ export interface FirnUserConfigDocument extends BaseDocument {
   landingPage: {
     /* Array order is the display order. Widgets added to Firn later may be missing. */
     widgets: DashboardWidgetSetting[]
+    quicklinks: Quicklink[]
   }
   updatedAt: string
 }
@@ -26,4 +27,5 @@ export interface DisplayDashboardWidget extends DashboardWidgetSetting {
 
 export interface DisplayLandingPage {
   widgets: DisplayDashboardWidget[]
+  quicklinks: Quicklink[]
 }

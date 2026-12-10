@@ -1,8 +1,8 @@
 /*
  * DashboardService - per-user landing page settings.
  *
- * getLandingPage(userId, isAdmin) - The widgets offered to the user, in their order
- * saveLandingPage(userId, input, isAdmin) - Store the user's order and visibility
+ * getLandingPage(userId, isAdmin) - The widgets offered to the user, in their order, and their quicklinks
+ * saveLandingPage(userId, input, isAdmin) - Store the user's order, visibility and quicklinks
  * deleteUserConfig(userId) - Remove the settings of a deleted user
  */
 import { couchDB, isCouchConflict } from '../database/couchdb'
@@ -27,6 +27,11 @@ const WIDGETS: Record<DashboardWidgetId, WidgetDefinition> = {
     title: 'Project bookmarks',
     description: 'The projects you have bookmarked.',
     defaultVisible: true
+  },
+  'quicklinks': {
+    title: 'Quicklinks',
+    description: 'Large buttons to the pages you choose, inside or outside Firn.',
+    defaultVisible: false
   },
   'work-in-progress': {
     title: 'My work in progress',
@@ -69,9 +74,10 @@ function resolveWidgets(stored: DashboardWidgetSetting[], isAdmin: boolean): Das
   return [...kept, ...added]
 }
 
-function toDisplayLandingPage(stored: DashboardWidgetSetting[], isAdmin: boolean): DisplayLandingPage {
+function toDisplayLandingPage(stored: FirnUserConfigDocument['landingPage'] | undefined, isAdmin: boolean): DisplayLandingPage {
   return {
-    widgets: resolveWidgets(stored, isAdmin).map(({ id, visible }) => ({
+    quicklinks: stored?.quicklinks ?? [],
+    widgets: resolveWidgets(stored?.widgets ?? [], isAdmin).map(({ id, visible }) => ({
       id,
       visible,
       title: WIDGETS[id].title,
@@ -83,7 +89,7 @@ function toDisplayLandingPage(stored: DashboardWidgetSetting[], isAdmin: boolean
 export const DashboardService = {
   async getLandingPage(userId: string, isAdmin: boolean): Promise<DisplayLandingPage> {
     const config = await couchDB.getDocument<FirnUserConfigDocument>(configDocId(userId))
-    return toDisplayLandingPage(config?.landingPage.widgets ?? [], isAdmin)
+    return toDisplayLandingPage(config?.landingPage, isAdmin)
   },
 
   /* Replaces the stored settings. A concurrent save is retried from a fresh read; the last one wins. */
@@ -98,7 +104,7 @@ export const DashboardService = {
       const config = {
         type: 'firnUserConfig' as const,
         schema: 1 as const,
-        landingPage: { widgets: input.widgets },
+        landingPage: input,
         updatedAt: new Date().toISOString()
       }
       try {
@@ -108,7 +114,7 @@ export const DashboardService = {
         else {
           await couchDB.createDocument({ _id, ...config })
         }
-        return toDisplayLandingPage(input.widgets, isAdmin)
+        return toDisplayLandingPage(input, isAdmin)
       }
       catch (error) {
         if (!isCouchConflict(error) || attempt >= 3) throw error

@@ -97,6 +97,22 @@ export default defaultConfig({
     // Toast icons - need to be available immediately for composables.
     // Keep dynamic i-lucide-* names from utility maps/functions in this safelist,
     // or UnoCSS may miss them during extraction.
+    // Quicklink icons (quicklinkIconSchema in schemas/dashboard.ts)
+    'i-lucide-link',
+    'i-lucide-star',
+    'i-lucide-search',
+    'i-lucide-folder',
+    'i-lucide-book-open',
+    'i-lucide-file-text',
+    'i-lucide-table',
+    'i-lucide-calendar',
+    'i-lucide-message-square',
+    'i-lucide-flask-conical',
+    'i-lucide-test-tubes',
+    'i-lucide-dna',
+    'i-lucide-microscope',
+    'i-lucide-package',
+    'i-lucide-refrigerator',
     'i-lucide-align-left',
     'i-lucide-arrow-down-to-line',
     'i-lucide-bed-single',
