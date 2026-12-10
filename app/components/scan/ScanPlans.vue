@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { DisplayMyTaskActivation } from '~~/types/productivity'
 import { formatDate } from '~/utils/dates/formatting'
 import { TASK_IMPORTANCE_OPTIONS, taskOptionLabel } from '~/utils/tasks/options'
+import { groupActivationsByTask, heldStepCount, planNeedsReconciliation, type Plan } from '~/utils/tasks/plans'
 
 /*
  * The Plans tab: the tasks in which the user has unfinished activated work, and carrying out the one
@@ -27,33 +27,9 @@ watch(asyncStatus, (status, previous) => {
   if (previous === 'loading' && status === 'idle' && state.value.status === 'success') drafts.prune(state.value.data)
 })
 
-interface Plan {
-  taskSlug: string
-  task: DisplayMyTaskActivation['task']
-  activations: DisplayMyTaskActivation[]
-}
-
-/* One entry per task, in the server's order (earliest due date first). */
-const plans = computed(() => {
-  const bySlug = new Map<string, Plan>()
-  for (const activation of state.value.data ?? []) {
-    const { taskSlug, task } = activation
-    const plan = bySlug.get(taskSlug) ?? { taskSlug, task, activations: [] }
-    plan.activations.push(activation)
-    bySlug.set(taskSlug, plan)
-  }
-  return [...bySlug.values()]
-})
+const plans = computed(() => groupActivationsByTask(state.value.data ?? []))
 
 const current = computed(() => plans.value.find(plan => plan.taskSlug === opened.value?.taskSlug))
-
-function heldCount(plan: Plan): number {
-  return plan.activations.reduce((sum, activation) => sum + activation.steps.filter(step => step.state === 'held').length, 0)
-}
-
-function needsReconciliation(plan: Plan): boolean {
-  return plan.activations.some(activation => activation.state === 'needs_reconciliation')
-}
 
 function open(plan: Plan) {
   opened.value = { taskSlug: plan.taskSlug, title: plan.task.title, finished: false }
@@ -160,7 +136,7 @@ function markFinished(taskSlug: string) {
             <span class="min-w-0 flex-1 space-y-1">
               <span class="block text-lg font-semibold break-words">{{ plan.task.title }}</span>
               <span class="flex flex-wrap items-center gap-2 text-sm text-muted">
-                <span>{{ heldCount(plan) }} {{ heldCount(plan) === 1 ? 'step' : 'steps' }} to record</span>
+                <span>{{ heldStepCount(plan) }} {{ heldStepCount(plan) === 1 ? 'step' : 'steps' }} to record</span>
                 <span v-if="plan.task.dueDate">· due {{ formatDate(plan.task.dueDate, { relative: true }) }}</span>
                 <NBadge
                   v-if="plan.task.importance === 'important'"
@@ -169,7 +145,7 @@ function markFinished(taskSlug: string) {
                   badge="solid-primary"
                 />
                 <NBadge
-                  v-if="needsReconciliation(plan)"
+                  v-if="planNeedsReconciliation(plan)"
                   label="Needs reconciliation"
                   icon="i-lucide-triangle-alert"
                   badge="solid-error"
