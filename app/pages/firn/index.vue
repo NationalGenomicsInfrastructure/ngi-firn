@@ -11,7 +11,6 @@ import {
   DashboardWidgetWorkInProgress
 } from '#components'
 import type { DashboardWidgetId } from '~~/schemas/dashboard'
-import { hasTrpcErrorCode } from '~/utils/errors'
 
 definePageMeta({
   layout: 'private'
@@ -35,9 +34,6 @@ const { authStatusWatcher } = useAuthStatusToast()
 const { state } = useMyLandingPage()
 
 const visibleWidgets = computed(() => state.value.data?.widgets.filter(widget => widget.visible))
-
-// A newly registered user can already open this page, but has no settings until approved.
-const isUnapproved = computed(() => hasTrpcErrorCode(state.value.error, 'UNAUTHORIZED'))
 
 onMounted(() => {
   setOpen(false)
@@ -98,19 +94,13 @@ onUnmounted(() => {
       </NLink>
     </p>
 
-    <div
+    <NAlert
       v-else-if="state.status === 'error'"
-      class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start"
-    >
-      <CardWelcome />
-      <NAlert
-        v-if="!isUnapproved"
-        alert="border-error"
-        title="Could not load your landing page"
-        :description="state.error.message || 'Something went wrong. Please try again.'"
-        icon="i-lucide-alert-circle"
-      />
-    </div>
+      alert="border-error"
+      title="Could not load your landing page"
+      :description="state.error.message || 'Something went wrong. Please try again.'"
+      icon="i-lucide-alert-circle"
+    />
 
     <div
       v-else

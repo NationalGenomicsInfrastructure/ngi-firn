@@ -105,8 +105,9 @@ export default defineOAuthGoogleEventHandler({
         // convert to session user
         const [sessionUser, sessionUserSecure] = await UserService.convertToSessionUser(newFirnUser, 'google')
 
+        // No `user` in the session: the account may not log in before an admin has approved it.
         await replaceUserSession(event, {
-          user: sessionUser,
+          registration: { name: sessionUser.name, avatar: sessionUser.avatar, startedAt: Date.now() },
           secure: sessionUserSecure,
           authStatus: {
             kind: 'success',

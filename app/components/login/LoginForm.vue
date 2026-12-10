@@ -1,5 +1,10 @@
 <script setup lang="ts">
-const { user, session, clear } = useUserSession()
+const { session, clear } = useUserSession()
+// Kept for display after the session is dropped.
+const registration = ref(session.value?.registration)
+watch(() => session.value?.registration, (value) => {
+  if (value) registration.value = value
+})
 const route = useRoute()
 const { showSuccess } = useFirnToast()
 
@@ -28,6 +33,16 @@ const items = ref([
 ])
 
 const activeTab = ref(items.value[0]?.value)
+
+// Once nothing is left to do, drop the registration: the next person at a shared computer must not
+// be able to link their GitHub account to it.
+function dropFinishedRegistration() {
+  if (stage.value === 'pending-approval' && session.value?.registration) {
+    clear()
+  }
+}
+watch(stage, dropFinishedRegistration, { flush: 'post' })
+onMounted(dropFinishedRegistration)
 
 // Clear the session by default to prevent lingering sessions, unless a step in the multi-step process is specified.
 onMounted(() => {
@@ -140,9 +155,9 @@ onUnmounted(() => authStatusWatcher && authStatusWatcher())
         >
           <div class="text-center space-y-2">
             <NAvatar
-              v-if="user?.avatar"
+              v-if="registration?.avatar"
               size="sm:3xl md:4xl lg:5xl"
-              :src="user?.avatar"
+              :src="registration?.avatar"
               class="border-2 border-black rounded-full"
             />
             <NAvatar
@@ -153,7 +168,7 @@ onUnmounted(() => authStatusWatcher && authStatusWatcher())
               class="border-2 border-black rounded-full"
             />
             <h3 class="text-lg font-semibold">
-              Welcome to Firn, {{ user?.name }}
+              Welcome to Firn, {{ registration?.name }}
             </h3>
             <p class="text-muted">
               Your Google account has been connected. Optionally, you can now also link your GitHub account as alternative access method or complete the registration.
@@ -187,9 +202,9 @@ onUnmounted(() => authStatusWatcher && authStatusWatcher())
         >
           <div class="text-center space-y-2">
             <NAvatar
-              v-if="user?.avatar"
+              v-if="registration?.avatar"
               size="sm:3xl md:4xl lg:5xl"
-              :src="user?.avatar"
+              :src="registration?.avatar"
               class="border-2 border-black rounded-full"
             />
             <NAvatar

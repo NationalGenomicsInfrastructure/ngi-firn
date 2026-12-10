@@ -90,7 +90,7 @@ Defined in `server/trpc/init.ts`. Use the appropriate procedure type:
 | `baseProcedure` | Public, no auth required |
 | `authedProcedure` | Logged-in user with `allowLogin` and not retired |
 | `adminProcedure` | Admin only (`ctx.secure.isAdmin`) |
-| `firnUserProcedure` | Needs full `FirnUser` object from DB in context |
+| `firnUserProcedure` | Like `authedProcedure`, plus the full `FirnUser` object from DB in context |
 | `tokenProcedure` | Allows token-based auth (lab tablets) |
 
 The tRPC context (`server/trpc/init.ts`) populates `ctx.user`, `ctx.secure`, and `ctx.firnUser` from either session cookies or the `Authorization` header token.
@@ -359,6 +359,7 @@ Task steps, activations and inventory holds interact; see `docs/tasks-and-reserv
 - **Google OAuth** is mandatory; users must have a `@scilifelab.se` email.
 - **GitHub OAuth** is optional; links to the same Firn account.
 - **Token auth** (`server/security/tokens.server.ts`) is for lab tablets and shared computers; tokens are user-issued and revocable.
+- An unapproved or retired account must never be logged in: do not put `user` into its session (that is what `loggedIn` means). A new sign-up gets `registration` instead, which only serves the optional GitHub linking step.
 - New users self-request access; an admin must approve them. `NUXT_SESSION_PASSWORD` (≥ 32 chars) seals session cookies and signs tokens — rotating it invalidates all sessions.
 - Computers are shared: log users out with `useLogout()`, not `useUserSession().clear()` plus a client-side navigation, and keep logins full page loads. Both drop the previous user's cached data.
 - Never log the `cookie` or `authorization` request headers.

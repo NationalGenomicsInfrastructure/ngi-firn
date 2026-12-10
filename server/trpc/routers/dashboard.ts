@@ -1,10 +1,9 @@
 import { TRPCError } from '@trpc/server'
-import { authedProcedure, createTRPCRouter, getFirnUser } from '../init'
+import { createTRPCRouter, firnUserProcedure } from '../init'
 import { updateLandingPageSchema } from '../../../schemas/dashboard'
 import type { DisplayLandingPage } from '../../../types/dashboard'
 
-// Not firnUserProcedure: that one does not check whether the account is approved or retired.
-const selfProcedure = authedProcedure.use(getFirnUser).use(({ ctx, next }) => {
+const selfProcedure = firnUserProcedure.use(({ ctx, next }) => {
   if (!ctx.firnUser) {
     throw new TRPCError({ code: 'UNAUTHORIZED' })
   }

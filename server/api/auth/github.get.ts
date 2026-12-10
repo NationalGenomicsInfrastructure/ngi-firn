@@ -16,6 +16,8 @@ import type { GitHubUser, SessionUser, SessionUserSecure } from '../../../types/
 
 const OAUTH_REDIRECT_COOKIE = 'oauth-github-redirect'
 const OAUTH_COOKIE_MAX_AGE = 60 * 10 // 10 minutes, aligned with OAuth state
+// How long after signing up GitHub can be linked. Later, someone else may be at the computer.
+const REGISTRATION_MAX_AGE_MS = 10 * 60 * 1000
 
 /**
  * Get and clear the redirect URL stored when initiating the OAuth flow.
@@ -128,11 +130,13 @@ const githubHandler = defineOAuthGitHubEventHandler({
         }
       }
       else { // no FirnUser found in the database based on the GitHub ID -> this is likely a linking attempt
-      // get the existing session, if it is a linking attempt, there should be a (Google) sessionUser with a linkedGitHub field
+      // A linking attempt comes from a logged-in user, or from someone who has just registered and is not approved yet.
         const session = await getUserSession(event) // get the server session
-        const sessionUser = session?.user as SessionUser
+        const sessionUser = session?.user as SessionUser | undefined
+        const startedAt = session?.registration?.startedAt
+        const isRegistering = startedAt !== undefined && Date.now() - startedAt < REGISTRATION_MAX_AGE_MS
 
-        if (sessionUser) {
+        if (sessionUser || isRegistering) {
           if (sessionUser?.linkedGitHub) {
             // The sessionUser is already linked to a GitHub user, but it was not matched to the current OAuth GitHub user -> reject
             await replaceUserSession(event, {
@@ -159,7 +163,20 @@ const githubHandler = defineOAuthGitHubEventHandler({
               // link the FirnUser to the OAuth GitHub user
               const linkedUser = await UserService.linkGitHubUser(referenceUser, githubUser)
 
-              if (linkedUser) {
+              if (linkedUser && (!linkedUser.allowLogin || linkedUser.isRetired)) {
+                // Linked, but the account is not approved: this must not log them in.
+                await replaceUserSession(event, {
+                  authStatus: {
+                    kind: 'warning',
+                    reject: true,
+                    title: 'GitHub account linked, awaiting approval',
+                    message: 'Your GitHub account is linked. You can log in once an admin has approved your account.'
+                  }
+                })
+                getAndClearRedirectUrl(event)
+                return sendRedirect(event, '/?step=pending-approval', 401)
+              }
+              else if (linkedUser) {
                 // update the sessionUser with the linked GitHub user
                 // convert to session user
                 const [sessionUser, sessionUserSecure] = await UserService.convertToSessionUser(linkedUser, 'github')
@@ -175,7 +192,7 @@ const githubHandler = defineOAuthGitHubEventHandler({
                     message: `Successfully linked your Firn user account ${sessionUser.name} to your GitHub account.`
                   }
                 })
-                const redirectUrl = getAndClearRedirectUrl(event) ?? '/?step=pending-approval'
+                const redirectUrl = getAndClearRedirectUrl(event) ?? '/firn'
                 return sendRedirect(event, redirectUrl, 201)
               }
               else { // the linking failed, likely a database issue with updating the document then.

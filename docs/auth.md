@@ -16,6 +16,12 @@ After a successful authentication via Google, users can optionally link their Gi
 
 Inside Firn, users have the option to issue login tokens for their account, which contain all relevant information to log in as this particular user. These tokens should therefore be treated as confidential credentials, yet can be revoked if the information has been lost or was obtained by others.
 
+### Accounts awaiting approval
+
+An account that is not approved, or is retired, is never logged in. "Logged in" means the session has a `user`, so no login path may set it for such an account, and `authedProcedure` and `firnUserProcedure` refuse it.
+
+A new sign-up gets `registration` (name, avatar, time) in the session instead of `user`. It exists only for the optional GitHub linking step, expires after 10 minutes and is dropped once the registration is finished, because computers are shared.
+
 ### OAuth authentication
 
 OAuth is a standard to that allows to establish the identity of a user through another service (the OAuth provider). The OAuth provider then transmits verified

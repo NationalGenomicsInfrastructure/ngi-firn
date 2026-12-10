@@ -151,6 +151,17 @@ export interface AuthStatus {
   message: string
 }
 
+/*
+ * Someone who has just registered and awaits approval. They are not logged in: their session has
+ * no `user`. It only lets the registration finish, i.e. optionally link GitHub.
+ */
+export interface PendingRegistration {
+  name: string
+  avatar: string | null
+  /* Epoch milliseconds. It expires quickly, because computers are shared. */
+  startedAt: number
+}
+
 // Extend the auth-utils module type declarations to include our custom fields
 declare module '#auth-utils' {
 
@@ -161,5 +172,6 @@ declare module '#auth-utils' {
   interface SecureSessionData extends SessionUserSecure {}
   interface UserSession extends UserSession {
     authStatus?: AuthStatus
+    registration?: PendingRegistration
   }
 }
