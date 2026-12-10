@@ -2,6 +2,7 @@
 import type { Component } from 'vue'
 import {
   CardWelcome,
+  DashboardWidgetNewProjects,
   DashboardWidgetProjectBookmarks,
   DashboardWidgetQuicklinks,
   DashboardWidgetUnclaimedTasks,
@@ -23,6 +24,7 @@ const WIDGET_COMPONENTS: Record<DashboardWidgetId, Component> = {
   'urgent-tasks': DashboardWidgetUrgentTasks,
   'work-in-progress': DashboardWidgetWorkInProgress,
   'unclaimed-tasks': DashboardWidgetUnclaimedTasks,
+  'new-projects': DashboardWidgetNewProjects,
   'user-requests': DashboardWidgetUserRequests
 }
 

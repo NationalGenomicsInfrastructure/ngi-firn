@@ -48,6 +48,11 @@ const WIDGETS: Record<DashboardWidgetId, WidgetDefinition> = {
     description: 'Public tasks that nobody has taken on yet.',
     defaultVisible: false
   },
+  'new-projects': {
+    title: 'New projects',
+    description: 'The most recently opened projects.',
+    defaultVisible: false
+  },
   'user-requests': {
     title: 'User requests',
     description: 'People waiting for their account to be approved.',

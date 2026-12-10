@@ -77,7 +77,7 @@ describe('dashboard router', () => {
       { id: 'unclaimed-tasks', visible: true },
       { id: 'welcome', visible: false }
     ])
-    expect(ids(page)).toEqual(['unclaimed-tasks', 'welcome', 'project-bookmarks', 'quicklinks', 'urgent-tasks', 'work-in-progress'])
+    expect(ids(page)).toEqual(['unclaimed-tasks', 'welcome', 'project-bookmarks', 'quicklinks', 'urgent-tasks', 'work-in-progress', 'new-projects'])
   })
 
   it('saves again over an existing document', async () => {

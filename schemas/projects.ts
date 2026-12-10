@@ -255,6 +255,12 @@ export const searchProjectsInputSchema = z.object({
 export type SearchProjectsInputSchema = z.input<typeof searchProjectsInputSchema>
 export type SearchProjectsInput = z.output<typeof searchProjectsInputSchema>
 
+export const listNewestProjectsInputSchema = z.strictObject({
+  limit: z.number().int().min(1).max(50)
+})
+
+export type ListNewestProjectsInputSchema = z.infer<typeof listNewestProjectsInputSchema>
+
 export const projectSearchResultSchema = z.discriminatedUnion('available', [
   z.object({
     available: z.literal(true),

@@ -11,6 +11,7 @@ export const dashboardWidgetIdSchema = z.enum([
   'urgent-tasks',
   'work-in-progress',
   'unclaimed-tasks',
+  'new-projects',
   'user-requests'
 ])
 

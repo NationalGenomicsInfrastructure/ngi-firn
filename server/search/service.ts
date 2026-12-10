@@ -307,6 +307,25 @@ export const SearchService = {
     }
   },
 
+  /* The most recently opened projects, or null when the catalog cannot serve. */
+  async listNewestProjects(limit: number): Promise<ProjectCatalogSearchResult['items'] | null> {
+    const client = getSearchClient()
+    if (!client || !isCatalogServable()) {
+      return null
+    }
+    try {
+      const res = await client.index<ProjectCatalogIndexDocument>(projectCatalogIndexName()).search('', {
+        limit,
+        sort: ['openDateTs:desc']
+      })
+      return res.hits.map(hit => toProjectCatalogItem(hit))
+    }
+    catch (error) {
+      console.error('Listing the newest projects failed; falling back to CouchDB:', error)
+      return null
+    }
+  },
+
   /* Unique filter values (with project counts) for the /projects dropdowns, from catalog facets. */
   async getProjectFilterOptions(): Promise<ProjectCatalogFilterOptions | null> {
     const client = getSearchClient()

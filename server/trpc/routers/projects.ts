@@ -1,7 +1,8 @@
 import { TRPCError } from '@trpc/server'
-import { createTRPCRouter, firnUserProcedure } from '../init'
+import { authedProcedure, createTRPCRouter, firnUserProcedure } from '../init'
 import type { ProjectsAvailableResultSchema, ProjectSingleResultSchema, ProjectListResultSchema, ProjectListWithDetailsResultSchema, ProjectSearchResultSchema, ProjectFilterOptionsResultSchema } from '~~/schemas/projects'
 import {
+  listNewestProjectsInputSchema,
   getProjectInputSchema,
   listProjectsSummaryInputSchema,
   searchProjectsInputSchema,
@@ -55,6 +56,27 @@ export const projectsRouter = createTRPCRouter({
         scan_truncated: result.scan_truncated,
         scan_at_max: result.scan_at_max
       }
+    }),
+
+  /**
+   * The most recently opened projects. Without the search catalog, the open projects with the
+   * highest project ids stand in for them: ids are issued in sequence.
+   */
+  listNewest: authedProcedure
+    .input(listNewestProjectsInputSchema)
+    .query(async ({ input }): Promise<ProjectListResultSchema> => {
+      const { SearchService } = await import('../../search/service')
+      const newest = await SearchService.listNewestProjects(input.limit)
+      if (newest) {
+        return { available: true, items: newest }
+      }
+
+      const { ProjectService } = await import('../../crud/projects.server')
+      if (!(await ProjectService.isProjectsAvailable())) {
+        return { available: false }
+      }
+      const result = await ProjectService.listProjectsSummary({ status: 'open', limit: input.limit })
+      return { available: true, items: result.items }
     }),
 
   /**

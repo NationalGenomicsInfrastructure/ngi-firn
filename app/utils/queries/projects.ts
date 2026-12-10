@@ -21,6 +21,7 @@ export const PROJECTS_QUERY_KEYS = {
   /** Meilisearch-backed (CouchDB fallback) project search; embeds a stable serialization of the debounced request. */
   search: (params: SearchProjectsInputSchema) => [...PROJECTS_QUERY_KEYS.root, 'search', JSON.stringify(params)] as const,
   filterOptions: () => [...PROJECTS_QUERY_KEYS.root, 'filterOptions'] as const,
+  newest: (limit: number) => [...PROJECTS_QUERY_KEYS.root, 'newest', limit] as const,
   /** Single project by project_id (public identifier, used in URLs). */
   project: (projectId: string) => [...PROJECTS_QUERY_KEYS.root, 'project', projectId] as const,
   /** Project bookmarks for the current user. */
@@ -48,6 +49,17 @@ export const projectSummariesQuery = defineQueryOptions(
 )
 
 export type ProjectSummariesQueryResult = ProjectListResultSchema
+
+// The most recently opened projects
+export const newestProjectsQuery = defineQueryOptions(
+  (limit: number) => ({
+    key: PROJECTS_QUERY_KEYS.newest(limit),
+    query: () => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.projects.listNewest.query({ limit })
+    }
+  })
+)
 
 // Query for project summaries with full view value (details, project_summary, order_details, etc.). For subset use (e.g. bookmarked projects).
 export const projectSummariesQueryWithDetails = defineQueryOptions(
