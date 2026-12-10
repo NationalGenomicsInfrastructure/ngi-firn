@@ -3,6 +3,7 @@ import type { Component } from 'vue'
 import {
   CardWelcome,
   DashboardWidgetProjectBookmarks,
+  DashboardWidgetQuicklinks,
   DashboardWidgetUnclaimedTasks,
   DashboardWidgetUserRequests,
   DashboardWidgetWorkInProgress
@@ -17,6 +18,7 @@ definePageMeta({
 const WIDGET_COMPONENTS: Record<DashboardWidgetId, Component> = {
   'welcome': CardWelcome,
   'project-bookmarks': DashboardWidgetProjectBookmarks,
+  'quicklinks': DashboardWidgetQuicklinks,
   'work-in-progress': DashboardWidgetWorkInProgress,
   'unclaimed-tasks': DashboardWidgetUnclaimedTasks,
   'user-requests': DashboardWidgetUserRequests

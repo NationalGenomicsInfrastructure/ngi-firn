@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { DisplayDashboardWidget } from '~~/types/dashboard'
+import type { Quicklink } from '~~/schemas/dashboard'
+import type { DisplayDashboardWidget, DisplayLandingPage } from '~~/types/dashboard'
 import { updateLandingPage } from '~/utils/mutations/dashboard'
 
 definePageMeta({
@@ -9,26 +10,40 @@ definePageMeta({
 const { state } = useMyLandingPage()
 const { saveLandingPage, isLoading: isSaving } = updateLandingPage()
 
-/* The unsaved arrangement; null while nothing has been changed. */
-const draft = ref<DisplayDashboardWidget[] | null>(null)
+/* The unsaved settings; null while nothing has been changed. */
+const draft = ref<DisplayLandingPage | null>(null)
 
-const widgets = computed(() => draft.value ?? state.value.data?.widgets ?? [])
+const widgets = computed(() => (draft.value ?? state.value.data)?.widgets ?? [])
+const quicklinks = computed(() => (draft.value ?? state.value.data)?.quicklinks ?? [])
+
+const quicklinksHidden = computed(() => widgets.value.some(widget => widget.id === 'quicklinks' && !widget.visible))
+
+function change(changes: Partial<DisplayLandingPage>) {
+  draft.value = { widgets: widgets.value, quicklinks: quicklinks.value, ...changes }
+}
 
 function setVisible(index: number, visible: boolean) {
-  draft.value = widgets.value.map((widget, i) => i === index ? { ...widget, visible } : widget)
+  change({ widgets: widgets.value.map((widget, i) => i === index ? { ...widget, visible } : widget) })
 }
 
 function move(index: number, offset: -1 | 1) {
-  const reordered = [...widgets.value]
+  const reordered: DisplayDashboardWidget[] = [...widgets.value]
   const [moved] = reordered.splice(index, 1)
   if (!moved) return
   reordered.splice(index + offset, 0, moved)
-  draft.value = reordered
+  change({ widgets: reordered })
+}
+
+function setQuicklinks(next: Quicklink[]) {
+  change({ quicklinks: next })
 }
 
 async function save() {
   try {
-    await saveLandingPage({ widgets: widgets.value.map(({ id, visible }) => ({ id, visible })) })
+    await saveLandingPage({
+      widgets: widgets.value.map(({ id, visible }) => ({ id, visible })),
+      quicklinks: quicklinks.value
+    })
     draft.value = null
   }
   catch {
@@ -56,6 +71,11 @@ async function save() {
       class="h-64 w-full"
     />
     <template v-else>
+      <PageSectionHeading
+        variant="section"
+        title="Widgets"
+        class="mb-3"
+      />
       <ol class="space-y-2">
         <li
           v-for="(widget, index) in widgets"
@@ -97,7 +117,30 @@ async function save() {
         </li>
       </ol>
 
-      <div class="mt-4 flex flex-wrap justify-end gap-2">
+      <PageSectionHeading
+        variant="section"
+        title="Quicklinks"
+        class="mt-8 mb-3"
+      />
+      <p
+        v-if="quicklinksHidden && quicklinks.length"
+        class="mb-3 text-sm text-muted"
+      >
+        Switch on the Quicklinks widget above to see these on your start page.
+      </p>
+      <DashboardQuicklinkEditor
+        :quicklinks="quicklinks"
+        :disabled="isSaving"
+        @update:quicklinks="setQuicklinks"
+      />
+
+      <div class="sticky bottom-0 mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-muted bg-base py-3">
+        <p
+          v-if="draft"
+          class="mr-auto text-sm text-muted"
+        >
+          You have unsaved changes.
+        </p>
         <NButton
           btn="ghost-gray"
           label="Discard changes"
