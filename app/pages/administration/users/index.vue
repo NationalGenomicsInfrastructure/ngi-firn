@@ -23,8 +23,10 @@ const retiredUsers = computed(() => retiredUsersState.value.status === 'success'
       title="User overview"
       description="Manage our users and their permissions."
     />
-    <PageHeadline
-      section="Active users"
+    <PageSectionHeading
+      title="Active users"
+      variant="section"
+      class="mt-8 mb-4"
     />
     <div>
       <TableUserAdminDisplay
@@ -32,8 +34,10 @@ const retiredUsers = computed(() => retiredUsersState.value.status === 'success'
         :loading="isLoading"
       />
     </div>
-    <PageHeadline
-      section="Inactive users"
+    <PageSectionHeading
+      title="Inactive users"
+      variant="section"
+      class="mt-8 mb-4"
     />
     <div>
       <TableUserAdminDisplay

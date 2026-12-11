@@ -22,8 +22,10 @@ const pendingUsers = computed(() => pendingUsersState.value.status === 'success'
     />
     <div class="grid w-full grid-cols-2 md:grid-cols-3 gap-4">
       <div class="col-span-2 space-y-4 mr-4">
-        <PageHeadline
-          section="Pending users"
+        <PageSectionHeading
+          title="Pending users"
+          variant="section"
+          class="mt-8 mb-4"
         />
         <p class="text-muted mb-4">
           Approve users who self-requested access to the system.

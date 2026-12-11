@@ -24,7 +24,11 @@ const errorMessage = computed(() =>
 </script>
 
 <template>
-  <PageHeadline section="Items in this equipment" />
+  <PageSectionHeading
+    title="Items in this equipment"
+    variant="section"
+    class="mt-8 mb-4"
+  />
   <NTabs :default-value="defaultTab">
     <NTabsList class="mx-auto">
       <NTabsTrigger value="list">

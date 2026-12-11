@@ -532,7 +532,7 @@ Verify quickly with a UnoCSS generator over the real config: the generated CSS m
 Full guide: `docs/ui-style.md`. Short version for new or reworked pages:
 
 - **Search/filter areas** use `<FilterBar>` (`#primary` slot for a search input, or `title`/`description`/`#actions` header for form-style filters). Do not wrap them in an `NCard`.
-- **Headings**: `<PageSectionHeading>` (`variant="rule"` for "Results" lines, `variant="section"` for categories). The display font (`font-display`, Alkatra) is only for page titles and section headings, never for names or data.
+- **Headings**: `<PageSectionHeading>` (`variant="rule"` for "Results" lines, `variant="section"` for categories). It has no margins of its own; pass `class="mt-8 mb-4"` unless the layout already spaces it. The display font (`font-display`, Alkatra) is only for page titles and section headings, never for names or data.
 - **Page actions**: actions on what a detail page shows go in `<PageToolbar>` under the page title (closing actions in `#end`), not in a card footer (existing inventory pages are not migrated). An action that extends a list on the page (adding a task step) goes right below that list instead. Ask for confirmation with `<DialogConfirmAction>`.
 - **Cards without a header** that carry the signature left edge use `<CardAccent>`. Do **not** put `border-l-8` on a bare `NCard`: Una drops the content's top padding when it expects a header, so the content touches the top edge.
 - **Project numbers** (`P.Name_45_11`) are rendered with `<ProjectNumberCircles>`. Project/entity names are regular font, `font-semibold text-primary-700 dark:text-primary-300`.

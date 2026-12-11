@@ -19,7 +19,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | --- | --- | --- |
 | Search or filter area above a list | `<FilterBar>` | `app/components/filter/FilterBar.vue` |
 | Caption for a filter group or a form field | `<FilterLabel>` or `UI_LABEL_STYLE` | `app/components/filter/FilterLabel.vue`, `app/utils/ui.ts` |
-| Introduce a list/table ("Results") | `<PageSectionHeading title="…" meta="12 matches">` | `app/components/page/SectionHeading.vue` |
+| Introduce a list/table ("Results") | `<PageSectionHeading title="…" meta="12 matches">` | `app/components/page/PageSectionHeading.vue` |
 | Separate categories ("Matching projects") | `<PageSectionHeading variant="section" icon="…">` with `#badge` | same |
 | Card without header that carries the accent edge | `<CardAccent>` (`edge="sm"` for small cards in a grid) | `app/components/card/CardAccent.vue` |
 | Project numbers (`P.Name_45_11` → 45, 11) | `<ProjectNumberCircles :project-name :status>` | `app/components/project/ProjectNumberCircles.vue` |
@@ -76,7 +76,7 @@ One raised surface with the accent edge and a focus ring around the whole surfac
 - **Do** write the classes of a new look inside a `.vue` file (template or `<script setup>`). UnoCSS only scans `.vue` files: classes that exist only in a `.ts` string, such as a new constant in `app/utils/ui.ts`, are never generated unless they are in the `safelist`, and the control silently renders unstyled.
 - **Do** keep dynamic colour classes out of the markup. Variants built from variables (`bg-${color}-100`) are not found by UnoCSS; use fixed classes or add them to the `safelist` in `uno.config.ts`.
 - **Don't** wrap the filter bar in another card or give it its own background.
-- **Don't** use `NSeparator` with a label for headings; use `PageSectionHeading`.
+- **Don't** use `NSeparator` with a label for headings; use `PageSectionHeading`. It is the only heading component and has no margins of its own: pass `class="mt-8 mb-4"`, adjusted only where the surrounding layout already spaces it.
 
 ## Migration
 

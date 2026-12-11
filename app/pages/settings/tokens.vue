@@ -33,9 +33,10 @@ const selfUser = computed(() => selfUserState.value.status === 'success' ? selfU
           </NTabsTrigger>
         </NTabsList>
         <NTabsContent value="list">
-          <PageHeadline
-            section="Your current tokens"
-            class="mb-4"
+          <PageSectionHeading
+            title="Your current tokens"
+            variant="section"
+            class="mt-8 mb-4"
           />
           <LazyTableUserTokens
             :tokens="selfUser?.tokens ?? []"
@@ -43,9 +44,10 @@ const selfUser = computed(() => selfUserState.value.status === 'success' ? selfU
           />
         </NTabsContent>
         <NTabsContent value="generate">
-          <PageHeadline
-            section="Generate a new token"
-            class="mb-4"
+          <PageSectionHeading
+            title="Generate a new token"
+            variant="section"
+            class="mt-8 mb-4"
           />
           <LazyStepperTokenGeneration />
         </NTabsContent>

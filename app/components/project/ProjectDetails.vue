@@ -233,7 +233,11 @@ const parsedLinks = computed(() => parseDetailsLinks(props.details?.links))
     </NAccordion>
 
     <div v-if="parsedLinks && Object.keys(parsedLinks).length > 0">
-      <PageHeadline subsection="Links" />
+      <PageSectionHeading
+        title="Links"
+        as="h3"
+        class="mt-6 mb-4"
+      />
       <div class="flex flex-wrap gap-3">
         <NHoverCard
           v-for="(link, key) in parsedLinks"

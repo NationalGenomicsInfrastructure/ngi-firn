@@ -30,8 +30,10 @@ const containersErrorMessage = computed(() => {
 </script>
 
 <template>
-  <PageHeadline
-    section="Containers in this equipment"
+  <PageSectionHeading
+    title="Containers in this equipment"
+    variant="section"
+    class="mt-8 mb-4"
   />
   <NTabs default-value="list">
     <NTabsList class="mx-auto">

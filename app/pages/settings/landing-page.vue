@@ -74,7 +74,7 @@ async function save() {
       <PageSectionHeading
         variant="section"
         title="Widgets"
-        class="mb-3"
+        class="mt-8 mb-4"
       />
       <ol class="space-y-2">
         <li
@@ -120,7 +120,7 @@ async function save() {
       <PageSectionHeading
         variant="section"
         title="Quicklinks"
-        class="mt-8 mb-3"
+        class="mt-8 mb-4"
       />
       <p
         v-if="quicklinksHidden && quicklinks.length"

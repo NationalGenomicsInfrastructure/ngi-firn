@@ -13,8 +13,10 @@ const steps = computed(() => stepsState.value.data)
 
 <template>
   <section class="min-w-0 space-y-4">
-    <PageHeadline
-      :section="steps ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} are planned` : `Plan steps for this task`"
+    <PageSectionHeading
+      :title="steps ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} are planned` : `Plan steps for this task`"
+      variant="section"
+      class="mt-8 mb-4"
     />
     <NAlert
       v-if="stepsState.status === 'error'"

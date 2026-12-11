@@ -30,8 +30,10 @@ const equipmentErrorMessage = computed(() => {
 </script>
 
 <template>
-  <PageHeadline
-    section="Storage equipment in this room"
+  <PageSectionHeading
+    title="Storage equipment in this room"
+    variant="section"
+    class="mt-8 mb-4"
   />
   <NTabs default-value="list">
     <NTabsList class="mx-auto">

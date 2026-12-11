@@ -30,8 +30,10 @@ const childrenErrorMessage = computed(() => {
 </script>
 
 <template>
-  <PageHeadline
-    section="Containers nested in this container"
+  <PageSectionHeading
+    title="Containers nested in this container"
+    variant="section"
+    class="mt-8 mb-4"
   />
   <NTabs default-value="list">
     <NTabsList class="mx-auto">

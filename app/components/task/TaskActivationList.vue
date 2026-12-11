@@ -26,8 +26,10 @@ const numbers = computed(() => stepNumbers(props.steps))
 
 <template>
   <section class="min-w-0 space-y-4">
-    <PageHeadline
-      :section="activations.length ? `${activations.length} ${activations.length === 1 ? 'person is working on this task' : 'people are working on this task'}` : `No progress on this task yet`"
+    <PageSectionHeading
+      :title="activations.length ? `${activations.length} ${activations.length === 1 ? 'person is working on this task' : 'people are working on this task'}` : `No progress on this task yet`"
+      variant="section"
+      class="mt-8 mb-4"
     />
     <NAlert
       v-if="state.status === 'error'"
