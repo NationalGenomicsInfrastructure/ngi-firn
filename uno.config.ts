@@ -86,6 +86,9 @@ export default defaultConfig({
     '[badge~="solid-primary"]',
     '[badge~="solid-yellow"]',
     '[badge~="solid-gray"]',
+    // Bound through STATUS_BADGE (InventoryContainerCapacityCard) and UserAdminExpandedPanel.
+    '[badge~="soft-warning"]',
+    '[badge~="soft-error"]',
     // Button variants bound dynamically (`:btn` in TaskChoice and TaskActivationCheckStep).
     '[btn~="solid-primary"]',
     '[btn~="solid-success"]',

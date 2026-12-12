@@ -117,13 +117,15 @@ watch([includeWeekday, displayTime], ([weekday, time]) => {
     <NTable
       ref="table"
       v-model:expanded="expanded"
+      row-id="firnId"
       :loading="loading"
       :columns="columns"
       :pagination="pagination"
       :data="formattedUsers || []"
       :una="{
         tableRoot: UI_TABLE_FRAME,
-        tableHead: UI_TABLE_HEAD
+        tableHead: UI_TABLE_HEAD,
+        tableBody: UI_TABLE_EXPANDABLE_BODY
       }"
       empty-text="No users"
       empty-icon="i-lucide-user-search"
@@ -140,124 +142,10 @@ watch([includeWeekday, displayTime], ([weekday, time]) => {
       </template>
 
       <template #expanded="{ row }">
-        <div class="-m-4 p-4 border-l-18 border-primary-700 dark:border-primary-900 flex flex-col sm:flex-row items-start gap-4">
-          <div class="flex flex-col items-center gap-2 flex-shrink-0">
-            <NAvatarGroup :max="2">
-              <NAvatar
-                :src="row.original.googleAvatar"
-                :alt="row.original.googleName"
-                size="sm:lg md:xl lg:2xl"
-                avatar="solid-primary"
-              >
-                <template #fallback>
-                  <span class="text-primary-200 dark:text-primary-100 font-extrabold"><NIcon
-                    name="i-lucide-snowflake"
-                    class="w-8 h-8"
-                  />F</span>
-                </template>
-              </NAvatar>
-              <NAvatar
-                v-if="row.original.githubAvatar"
-                :src="row.original.githubAvatar"
-                :alt="row.original.githubName"
-                size="sm:xl md:2xl lg:3xl"
-                avatar="solid-primary"
-              />
-            </NAvatarGroup>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3 text-sm flex-1 ml-10">
-            <div>
-              <div class="flex items-center gap-1.5 mb-0.5">
-                <NIcon
-                  name="i-lucide-snowflake"
-                  class="text-primary-400 dark:text-primary-600 text-xs"
-                />
-                <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Firn ID</span>
-              </div>
-              <p class="font-medium pl-5">
-                {{ row.original.firnId ?? '—' }}
-              </p>
-            </div>
-            <div>
-              <div class="flex items-center gap-1.5 mb-0.5">
-                <NIcon
-                  name="i-lucide-fingerprint"
-                  class="text-primary-400 dark:text-primary-600 text-xs"
-                />
-                <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Google ID</span>
-              </div>
-              <p class="font-medium pl-5">
-                {{ row.original.googleId ?? '—' }}
-              </p>
-            </div>
-            <div>
-              <div class="flex items-center gap-1.5 mb-0.5">
-                <NIcon
-                  name="i-lucide-mail"
-                  class="text-primary-400 dark:text-primary-600 text-xs"
-                />
-                <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Google E-Mail</span>
-              </div>
-              <p class="font-medium pl-5">
-                {{ row.original.googleEmail ?? '—' }}
-              </p>
-            </div>
-            <div>
-              <div class="flex items-center gap-1.5 mb-0.5">
-                <NIcon
-                  name="i-lucide-github"
-                  class="text-primary-400 dark:text-primary-600 text-xs"
-                />
-                <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">GitHub ID</span>
-              </div>
-              <p class="font-medium pl-5">
-                <NLink
-                  :to="row.original.githubUrl"
-                  :label="row.original.githubId ?? 'GitHub not linked'"
-                  :disabled="!row.original.githubUrl"
-                  active-class="text-primary"
-                  external
-                />
-              </p>
-            </div>
-            <div>
-              <div class="flex items-center gap-1.5 mb-0.5">
-                <NIcon
-                  name="i-lucide-key-round"
-                  class="text-primary-400 dark:text-primary-600 text-xs"
-                />
-                <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Tokens</span>
-              </div>
-              <p class="font-medium pl-5">
-                {{ row.original.tokens ? row.original.tokens.length : 0 }}
-              </p>
-            </div>
-          </div>
-
-          <div class="flex flex-col items-end flex-shrink-0 gap-2">
-            <DialogSetUserPermissions
-              v-model:allow-login="row.original.allowLogin"
-              v-model:is-retired="row.original.isRetired"
-              v-model:is-admin="row.original.isAdmin"
-              :google-id="row.original.googleId"
-              :google-given-name="row.original.googleGivenName"
-              :google-family-name="row.original.googleFamilyName"
-            />
-            <DrawerAdminTokens
-              :tokens="row.original.tokens"
-              :google-id="row.original.googleId"
-              :google-email="row.original.googleEmail"
-              :google-given-name="row.original.googleGivenName"
-              :google-family-name="row.original.googleFamilyName"
-            />
-            <DialogDeleteUser
-              :google-id="row.original.googleId"
-              :google-given-name="row.original.googleGivenName"
-              :google-family-name="row.original.googleFamilyName"
-            />
-          </div>
-        </div>
+        <UserAdminExpandedPanel
+          :key="row.original.firnId"
+          :user="row.original"
+        />
       </template>
     </NTable>
     <!-- pagination -->

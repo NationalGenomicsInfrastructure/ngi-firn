@@ -12,10 +12,6 @@ const props = defineProps<{
   isAdmin: boolean
 }>()
 
-const emit = defineEmits<{
-  (e: 'update:allowLogin' | 'update:isRetired' | 'update:isAdmin', value: boolean): void
-}>()
-
 // User states
 const userStateOptions = ref([
   { value: 'pending', label: 'Pending', description: 'User has not yet been approved', icon: 'i-lucide-user-lock' },
@@ -77,11 +73,6 @@ const handleSave = () => {
     isRetired: formData.value.isRetired,
     isAdmin: formData.value.isAdmin
   })
-
-  // Emit v-model changes to update the expanded row immediately
-  emit('update:allowLogin', formData.value.allowLogin)
-  emit('update:isRetired', formData.value.isRetired)
-  emit('update:isAdmin', formData.value.isAdmin)
 }
 </script>
 
@@ -93,7 +84,8 @@ const handleSave = () => {
     <template #trigger>
       <NButton
         :label="isDisabled ? 'Cannot edit self' : 'Administer user'"
-        class="min-w-60 transition delay-300 ease-in-out"
+        class="transition delay-300 ease-in-out"
+        size="sm"
         btn="soft-primary hover:outline-primary"
         :leading="isDisabled ? 'i-lucide-ban' : 'i-lucide-user-pen'"
         :disabled="isDisabled"

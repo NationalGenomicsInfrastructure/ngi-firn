@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { ColumnDef, Row, RowSelectionState, Table } from '@tanstack/vue-table'
 import type { FirnUserToken } from '~~/types/tokens'
-import { formatDate } from '~/utils/dates/formatting'
+import { formatDate, getExpirationStatus } from '~/utils/dates/formatting'
 import { deleteUserTokenByAdmin } from '~/utils/mutations/tokens'
-import { DateTime } from 'luxon'
 
 const props = defineProps<{
   googleId: number
@@ -91,21 +90,6 @@ const handleDeletion = (selectedRows: Row<FirnUserToken>[] | undefined) => {
     }
   }
 }
-
-// Helper function to get expiration status for a given date
-const getExpirationStatus = (expiresAt: string) => {
-  const expiryDate = DateTime.fromISO(expiresAt)
-  // https://moment.github.io/luxon/#/math
-  const diff = expiryDate.diff(DateTime.now(), 'days').shiftTo('days').toObject()
-
-  if (diff.days && diff.days < 0) {
-    return 'expired'
-  }
-  if (diff.days && diff.days <= 7) {
-    return 'expiring-soon'
-  }
-  return 'valid'
-}
 </script>
 
 <template>
@@ -116,7 +100,8 @@ const getExpirationStatus = (expiresAt: string) => {
     <NDrawerTrigger as-child>
       <NButton
         label="Administer tokens"
-        class="min-w-60 transition delay-300 ease-in-out"
+        class="transition delay-300 ease-in-out"
+        size="sm"
         btn="soft-primary hover:outline-primary"
         leading="i-lucide-qr-code"
         :disabled="!props.tokens || props.tokens.length === 0"

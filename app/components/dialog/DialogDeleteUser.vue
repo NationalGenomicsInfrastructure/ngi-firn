@@ -32,7 +32,8 @@ const isDisabled = computed(() => {
     <template #trigger>
       <NButton
         :label="isDisabled ? 'Cannot delete self' : 'Delete user'"
-        class="min-w-60 transition delay-300 ease-in-out"
+        class="transition delay-300 ease-in-out"
+        size="sm"
         btn="soft-error hover:outline-error"
         :leading="isDisabled ? 'i-lucide-ban' : 'i-lucide-user-x'"
         :disabled="isDisabled"
