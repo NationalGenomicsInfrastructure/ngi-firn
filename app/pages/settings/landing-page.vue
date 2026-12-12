@@ -56,7 +56,7 @@ async function save() {
   <main class="mx-auto max-w-3xl px-4 py-8 lg:px-8 sm:px-6">
     <PageTitle
       title="Landing page"
-      description="Choose what your start page shows, and in which order."
+      description="Customize your start page and select which widgets to display."
     />
 
     <NAlert

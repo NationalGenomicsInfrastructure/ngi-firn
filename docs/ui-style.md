@@ -26,6 +26,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Card title without an icon | plain `NCard title description`; `uno.config.ts` gives both the `CardHeading` sizes | `uno.config.ts` shortcuts |
 | Header and frame of any table | `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` |
 | Something waiting for an administrator, shown on the landing page | a `defineAdminTask` entry in `ADMIN_TASKS` (no actions on the landing page) | `app/utils/dashboard/adminTasks.ts` |
+| Cards of differing heights in two columns (landing page) | `<DashboardMasonry>` + `<DashboardMasonryItem>` | `app/components/dashboard/` |
 | Titled, framed dashboard widget | `<DashboardWidgetFrame title icon count>` | `app/components/dashboard/DashboardWidgetFrame.vue` |
 | Frame of an expanded table row, captioned fact columns | `<TableExpandedPanel>`, `<TableFactGroups>` + `UI_TABLE_EXPANDABLE_BODY` | `app/components/table/` |
 | Expanded row of the item table (panel follows what is filled in) | `<InventoryItemExpandedPanel>` | `app/components/inventory/InventoryItemExpandedPanel.vue` |

@@ -17,6 +17,7 @@ function isExternal(url: string): boolean {
       <li
         v-for="link in quicklinks"
         :key="link.id"
+        class="bg-gradient-to-br from-primary-300/20 via-primary-500/20 to-primary-700/20"
       >
         <NuxtLink
           :to="link.url"

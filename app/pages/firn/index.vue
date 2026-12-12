@@ -55,31 +55,14 @@ onUnmounted(() => {
       title="Welcome to Firn!"
     />
 
-    <PageToolbar
-      label="Landing page actions"
-      class="mb-8"
-    >
-      <NButton
-        btn="soft-gray hover:outline-gray"
-        leading="i-lucide-layout-dashboard"
-        label="Customise this page"
-        :disabled="!state.data"
-        @click="navigateTo('/settings/landing-page')"
-      />
-    </PageToolbar>
-
-    <div
-      v-if="visibleWidgets?.length"
-      class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start"
-    >
-      <div
+    <DashboardMasonry v-if="visibleWidgets?.length">
+      <DashboardMasonryItem
         v-for="widget in visibleWidgets"
         :key="widget.id"
-        class="min-w-0"
       >
         <component :is="WIDGET_COMPONENTS[widget.id]" />
-      </div>
-    </div>
+      </DashboardMasonryItem>
+    </DashboardMasonry>
 
     <p
       v-else-if="visibleWidgets"
@@ -108,6 +91,15 @@ onUnmounted(() => {
     >
       <NSkeleton class="h-64 w-full" />
       <NSkeleton class="h-64 w-full" />
+    </div>
+    <div class="flex justify-center mt-6">
+      <NButton
+        btn="ghost-gray hover:outline-gray"
+        leading="i-lucide-layout-dashboard"
+        label="Customise this page"
+        :disabled="!state.data"
+        @click="navigateTo('/settings/landing-page')"
+      />
     </div>
   </main>
 </template>
