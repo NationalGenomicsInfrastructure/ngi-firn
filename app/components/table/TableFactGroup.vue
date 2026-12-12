@@ -12,7 +12,7 @@ withDefaults(defineProps<{
 <template>
   <section>
     <h4
-      class="border-b border-primary-200 pb-1.5 dark:border-primary-800"
+      class="border-b border-primary-400 pb-1.5 dark:border-primary-800"
       :class="UI_LABEL_STYLE"
     >
       {{ title }}

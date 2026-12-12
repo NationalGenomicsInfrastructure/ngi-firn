@@ -68,7 +68,8 @@ const detailRoute = computed(() => `/inventory/items/${encodeURIComponent(slug.v
     >
       <InventoryItemTabs />
 
-      <TableItemActionLog
+      <TableActionLog
+        kind="item"
         :entries="item.recentActionLog"
         :slug="item.slug"
       />

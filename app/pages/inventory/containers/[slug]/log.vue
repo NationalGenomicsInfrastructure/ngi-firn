@@ -78,7 +78,8 @@ const containerTypeLabel = computed(() =>
     >
       <InventoryTabs />
 
-      <TableContainerActionLog
+      <TableActionLog
+        kind="container"
         :entries="container.recentActionLog"
         :slug="container.slug"
       />

@@ -11,17 +11,12 @@ const after = computed(() => formatChangeValue(props.change.after, props.change.
 </script>
 
 <template>
-  <div class="flex flex-col gap-1">
-    <div class="flex items-center gap-1.5">
-      <NIcon
-        name="i-lucide-pencil-ruler"
-        class="text-primary-400 dark:text-primary-600 text-xs"
-      />
-      <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
-        {{ prettifyFieldName(change.field) }}
-      </span>
-    </div>
-    <div class="flex flex-wrap items-center gap-2 pl-5">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <span
+      class="w-32 shrink-0"
+      :class="UI_LABEL_STYLE"
+    >{{ prettifyFieldName(change.field) }}</span>
+    <div class="flex min-w-0 flex-wrap items-center gap-2">
       <NBadge
         badge="soft-info"
         :label="before"
@@ -29,6 +24,7 @@ const after = computed(() => formatChangeValue(props.change.after, props.change.
       <NIcon
         name="i-lucide-arrow-right"
         class="text-muted text-xs shrink-0"
+        aria-label="changed to"
       />
       <NBadge
         badge="soft-success"

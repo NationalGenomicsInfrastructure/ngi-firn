@@ -406,7 +406,7 @@ For **toggle controls and sliders**, use `NFormGroup` instead of `NFormField`:
 
 > ⚠️ **Move-target listings must not be stricter than the move mutation.** The move dialogs list candidates via `getMoveTargets*` while the barcode scanner calls `moveItem`/`moveContainer` directly with no listing. Any rule that exists only in the listing (e.g. the former classification filter in `ItemService.getMoveTargetsForItems`) makes valid destinations unreachable from the UI while the scanner still succeeds. Put a rule in the mutation first; the listing may only mirror it or *sort* by preference, never exclude on it.
 
-> ⚠️ **`NTable` shows only ten rows unless it gets a `pagination` prop.** Its default is `{ pageIndex: 0, pageSize: 10 }` and no pager appears on its own, so further rows vanish silently. Either render `NPagination` (see `TableItemActionLog.vue`) or pass a page size covering all rows (see `TableTaskSteps.vue`). Also set `row-id` when rows have no `id` field.
+> ⚠️ **`NTable` shows only ten rows unless it gets a `pagination` prop.** Its default is `{ pageIndex: 0, pageSize: 10 }` and no pager appears on its own, so further rows vanish silently. Either render `NPagination` (see `TableActionLog.vue`) or pass a page size covering all rows (see `TableTaskSteps.vue`). Also set `row-id` when rows have no `id` field.
 
 > ⚠️ **Do not combine `to` with a changing `:disabled` on `NButton` or `NLink`.** UnaUI (0.67.10) reads `disabled` only once when it renders a link, so it keeps its first value: a button that starts disabled while data loads can never be clicked. Use `@click="navigateTo(…)"` instead of `to`. Details: `docs/ui.md` → "Pitfall: a link button stays disabled".
 

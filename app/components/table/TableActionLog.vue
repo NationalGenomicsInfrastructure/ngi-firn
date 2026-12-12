@@ -8,11 +8,14 @@ import type { InventoryActionType, InventoryFlagType } from '~~/schemas/inventor
 import { getActionTypeMeta } from '~/utils/inventory/actionLog'
 import { formatDate } from '~/utils/dates/formatting'
 import { containerActionLogQuery } from '~/utils/queries/inventory/containers'
+import { itemActionLogQuery } from '~/utils/queries/inventory/items'
 
+/* The action log of a container or an item, newest first. */
 const props = withDefaults(defineProps<{
-  /* The recent slice of the action log, passed from the parent DisplayContainer. */
+  kind: 'container' | 'item'
+  /* The recent slice of the action log, passed from the parent entity. */
   entries: DisplayInventoryActionLogEntry[]
-  /* Container slug — used to fetch the full log on demand. */
+  /* Slug of the entity — used to fetch the full log on demand. */
   slug: string
   loading?: boolean
   /*
@@ -40,7 +43,7 @@ interface ActionLogRow {
 // Gate the full-log fetch: only runs after the user clicks "Load older entries".
 const showFullLog = ref(false)
 const { state: fullLogState, asyncStatus: fullLogStatus } = useQueryColada(() => ({
-  ...containerActionLogQuery(props.slug),
+  ...(props.kind === 'item' ? itemActionLogQuery(props.slug) : containerActionLogQuery(props.slug)),
   enabled: showFullLog.value
 }))
 
@@ -116,10 +119,6 @@ const canLoadOlder = computed(() =>
 function loadOlderEntries() {
   showFullLog.value = true
 }
-
-function rowHasDetails(row: ActionLogRow): boolean {
-  return !!row.notes || !!row.flag || row.changes.length > 0
-}
 </script>
 
 <template>
@@ -139,7 +138,7 @@ function rowHasDetails(row: ActionLogRow): boolean {
       :columns="columns"
       :data="tableData"
       :pagination="pagination"
-      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD, tableBody: UI_TABLE_EXPANDABLE_BODY }"
       enable-sorting
       empty-text="No logged actions yet"
       empty-icon="i-lucide-history"
@@ -175,59 +174,7 @@ function rowHasDetails(row: ActionLogRow): boolean {
       </template>
 
       <template #expanded="{ row }">
-        <div class="-m-4 p-4 border-l-18 border-primary-700 dark:border-primary-900">
-          <div class="p-4 text-sm bg-muted/30 rounded-md">
-            <div
-              v-if="!rowHasDetails(row.original)"
-              class="text-muted"
-            >
-              No additional details for this action.
-            </div>
-
-            <template v-else>
-              <template v-if="row.original.notes">
-                <div class="flex items-center gap-1.5 mb-0.5">
-                  <NIcon
-                    name="i-lucide-message-square"
-                    class="text-primary-400 dark:text-primary-600 text-xs"
-                  />
-                  <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Notes</span>
-                </div>
-                <p class="font-medium pl-5">
-                  {{ row.original.notes }}
-                </p>
-              </template>
-
-              <template v-if="row.original.flag">
-                <NSeparator class="my-4" />
-                <div class="flex items-center gap-2">
-                  <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Flag</span>
-                  <BadgesInventoryFlag :flag="row.original.flag" />
-                </div>
-              </template>
-
-              <template v-if="row.original.changes.length">
-                <NSeparator class="my-4" />
-                <div class="flex items-center gap-2 mb-3">
-                  <NIcon
-                    name="i-lucide-clipboard-list"
-                    class="text-muted"
-                  />
-                  <h4 class="text-sm font-semibold">
-                    Changes
-                  </h4>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
-                  <InventoryChangeRecord
-                    v-for="(change, index) in row.original.changes"
-                    :key="`${change.field}-${index}`"
-                    :change="change"
-                  />
-                </div>
-              </template>
-            </template>
-          </div>
-        </div>
+        <InventoryActionLogPanel :entry="row.original" />
       </template>
     </NTable>
 
