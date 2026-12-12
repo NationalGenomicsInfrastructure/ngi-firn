@@ -6,7 +6,7 @@
  * expanded rows in the project table), a top row and a tinted strip for the filters.
  *
  * - `#primary`   Top row for a prominent search input. Takes precedence over `title`.
- * - `title`      Slim header row (icon, title, description) for form-style filters.
+ * - `title`      Header row (icon, title, description below) for form-style filters.
  * - `#actions`   Right-aligned content of the header row (counts, "Clear filters", a mode switch).
  * - `#body`      Optional white area between the header and the strip, for the main choice
  *                (option cards, a sentence of inline selects).
@@ -40,21 +40,13 @@ withDefaults(defineProps<{
     </div>
     <header
       v-else-if="title"
-      class="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-13 px-5 py-2 border-b border-base"
+      class="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 border-b border-base"
     >
-      <NIcon
-        :name="icon"
-        class="text-primary-700 dark:text-primary-400 text-lg shrink-0"
+      <CardHeading
+        :title="title"
+        :icon="icon"
+        :description="description"
       />
-      <h2 class="text-sm font-semibold">
-        {{ title }}
-      </h2>
-      <p
-        v-if="description"
-        class="text-sm text-muted"
-      >
-        {{ description }}
-      </p>
       <div
         v-if="$slots.actions"
         class="ml-auto flex items-center gap-2"

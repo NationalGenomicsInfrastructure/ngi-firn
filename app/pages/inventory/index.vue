@@ -14,16 +14,21 @@ definePageMeta({
     <CardInventorySummary />
 
     <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <NSeparator
-        class="text-2xl my-6 col-span-1 sm:col-span-2"
-        label="Inventory pages"
+      <PageSectionHeading
+        title="Inventory pages"
+        variant="section"
+        class="my-6 col-span-1 sm:col-span-2"
       />
 
-      <NCard
-        title="Manage Rooms"
-        description="Rooms are the top-level physical storage locations. Each storage equipment must be assigned to a room."
-        card="outline-gray"
-      >
+      <NCard card="outline-gray">
+        <template #header>
+          <CardHeading
+            title="Manage Rooms"
+            icon="i-lucide-building-2"
+            description="Rooms are the top-level physical storage locations. Each storage equipment must be assigned to a room."
+            as="h3"
+          />
+        </template>
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <NButton
             label="List rooms"
@@ -46,11 +51,15 @@ definePageMeta({
         </div>
       </NCard>
 
-      <NCard
-        title="Handle equipment"
-        description="Fridges, freezers, cabinets and such are storage equipment. Storage equipment can hold both, containers and items."
-        card="outline-gray"
-      >
+      <NCard card="outline-gray">
+        <template #header>
+          <CardHeading
+            title="Handle equipment"
+            icon="i-lucide-shelving-unit"
+            description="Fridges, freezers, cabinets and such are storage equipment. Storage equipment can hold both, containers and items."
+            as="h3"
+          />
+        </template>
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <NButton
             label="Open equipment"
@@ -73,11 +82,15 @@ definePageMeta({
         </div>
       </NCard>
 
-      <NCard
-        title="Track containers"
-        description="See a list of all registered containers. Containers are physical storage units that can hold items or other containers, while giving structure to our storage equipment and helping to organize the inventory."
-        card="outline-gray"
-      >
+      <NCard card="outline-gray">
+        <template #header>
+          <CardHeading
+            title="Track containers"
+            icon="i-lucide-package"
+            description="See a list of all registered containers. Containers are physical storage units that can hold items or other containers, while giving structure to our storage equipment and helping to organize the inventory."
+            as="h3"
+          />
+        </template>
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <NButton
             label="Browse containers"
@@ -94,11 +107,15 @@ definePageMeta({
         </div>
       </NCard>
 
-      <NCard
-        title="Trace items"
-        description="An item is the atomic unit of our inventory. It comprises objects such as single tubes, vials or plates. Within reason, an item cannot be physically divided into smaller units."
-        card="outline-gray"
-      >
+      <NCard card="outline-gray">
+        <template #header>
+          <CardHeading
+            title="Trace items"
+            icon="i-lucide-test-tube"
+            description="An item is the atomic unit of our inventory. It comprises objects such as single tubes, vials or plates. Within reason, an item cannot be physically divided into smaller units."
+            as="h3"
+          />
+        </template>
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <NButton
             label="Locate items"
@@ -115,16 +132,21 @@ definePageMeta({
         </div>
       </NCard>
 
-      <NSeparator
-        class="text-2xl my-6 col-span-1 sm:col-span-2"
-        label="Barcode handling"
+      <PageSectionHeading
+        title="Barcode handling"
+        variant="section"
+        class="my-6 col-span-1 sm:col-span-2"
       />
 
-      <NCard
-        title="Print action barcodes"
-        description="Action codes let you control the actions applied to scanned entities — dispose, reserve, locate and more."
-        card="outline-gray"
-      >
+      <NCard card="outline-gray">
+        <template #header>
+          <CardHeading
+            title="Print action barcodes"
+            icon="i-lucide-scan-barcode"
+            description="Action codes let you control the actions applied to scanned entities — dispose, reserve, locate and more."
+            as="h3"
+          />
+        </template>
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <NButton
             label="Action barcodes"
@@ -135,11 +157,15 @@ definePageMeta({
         </div>
       </NCard>
 
-      <NCard
-        title="Barcode scanner"
-        description="Scan their barcodes to quickly access information about inventory items and perform actions in the lab."
-        card="outline-gray"
-      >
+      <NCard card="outline-gray">
+        <template #header>
+          <CardHeading
+            title="Barcode scanner"
+            icon="i-lucide-scan-line"
+            description="Scan their barcodes to quickly access information about inventory items and perform actions in the lab."
+            as="h3"
+          />
+        </template>
         <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <NButton
             label="Open scanner"

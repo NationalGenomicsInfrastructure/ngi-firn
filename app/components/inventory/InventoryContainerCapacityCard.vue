@@ -201,26 +201,13 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
   >
     <template #header>
       <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-5 w-full">
-        <div class="flex items-center gap-3">
-          <NIcon
-            name="i-lucide-package-open"
-            class="text-primary-500 text-xl"
-          />
-          <div>
-            <h4 class="text-base font-semibold leading-tight">
-              Occupancy and capacity
-            </h4>
-            <p class="text-sm text-muted mt-0.5">
-              <template v-if="grid">
-                {{ grid.levels > 1 ? `${grid.rows} × ${grid.columns} × ${grid.levels}` : `${grid.rows} × ${grid.columns}` }}
-                · {{ grid.total }} positions · {{ grid.label }}
-              </template>
-              <template v-else>
-                Capacity per type
-              </template>
-            </p>
-          </div>
-        </div>
+        <CardHeading
+          title="Occupancy and capacity"
+          icon="i-lucide-package-open"
+          :description="grid
+            ? `${grid.levels > 1 ? `${grid.rows} × ${grid.columns} × ${grid.levels}` : `${grid.rows} × ${grid.columns}`} · ${grid.total} positions · ${grid.label}`
+            : 'Capacity per type'"
+        />
       </div>
     </template>
 

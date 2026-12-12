@@ -32,7 +32,9 @@ const equipmentErrorMessage = computed(() => {
 <template>
   <PageSectionHeading
     title="Storage equipment in this room"
-    variant="section"
+    variant="anchor"
+    icon="i-lucide-shelving-unit"
+    :count="equipmentState.status === 'success' ? equipment.length : undefined"
     class="mt-8 mb-4"
   />
   <NTabs default-value="list">

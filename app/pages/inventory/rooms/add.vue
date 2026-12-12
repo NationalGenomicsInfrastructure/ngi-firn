@@ -22,15 +22,16 @@ definePageMeta({
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <NCard
-        title="Enter room details"
         card="outline-gray"
         class="lg:col-span-2"
-        :una="{
-          cardTitle: 'text-center scroll-m-20 font-semibold text-primary-700 dark:text-primary-400 text-lg lg:text-xl',
-          cardContent: 'space-y-4',
-          cardDescription: 'text-muted'
-        }"
+        :una="{ cardContent: 'space-y-4' }"
       >
+        <template #header>
+          <CardHeading
+            title="Enter room details"
+            icon="i-lucide-building-2"
+          />
+        </template>
         <FormInventoryRoomAdd />
       </NCard>
 

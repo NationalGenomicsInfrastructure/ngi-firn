@@ -36,15 +36,16 @@ const pendingUsers = computed(() => pendingUsersState.value.status === 'success'
         />
       </div>
       <NCard
-        title="Invite a new user to Firn"
-        description="Users with a SciLifeLab Google account can be invited to Firn and will directly be approved to login to the system"
         card="outline"
-        :una="{
-          cardTitle: 'text-center scroll-m-20 font-semibold text-primary-700 dark:text-primary-400 text-lg lg:text-xl',
-          cardContent: 'space-y-4',
-          cardDescription: 'text-muted'
-        }"
+        :una="{ cardContent: 'space-y-4' }"
       >
+        <template #header>
+          <CardHeading
+            title="Invite a new user to Firn"
+            icon="i-lucide-user-plus"
+            description="Users with a SciLifeLab Google account can be invited to Firn and will directly be approved to login to the system"
+          />
+        </template>
         <FormUserAdminInvite />
       </NCard>
     </div>

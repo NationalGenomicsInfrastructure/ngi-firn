@@ -28,7 +28,8 @@ const numbers = computed(() => stepNumbers(props.steps))
   <section class="min-w-0 space-y-4">
     <PageSectionHeading
       :title="activations.length ? `${activations.length} ${activations.length === 1 ? 'person is working on this task' : 'people are working on this task'}` : `No progress on this task yet`"
-      variant="section"
+      variant="anchor"
+      icon="i-lucide-users"
       class="mt-8 mb-4"
     />
     <NAlert

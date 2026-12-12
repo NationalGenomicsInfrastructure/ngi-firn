@@ -32,7 +32,9 @@ const containersErrorMessage = computed(() => {
 <template>
   <PageSectionHeading
     title="Containers in this equipment"
-    variant="section"
+    variant="anchor"
+    icon="i-lucide-package"
+    :count="containersState.status === 'success' ? containers.length : undefined"
     class="mt-8 mb-4"
   />
   <NTabs default-value="list">

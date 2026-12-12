@@ -26,7 +26,9 @@ const errorMessage = computed(() =>
 <template>
   <PageSectionHeading
     title="Items in this equipment"
-    variant="section"
+    variant="anchor"
+    icon="i-lucide-test-tube"
+    :count="state.status === 'success' ? items.length : undefined"
     class="mt-8 mb-4"
   />
   <NTabs :default-value="defaultTab">

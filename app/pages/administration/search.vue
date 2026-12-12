@@ -84,9 +84,10 @@ async function onRebuild() {
         />
       </div>
 
-      <NSeparator
-        class="text-2xl my-6 col-span-1 sm:col-span-2"
-        label="Index details"
+      <PageSectionHeading
+        title="Index details"
+        variant="section"
+        class="my-6 col-span-1 sm:col-span-2"
       />
 
       <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-4 text-sm">

@@ -15,7 +15,8 @@ const steps = computed(() => stepsState.value.data)
   <section class="min-w-0 space-y-4">
     <PageSectionHeading
       :title="steps ? `${steps.length} ${steps.length === 1 ? 'step' : 'steps'} are planned` : `Plan steps for this task`"
-      variant="section"
+      variant="anchor"
+      icon="i-lucide-list-ordered"
       class="mt-8 mb-4"
     />
     <NAlert

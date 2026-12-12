@@ -32,7 +32,9 @@ const childrenErrorMessage = computed(() => {
 <template>
   <PageSectionHeading
     title="Containers nested in this container"
-    variant="section"
+    variant="anchor"
+    icon="i-lucide-package"
+    :count="childrenState.status === 'success' ? children.length : undefined"
     class="mt-8 mb-4"
   />
   <NTabs default-value="list">
