@@ -58,7 +58,6 @@ async function loadMore() {
     <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <ProjectNumberCircles
         :project-name="project.projectName"
-        :status="project.status"
       />
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">

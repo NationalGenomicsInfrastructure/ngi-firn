@@ -24,7 +24,7 @@ const columns: ColumnDef<FormattedProjectSummary>[] = [
     meta: {
       una: {
         tableCell: 'text-primary-700 dark:text-primary-400 font-semibold',
-        tableHead: 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
+        tableHead: UI_TABLE_HEAD
       }
     }
   },
@@ -145,7 +145,10 @@ watch(includeWeekday, (isRelative) => {
       :columns="columns"
       :data="formattedProjects || []"
       :una="{
-        tableHead: 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
+        tableRoot: UI_TABLE_FRAME,
+        tableHead: UI_TABLE_HEAD,
+        // Tints the row whose panel is open and continues the panel's left edge through it
+        tableBody: '[&_tr:has(+tr_[data-expanded-panel])]:bg-primary-50 dark:[&_tr:has(+tr_[data-expanded-panel])]:bg-primary-950 [&_tr:has(+tr_[data-expanded-panel])>td:first-child]:shadow-[inset_8px_0_0_rgb(var(--una-primary-700))]'
       }"
       :default-sort="{
         id: 'modification_time',
@@ -224,94 +227,10 @@ watch(includeWeekday, (isRelative) => {
       </template>
 
       <template #expanded="{ row }">
-        <div class="-m-4 p-4 border-l-18 border-primary-700 dark:border-primary-900">
-          <div class="flex justify-center my-3 p-2 bg-gray-100 dark:bg-gray-800">
-            <h2 class="text-center text-xl font-semibold tracking-tight">
-              {{ [row.original.projectNameFragments[0], ".", row.original.projectNameFragments[1], "(", row.original.project_id, ")"].filter(Boolean).join(' ') }}
-            </h2>
-          </div>
-          <div class="p-4 text-sm bg-muted/30 rounded-md">
-            <div class="grid grid-cols-1 xl:grid-cols-[auto_1fr_auto] gap-6 items-start">
-              <div class="flex flex-col items-center gap-2 flex-shrink-0">
-                <NAvatarGroup :max="2">
-                  <NAvatar
-                    :avatar="row.original.status === 'open' ? 'outline-primary' : 'outline-gray'"
-                    :label="row.original.projectNameFragments[2] ?? '—'"
-                    size="sm:md md:lg lg:xl"
-                  />
-                  <NAvatar
-                    :avatar="row.original.status === 'open' ? 'outline-primary' : 'outline-gray'"
-                    :label="row.original.projectNameFragments[3] ?? '—'"
-                    size="sm:lg md:xl lg:2xl"
-                  />
-                </NAvatarGroup>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-                <IndicatorIconText
-                  icon="i-lucide-building-2"
-                  label="Affiliation"
-                  :value="row.original.affiliation ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-user"
-                  label="Contact"
-                  :value="row.original.contact ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-dna"
-                  label="Organism"
-                  :value="row.original.organism ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-user-cog"
-                  label="Coordinator"
-                  :value="row.original.coordinator ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-flask-conical"
-                  label="Lab responsible"
-                  :value="row.original.lab_responsible ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-terminal"
-                  label="Bioinfo responsible"
-                  :value="row.original.bioinfo_responsible ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-signal"
-                  label="Priority"
-                  :value="row.original.priority ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-calendar"
-                  label="Open date"
-                  :value="row.original.open_dateFormatted ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-clock"
-                  label="Modification time"
-                  :value="row.original.modification_timeFormatted ?? '—'"
-                />
-                <IndicatorIconText
-                  icon="i-lucide-calendar-check"
-                  label="Close date"
-                  :value="row.original.close_dateFormatted ?? '—'"
-                />
-              </div>
-
-              <div class="flex items-end justify-end h-full">
-                <NButton
-                  label="View project details"
-                  class="min-w-0 transition delay-300 ease-in-out"
-                  btn="soft-primary hover:outline-primary"
-                  leading="i-lucide-eye"
-                  :to="`/projects/details/${row.original.project_id}`"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <ProjectExpandedPanel
+          :project="row.original"
+          data-expanded-panel
+        />
       </template>
     </NTable>
     <div

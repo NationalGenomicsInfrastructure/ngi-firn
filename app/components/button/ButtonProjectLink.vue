@@ -53,7 +53,6 @@ const toneStyle = computed(() => {
     />
     <ProjectNumberCircles
       :project-name="project.projectName"
-      :status="project.status"
       size="sm"
     />
     <span

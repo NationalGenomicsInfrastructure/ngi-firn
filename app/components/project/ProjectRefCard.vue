@@ -44,7 +44,6 @@ onBeforeUnmount(() => {
 const fragments = computed(() => projectNameFragments(props.project.projectName))
 const title = computed(() => projectPiLabel(props.project.projectName))
 const isActive = computed(() => isProjectActive(props.project.status))
-const avatar = computed(() => isActive.value ? 'outline-primary' : 'outline-gray')
 </script>
 
 <template>
@@ -55,12 +54,12 @@ const avatar = computed(() => isActive.value ? 'outline-primary' : 'outline-gray
     <div class="flex flex-wrap items-center gap-x-6 gap-y-4">
       <NAvatarGroup :max="2">
         <NAvatar
-          :avatar="avatar"
+          avatar="outline-primary"
           :label="fragments[2] ?? '—'"
           size="lg"
         />
         <NAvatar
-          :avatar="avatar"
+          avatar="outline-primary"
           :label="fragments[3] ?? '—'"
           size="xl"
         />
