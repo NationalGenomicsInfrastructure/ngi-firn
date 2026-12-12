@@ -9,12 +9,10 @@ const projects = computed(() => state.value.data?.available ? state.value.data.i
 </script>
 
 <template>
-  <section class="min-w-0 rounded-md border border-muted">
-    <h2 class="flex items-center gap-2 border-b border-muted bg-muted/40 px-4 py-2 font-semibold text-primary">
-      <NIcon name="i-lucide-folder-plus" />
-      New projects
-    </h2>
-
+  <DashboardWidgetFrame
+    title="New projects"
+    icon="i-lucide-folder-plus"
+  >
     <NAlert
       v-if="state.status === 'error'"
       alert="border-error"
@@ -63,5 +61,5 @@ const projects = computed(() => state.value.data?.available ? state.value.data.i
         </NLink>
       </li>
     </ul>
-  </section>
+  </DashboardWidgetFrame>
 </template>

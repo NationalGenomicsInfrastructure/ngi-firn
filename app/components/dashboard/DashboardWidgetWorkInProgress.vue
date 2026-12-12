@@ -8,12 +8,10 @@ const plans = computed(() => groupActivationsByTask(state.value.data ?? []))
 </script>
 
 <template>
-  <section class="min-w-0 rounded-md border border-muted">
-    <h2 class="flex items-center gap-2 border-b border-muted bg-muted/40 px-4 py-2 font-semibold text-primary">
-      <NIcon name="i-lucide-calendar-clock" />
-      My work in progress
-    </h2>
-
+  <DashboardWidgetFrame
+    title="My work in progress"
+    icon="i-lucide-calendar-clock"
+  >
     <NAlert
       v-if="state.status === 'error'"
       alert="border-error"
@@ -60,5 +58,5 @@ const plans = computed(() => groupActivationsByTask(state.value.data ?? []))
         </NLink>
       </li>
     </ul>
-  </section>
+  </DashboardWidgetFrame>
 </template>

@@ -27,8 +27,6 @@ interface EquipmentRow {
   isActive: boolean
 }
 
-const TABLE_HEAD_STYLE = 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
-
 // Keep every column visually uniform: links and badges share the table's `text-sm`
 // weight/size instead of the badge preset's smaller `text-xs`.
 const TABLE_LINK_STYLE = 'text-sm font-medium hover:underline'
@@ -41,7 +39,7 @@ const columns: ColumnDef<EquipmentRow>[] = [
     meta: {
       una: {
         tableCell: 'text-primary-700 dark:text-primary-400 font-medium',
-        tableHead: TABLE_HEAD_STYLE
+        tableHead: UI_TABLE_HEAD
       }
     }
   },
@@ -127,7 +125,7 @@ const selectedPrintables = computed(() => selectedEquipment.value.map(eq => ({
       :loading="loading"
       :columns="columns"
       :data="tableData"
-      :una="{ tableHead: TABLE_HEAD_STYLE }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
       :pagination="pagination"
       enable-row-selection
       enable-sorting

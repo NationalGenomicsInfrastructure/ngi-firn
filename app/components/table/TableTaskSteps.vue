@@ -41,10 +41,8 @@ const rows = computed((): TaskStepRow[] => {
 // NTable pages after ten rows unless told otherwise; a checklist is always shown whole.
 const pagination = computed(() => ({ pageIndex: 0, pageSize: Math.max(rows.value.length, 1) }))
 
-const TABLE_HEAD_STYLE = 'text-left bg-muted/40 border-b border-muted text-muted text-xs font-medium'
-
 function column(id: string, header: string, tableCell = 'align-top py-3'): ColumnDef<TaskStepRow> {
-  return { id, header, accessorKey: 'stepId', meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell } } }
+  return { id, header, accessorKey: 'stepId', meta: { una: { tableHead: UI_TABLE_HEAD, tableCell } } }
 }
 
 const columns = computed((): ColumnDef<TaskStepRow>[] => [
@@ -64,7 +62,7 @@ const columns = computed((): ColumnDef<TaskStepRow>[] => [
       :columns="columns"
       :data="rows"
       :pagination="pagination"
-      :una="{ tableHead: TABLE_HEAD_STYLE }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
       empty-text="No steps planned yet"
       empty-icon="i-lucide-list-checks"
     >

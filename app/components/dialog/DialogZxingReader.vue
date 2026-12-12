@@ -141,6 +141,7 @@ const { copy, copied } = useClipboard({ source: barcodeData })
     >
       <NTable
         ref="table"
+        :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
         :columns="[
           { header: 'Format', accessorKey: 'format' },
           { header: 'Detections', accessorKey: 'count' },

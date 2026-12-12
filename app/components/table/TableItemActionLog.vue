@@ -30,8 +30,6 @@ interface ItemActionLogRow {
   changes: InventoryActionChangeRecord[]
 }
 
-const TABLE_HEAD_STYLE = 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
-
 const showFullLog = ref(false)
 const { state: fullLogState, asyncStatus: fullLogStatus } = useQueryColada(() => ({
   ...itemActionLogQuery(props.slug),
@@ -59,10 +57,10 @@ const tableData = computed((): ItemActionLogRow[] =>
 )
 
 const columns: ColumnDef<ItemActionLogRow>[] = [
-  { header: 'Action', accessorKey: 'actionLabel', meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } } },
-  { header: 'User', accessorKey: 'userName', meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } } },
-  { header: 'When', accessorKey: 'timestamp', meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } } },
-  { header: 'Flag', accessorKey: 'flag', meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } } }
+  { header: 'Action', accessorKey: 'actionLabel', meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } } },
+  { header: 'User', accessorKey: 'userName', meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } } },
+  { header: 'When', accessorKey: 'timestamp', meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } } },
+  { header: 'Flag', accessorKey: 'flag', meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } } }
 ]
 
 const pagination = ref({ pageSize: 10, pageIndex: 0 })
@@ -106,7 +104,7 @@ function rowHasDetails(row: ItemActionLogRow): boolean {
       :columns="columns"
       :data="tableData"
       :pagination="pagination"
-      :una="{ tableHead: TABLE_HEAD_STYLE }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
       enable-sorting
       empty-text="No logged actions yet"
       empty-icon="i-lucide-history"

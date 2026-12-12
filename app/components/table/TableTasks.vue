@@ -18,14 +18,11 @@ const props = withDefaults(defineProps<{
   emptyText: 'No tasks'
 })
 
-// Deliberately quieter than the bookmarks table: muted background, small caps-free text.
-const TABLE_HEAD_STYLE = 'text-left bg-muted/40 border-b border-muted text-muted text-xs font-medium'
-
 const columns = computed((): ColumnDef<DisplayTask>[] => [
   {
     header: props.title,
     accessorKey: 'title',
-    meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top py-1' } }
+    meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top py-1' } }
   }
 ])
 
@@ -35,12 +32,12 @@ function responsibleNames(task: DisplayTask) {
 </script>
 
 <template>
-  <section class="min-w-0 rounded-md border border-muted">
+  <section class="min-w-0">
     <NTable
       :loading="loading"
       :columns="columns"
       :data="tasks"
-      :una="{ tableHead: TABLE_HEAD_STYLE }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
       :empty-text="emptyText"
       :empty-icon="icon"
     >
@@ -50,10 +47,10 @@ function responsibleNames(task: DisplayTask) {
             v-if="icon"
             :name="icon"
           />
-          <span class="font-semibold text-md text-primary">{{ column.columnDef.header }}</span>
+          <span class="font-semibold text-md">{{ column.columnDef.header }}</span>
           <span
             v-if="description"
-            class="font-normal hidden sm:inline text-primary-400 dark:text-primary-600"
+            class="font-normal hidden sm:inline text-muted"
           >{{ description }}</span>
           <NBadge
             badge="soft-gray"

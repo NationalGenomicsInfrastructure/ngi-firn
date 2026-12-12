@@ -22,7 +22,7 @@ const columns: ColumnDef<FormattedUser>[] = [
     accessorKey: 'fullName',
     meta: {
       una: {
-        tableHead: 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
+        tableHead: UI_TABLE_HEAD
       }
     }
   },
@@ -105,7 +105,8 @@ const handleApproval = (selectedRows: Row<FormattedUser>[] | undefined) => {
       :columns="columns"
       :data="formattedUsers || []"
       :una="{
-        tableHead: 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
+        tableRoot: UI_TABLE_FRAME,
+        tableHead: UI_TABLE_HEAD
       }"
       enable-row-selection
       empty-text="No pending requests"

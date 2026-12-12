@@ -37,8 +37,6 @@ interface ActionLogRow {
   changes: InventoryActionChangeRecord[]
 }
 
-const TABLE_HEAD_STYLE = 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
-
 // Gate the full-log fetch: only runs after the user clicks "Load older entries".
 const showFullLog = ref(false)
 const { state: fullLogState, asyncStatus: fullLogStatus } = useQueryColada(() => ({
@@ -73,22 +71,22 @@ const columns: ColumnDef<ActionLogRow>[] = [
   {
     header: 'Action',
     accessorKey: 'actionLabel',
-    meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } }
+    meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } }
   },
   {
     header: 'User',
     accessorKey: 'userName',
-    meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } }
+    meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } }
   },
   {
     header: 'When',
     accessorKey: 'timestamp',
-    meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } }
+    meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } }
   },
   {
     header: 'Flag',
     accessorKey: 'flag',
-    meta: { una: { tableHead: TABLE_HEAD_STYLE, tableCell: 'align-top' } }
+    meta: { una: { tableHead: UI_TABLE_HEAD, tableCell: 'align-top' } }
   }
 ]
 
@@ -141,7 +139,7 @@ function rowHasDetails(row: ActionLogRow): boolean {
       :columns="columns"
       :data="tableData"
       :pagination="pagination"
-      :una="{ tableHead: TABLE_HEAD_STYLE }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
       enable-sorting
       empty-text="No logged actions yet"
       empty-icon="i-lucide-history"
