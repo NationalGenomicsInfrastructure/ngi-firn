@@ -48,6 +48,13 @@ export function formatDate(
   }
 }
 
+/* Whole calendar days from today to an ISO date; negative once it has passed, null if unreadable. */
+export function daysUntil(date: string): number | null {
+  const target = DateTime.fromISO(date)
+  if (!target.isValid) return null
+  return Math.round(target.startOf('day').diff(DateTime.local().startOf('day'), 'days').days)
+}
+
 /**
  * Calculate the expiration status of a date.
  * @param expiresAt - The expiration date as an ISO string or Date object

@@ -9,7 +9,6 @@ import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadat
 import { ITEM_TYPE_ICONS, ITEM_TYPE_LABELS } from '~/utils/inventory/item'
 import { getClassificationBadge, getContainerStatusMeta } from '~/utils/inventory/container'
 import { useGridDrag } from '~/composables/useGridDrag'
-import { formatDate } from '~/utils/dates/formatting'
 
 const props = withDefaults(defineProps<{ items: DisplayInventoryItem[], loading?: boolean, showParent?: boolean, unlinkProjectId?: string, dragSource?: boolean }>(), {
   loading: false,
@@ -198,7 +197,7 @@ async function handleUnlink() {
       :loading="loading"
       :columns="columns"
       :data="tableData"
-      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD, tableBody: UI_TABLE_EXPANDABLE_BODY }"
       :pagination="pagination"
       enable-row-selection
       enable-sorting
@@ -279,60 +278,7 @@ async function handleUnlink() {
         </div>
       </template>
       <template #expanded="{ row }">
-        <div class="p-4 text-sm bg-muted/30 rounded-md">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-            <IndicatorIconText
-              icon="i-lucide-key-round"
-              label="Identifier"
-              :value="row.original.slug"
-            />
-            <IndicatorIconText
-              :icon="row.original.typeIcon"
-              label="Type"
-              :value="row.original.typeLabel"
-            />
-            <IndicatorIconText
-              icon="i-lucide-package"
-              label="Quantity"
-              :value="`${row.original.quantity ?? '—'}${row.original.unit ? ` ${row.original.unit}` : ''}`"
-            />
-            <IndicatorIconText
-              icon="i-lucide-flask-conical"
-              label="Concentration"
-              :value="row.original.concentration == null ? '—' : `${row.original.concentration}${row.original.concentrationUnit ? ` ${row.original.concentrationUnit}` : ''}`"
-            />
-            <IndicatorIconText
-              icon="i-lucide-map-pin"
-              label="Position"
-              :value="row.original.positionLabel ?? '—'"
-            />
-            <IndicatorIconText
-              icon="i-lucide-barcode"
-              label="Barcode"
-              :value="row.original.barcode ?? '—'"
-            />
-            <IndicatorIconText
-              icon="i-lucide-hash"
-              label="Lot number"
-              :value="row.original.lotNumber ?? '—'"
-            />
-            <IndicatorIconText
-              icon="i-lucide-calendar-plus"
-              label="Arrival date"
-              :value="row.original.arrivalDate ? formatDate(row.original.arrivalDate) : '—'"
-            />
-            <IndicatorIconText
-              icon="i-lucide-calendar-check"
-              label="Opening date"
-              :value="row.original.openingDate ? formatDate(row.original.openingDate) : '—'"
-            />
-            <IndicatorIconText
-              icon="i-lucide-calendar-x"
-              label="Expiry date"
-              :value="row.original.expiryDate ? formatDate(row.original.expiryDate) : '—'"
-            />
-          </div>
-        </div>
+        <InventoryItemExpandedPanel :item="row.original" />
       </template>
     </NTable>
     <div

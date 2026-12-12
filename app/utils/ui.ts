@@ -30,3 +30,9 @@ export const UI_TABLE_HEAD = 'text-left bg-gradient-to-b from-primary-50 to-prim
 
 /* The frame around a table, for `una.tableRoot`. */
 export const UI_TABLE_FRAME = 'border-primary-100 dark:border-primary-900 rounded-[10px]'
+
+/*
+ * For `una.tableBody` of a table whose expanded rows use `TableExpandedPanel`: tints the row whose
+ * panel is open and continues the panel's left edge through it.
+ */
+export const UI_TABLE_EXPANDABLE_BODY = '[&_tr:has(+tr_[data-expanded-panel])]:bg-primary-50 dark:[&_tr:has(+tr_[data-expanded-panel])]:bg-primary-950 [&_tr:has(+tr_[data-expanded-panel])>td:first-child]:shadow-[inset_8px_0_0_rgb(var(--una-primary-700))]'

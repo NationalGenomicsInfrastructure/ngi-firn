@@ -377,7 +377,7 @@ Pages **must have a single root element** in `<template>` — multiple roots or 
 
 All UnaUI components are prefixed with `N` (configured via `una: { prefix: 'N' }`): `NCard`, `NButton`, `NIcon`, `NInput`, `NSidebar`, etc. Icons use the `i-lucide-*` icon set (e.g. `i-lucide-user`, `i-lucide-calendar`).
 
-**Read-only label/value display pattern** (cards, table expanded rows): group related facts under a caption (`UI_LABEL_STYLE` with a `border-b border-primary-200` underline) in a `<dl>`, one row per fact with a muted `<dt>` on the left and a medium-weight `<dd>` on the right. See `app/components/project/ProjectExpandedPanel.vue`.
+**Read-only label/value display pattern** (cards, table expanded rows): group related facts under a caption (`UI_LABEL_STYLE` with a `border-b border-primary-200` underline) in a `<dl>`, one row per fact with a muted `<dt>` on the left and a medium-weight `<dd>` on the right. Use `<TableFactGroups>`.
 
 **Form label style**: use the shared, auto-imported constant `UI_LABEL_STYLE` (`app/utils/ui.ts`), do not re-type the class string:
 
@@ -438,7 +438,7 @@ Default card variant: `card="outline-gray"`. Badge variants for status: `solid-p
 </div>
 ```
 
-**Expanded table row container**: follow `ProjectExpandedPanel.vue`: the 8px accent edge (`UI_ACCENT_EDGE`), a head with the entity's name, the grouped facts, and a small `NButton btn="outline-primary"` to the details page. Older tables still use a gray box with an 18px edge; do not copy that into new ones.
+**Expanded table row container**: use `<TableExpandedPanel title subtitle to link-label>` with `<TableFactGroups>` or your own content inside, and give the table `tableBody: UI_TABLE_EXPANDABLE_BODY`. See `ProjectExpandedPanel.vue` and `InventoryItemExpandedPanel.vue`. Older tables still use a gray box with an 18px edge; do not copy that into new ones.
 
 **Rounding floating-point numbers** for display (concentrations, volumes, amounts) — define per component:
 

@@ -147,8 +147,7 @@ watch(includeWeekday, (isRelative) => {
       :una="{
         tableRoot: UI_TABLE_FRAME,
         tableHead: UI_TABLE_HEAD,
-        // Tints the row whose panel is open and continues the panel's left edge through it
-        tableBody: '[&_tr:has(+tr_[data-expanded-panel])]:bg-primary-50 dark:[&_tr:has(+tr_[data-expanded-panel])]:bg-primary-950 [&_tr:has(+tr_[data-expanded-panel])>td:first-child]:shadow-[inset_8px_0_0_rgb(var(--una-primary-700))]'
+        tableBody: UI_TABLE_EXPANDABLE_BODY
       }"
       :default-sort="{
         id: 'modification_time',
@@ -227,10 +226,7 @@ watch(includeWeekday, (isRelative) => {
       </template>
 
       <template #expanded="{ row }">
-        <ProjectExpandedPanel
-          :project="row.original"
-          data-expanded-panel
-        />
+        <ProjectExpandedPanel :project="row.original" />
       </template>
     </NTable>
     <div
