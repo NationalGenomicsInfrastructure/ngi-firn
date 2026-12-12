@@ -438,7 +438,7 @@ Default card variant: `card="outline-gray"`. Badge variants for status: `solid-p
 </div>
 ```
 
-**Expanded table row container**: use `<TableExpandedPanel title subtitle to link-label>` with `<TableFactGroups>` or your own content inside, and give the table `tableBody: UI_TABLE_EXPANDABLE_BODY`. See `ProjectExpandedPanel.vue` and `InventoryItemExpandedPanel.vue`. Older tables still use a gray box with an 18px edge; do not copy that into new ones.
+**Expanded table row container**: use `<TableExpandedPanel title subtitle to link-label>` with `<TableFactGroups>` or your own content inside, and give the table `tableBody: UI_TABLE_EXPANDABLE_BODY`. See `ProjectExpandedPanel.vue` and `InventoryItemExpandedPanel.vue`. Put extra buttons in its `#actions` slot and status badges in `#aside`; use `<TableFactLine>` for a line of secondary facts and `<ProjectLinkChips>` for linked projects. Capacity shown to users comes from the capacity query, which counts reservations, never from the stored counters alone. Older tables still use a gray box with an 18px edge; do not copy that into new ones.
 
 **Rounding floating-point numbers** for display (concentrations, volumes, amounts) — define per component:
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /*
  * Frame of an expanded table row: an optional icon, the title, the content and a link to the
- * details page. Give the table `tableBody: UI_TABLE_EXPANDABLE_BODY` to tint the open row.
+ * details page; `#aside` sits beside the title, `#actions` before the link. Give the table `tableBody: UI_TABLE_EXPANDABLE_BODY` to tint the open row.
  *
  * The negative margin lets the edge and the tint reach the borders of the table cell. Keep a single
  * root element: it carries the `data-expanded-panel` marker that the table styles the row above by.
@@ -33,6 +33,7 @@ defineProps<{
           {{ subtitle }}
         </p>
       </div>
+      <slot name="aside" />
     </div>
 
     <slot />
@@ -41,13 +42,16 @@ defineProps<{
       <div class="min-w-0">
         <slot name="footer" />
       </div>
-      <NButton
-        btn="outline-primary"
-        size="sm"
-        trailing="i-lucide-arrow-right"
-        :label="linkLabel"
-        :to="to"
-      />
+      <div class="flex flex-wrap items-center gap-2">
+        <slot name="actions" />
+        <NButton
+          btn="outline-primary"
+          size="sm"
+          trailing="i-lucide-arrow-right"
+          :label="linkLabel"
+          :to="to"
+        />
+      </div>
     </div>
   </div>
 </template>

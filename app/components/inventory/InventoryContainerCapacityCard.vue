@@ -8,6 +8,7 @@ import { useIsPlanning, usePlannedCells } from '~/composables/usePlanningSession
 import { getChildTypeMeta } from '~/utils/inventory/item'
 import { containerCapacitySummaryQuery, gridOccupancyQuery } from '~/utils/queries/inventory/containers'
 import { cellKey, gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
+import { capacityStatus, type CapacityStatus } from '~/utils/inventory/container'
 
 /*
  * Single capacity card for a container:
@@ -34,22 +35,14 @@ const isGrid = computed(() => gridEntry.value != null)
 
 // ---- status helpers -------------------------------------------------------
 
-type Status = 'ok' | 'warning' | 'full'
-
-function statusOf(stored: number, total: number): Status {
-  if (total > 0 && stored >= total) return 'full'
-  if (total > 0 && stored / total >= 0.8) return 'warning'
-  return 'ok'
-}
-
-const STATUS_PROGRESS: Record<Status, string> = { ok: 'success', warning: 'yellow', full: 'error' }
-const STATUS_TEXT: Record<Status, string> = {
+const STATUS_PROGRESS: Record<CapacityStatus, string> = { ok: 'success', warning: 'yellow', full: 'error' }
+const STATUS_TEXT: Record<CapacityStatus, string> = {
   ok: 'text-success-500',
   warning: 'text-yellow-500',
   full: 'text-error-500'
 }
-const STATUS_LABEL: Record<Status, string | null> = { ok: null, warning: 'Nearly full', full: 'Full' }
-const STATUS_BADGE: Record<Status, string> = { ok: 'soft-gray', warning: 'soft-warning', full: 'soft-error' }
+const STATUS_LABEL: Record<CapacityStatus, string | null> = { ok: null, warning: 'Nearly full', full: 'Full' }
+const STATUS_BADGE: Record<CapacityStatus, string> = { ok: 'soft-gray', warning: 'soft-warning', full: 'soft-error' }
 
 // ---- count layout ---------------------------------------------------------
 
@@ -63,7 +56,7 @@ const tiles = computed(() => {
   return entries
     .map((entry) => {
       const meta = getChildTypeMeta(entry.childKind, entry.type)
-      const status = statusOf(entry.stored + entry.reserved, entry.total)
+      const status = capacityStatus(entry.stored + entry.reserved, entry.total)
       return {
         key: `${entry.childKind}-${entry.type}`,
         label: meta.label,
@@ -105,7 +98,7 @@ const grid = computed(() => {
     reserved: reservedCount.value,
     free: Math.max(total - entry.stored - reservedCount.value, 0),
     percent,
-    status: statusOf(entry.stored + reservedCount.value, total)
+    status: capacityStatus(entry.stored + reservedCount.value, total)
   }
 })
 

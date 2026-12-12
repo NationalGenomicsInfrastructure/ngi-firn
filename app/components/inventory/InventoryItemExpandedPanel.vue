@@ -122,7 +122,7 @@ const details = computed(() => (variant.value === 'figures'
       { label: 'Barcode', value: props.item.barcode },
       { label: 'Lot number', value: props.item.lotNumber }
     ]
-).filter(detail => detail.value))
+))
 
 const groups = computed(() => [
   {
@@ -235,23 +235,10 @@ const groups = computed(() => [
       :groups="groups"
     />
 
-    <dl
-      v-if="variant !== 'facts' && details.length"
-      class="flex flex-wrap gap-x-6 gap-y-1 text-[13px]"
-    >
-      <div
-        v-for="detail in details"
-        :key="detail.label"
-        class="flex gap-1.5"
-      >
-        <dt class="text-muted">
-          {{ detail.label }}
-        </dt>
-        <dd class="font-semibold">
-          {{ detail.value }}
-        </dd>
-      </div>
-    </dl>
+    <TableFactLine
+      v-if="variant !== 'facts'"
+      :facts="details"
+    />
 
     <p
       v-if="item.description"
@@ -261,21 +248,7 @@ const groups = computed(() => [
     </p>
 
     <template #footer>
-      <div
-        v-if="item.projectRefs.length"
-        class="flex flex-wrap items-center gap-2"
-      >
-        <span :class="UI_LABEL_STYLE">Projects</span>
-        <NButton
-          v-for="project in item.projectRefs"
-          :key="project.slug"
-          btn="soft-primary hover:outline-primary"
-          size="xs"
-          class="rounded-full"
-          :label="`${project.slug} · ${project.name}`"
-          :to="`/projects/details/${encodeURIComponent(project.slug)}`"
-        />
-      </div>
+      <ProjectLinkChips :projects="item.projectRefs" />
     </template>
   </TableExpandedPanel>
 </template>

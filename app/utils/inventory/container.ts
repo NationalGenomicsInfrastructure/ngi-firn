@@ -50,6 +50,15 @@ export function getClassificationBadge(classification: InventoryClassificationTy
   return CONTAINER_CLASSIFICATION_BADGE[classification] ?? 'soft-gray'
 }
 
+export type CapacityStatus = 'ok' | 'warning' | 'full'
+
+/* How full a capacity is; "warning" from 80 %. Pass occupied plus reserved slots as `used`. */
+export function capacityStatus(used: number, total: number): CapacityStatus {
+  if (total > 0 && used >= total) return 'full'
+  if (total > 0 && used / total >= 0.8) return 'warning'
+  return 'ok'
+}
+
 export interface CapacitySummary {
   stored: number
   total: number

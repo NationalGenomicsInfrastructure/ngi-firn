@@ -3,13 +3,12 @@ import { createGlobalFilter, toSearchText } from '~/utils/table/globalFilter'
 import { unlinkEntitiesFromProject as useUnlinkMutation } from '~/utils/mutations/inventory/projectLinks'
 import type { ColumnDef, RowSelectionState, Table } from '@tanstack/vue-table'
 import type { DisplayContainer, InventoryActiveFlag, SerializedEntityRef } from '~~/types/inventory'
-import type { ContainerType } from '~~/schemas/inventory/container'
+import type { ContainerCapacityEntry, ContainerType } from '~~/schemas/inventory/container'
 import type { InventoryClassificationType, InventoryStatusType } from '~~/schemas/inventory/metadata'
 import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { CONTAINER_TYPE_LABELS, CONTAINER_TYPE_ICONS } from '~/utils/inventory/equipment'
 import { getContainerStatusMeta, getClassificationBadge, summarizeCapacity } from '~/utils/inventory/container'
 import { useGridDrag } from '~/composables/useGridDrag'
-import { formatDate } from '~/utils/dates/formatting'
 
 const { startDrag } = useGridDrag()
 
@@ -43,7 +42,7 @@ interface ContainerRow {
   parentSlug: string | null
   parentKind: SerializedEntityRef['kind'] | null
   capacityLabel: string
-  templateId: string | null
+  capacity: ContainerCapacityEntry[] | null
   projectRefs: SerializedEntityRef[]
   activeFlags: InventoryActiveFlag[]
   createdAt: string
@@ -108,7 +107,7 @@ const tableData = computed((): ContainerRow[] => {
       parentSlug: c.parentRef?.slug ?? null,
       parentKind: c.parentRef?.kind ?? null,
       capacityLabel: summary ? `${summary.stored} / ${summary.total} occupied` : '—',
-      templateId: c.templateId,
+      capacity: c.capacity,
       projectRefs: c.projectRefs ?? [],
       activeFlags: c.activeFlags ?? [],
       createdAt: c.createdAt,
@@ -222,7 +221,7 @@ const canMoveSelection = computed(() =>
       :loading="loading"
       :columns="columns"
       :data="tableData"
-      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }"
+      :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD, tableBody: UI_TABLE_EXPANDABLE_BODY }"
       :pagination="pagination"
       enable-row-selection
       enable-sorting
@@ -314,173 +313,7 @@ const canMoveSelection = computed(() =>
       </template>
 
       <template #expanded="{ row }">
-        <div class="-m-4 p-4 border-l-18 border-primary-700 dark:border-primary-900">
-          <div class="flex justify-center my-3 p-2 bg-gray-100 dark:bg-gray-800">
-            <h2 class="text-center text-xl font-semibold tracking-tight">
-              {{ row.original.name }} {{ row.original.label ? ` (${row.original.label})` : '' }}
-            </h2>
-          </div>
-          <div class="p-4 text-sm bg-muted/30 rounded-md">
-            <div class="grid grid-cols-1 xl:grid-cols-[1fr_auto] gap-6 items-start">
-              <div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-                  <IndicatorIconText
-                    icon="i-lucide-key-round"
-                    label="Identifier"
-                    :value="row.original.slug"
-                  />
-                  <IndicatorIconText
-                    :icon="row.original.typeIcon"
-                    label="Type"
-                    :value="row.original.typeLabel"
-                  />
-                  <IndicatorIconText
-                    icon="i-lucide-tags"
-                    label="Classification"
-                    :value="row.original.classification ?? 'Uncategorized'"
-                  />
-                  <div>
-                    <div class="flex items-center gap-1.5 mb-0.5">
-                      <NIcon
-                        :name="getContainerStatusMeta(row.original.status).icon"
-                        class="text-primary-400 dark:text-primary-600 text-xs"
-                      />
-                      <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Status</span>
-                    </div>
-                    <div class="pl-5">
-                      <NBadge
-                        :label="getContainerStatusMeta(row.original.status).label"
-                        :icon="getContainerStatusMeta(row.original.status).icon"
-                        :badge="getContainerStatusMeta(row.original.status).badge"
-                      />
-                    </div>
-                  </div>
-                  <IndicatorIconText
-                    icon="i-lucide-scan-barcode"
-                    label="Barcode"
-                    :value="row.original.barcode ?? '—'"
-                  />
-                  <IndicatorIconText
-                    icon="i-lucide-package-open"
-                    label="Capacity"
-                    :value="row.original.capacityLabel"
-                  />
-                  <IndicatorIconText
-                    icon="i-lucide-boxes"
-                    label="Parent"
-                  >
-                    <NuxtLink
-                      v-if="parentUrl(row.original)"
-                      :to="parentUrl(row.original)!"
-                      class="text-primary-400 dark:text-primary-600 hover:underline font-medium"
-                    >
-                      {{ row.original.parentName }}
-                    </NuxtLink>
-                    <span
-                      v-else
-                      class="font-medium"
-                    >{{ row.original.parentName }}</span>
-                  </IndicatorIconText>
-                  <IndicatorIconText
-                    icon="i-lucide-file-badge"
-                    label="Template"
-                    :value="row.original.templateId ?? '—'"
-                  />
-                </div>
-
-                <template v-if="row.original.activeFlags.length">
-                  <NSeparator class="my-4" />
-                  <div class="flex items-center gap-1.5 mb-2">
-                    <NIcon
-                      name="i-lucide-flag"
-                      class="text-primary-400 dark:text-primary-600 text-xs"
-                    />
-                    <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Flags</span>
-                  </div>
-                  <div class="flex flex-wrap gap-2 pl-5">
-                    <BadgesInventoryFlag
-                      v-for="flag in row.original.activeFlags"
-                      :key="flag.kind"
-                      :flag="flag.kind"
-                      :comment="flag.comment"
-                    />
-                  </div>
-                </template>
-
-                <template v-if="row.original.projectRefs.length">
-                  <NSeparator class="my-4" />
-                  <div class="flex items-center gap-1.5 mb-2">
-                    <NIcon
-                      name="i-lucide-folder"
-                      class="text-primary-400 dark:text-primary-600 text-xs"
-                    />
-                    <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Projects</span>
-                  </div>
-                  <div class="flex flex-wrap gap-2 pl-5">
-                    <NBadge
-                      v-for="ref in row.original.projectRefs"
-                      :key="ref.slug"
-                      badge="outline"
-                      :label="ref.name"
-                    />
-                  </div>
-                </template>
-
-                <template v-if="row.original.description">
-                  <NSeparator class="my-4" />
-                  <div class="flex items-center gap-1.5 mb-0.5">
-                    <NIcon
-                      name="i-lucide-file-text"
-                      class="text-primary-400 dark:text-primary-600 text-xs"
-                    />
-                    <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Description</span>
-                  </div>
-                  <p class="font-medium pl-5">
-                    {{ row.original.description }}
-                  </p>
-                </template>
-
-                <NSeparator class="my-4" />
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
-                  <IndicatorIconText
-                    icon="i-lucide-calendar-plus"
-                    label="Created"
-                    :value="formatDate(row.original.createdAt, { includeWeekday: true })"
-                  />
-                  <IndicatorIconText
-                    icon="i-lucide-calendar-check"
-                    label="Updated"
-                    :value="formatDate(row.original.updatedAt, { includeWeekday: true })"
-                  />
-                </div>
-              </div>
-
-              <div class="flex flex-col items-end flex-shrink-0 gap-2 w-full">
-                <NButton
-                  label="View contents"
-                  btn="soft-primary hover:outline-primary"
-                  leading="i-lucide-package-open"
-                  :to="containerUrl(row.original.slug, 'contents')"
-                  class="w-full"
-                />
-                <NButton
-                  label="View details"
-                  btn="soft-primary hover:outline-primary"
-                  leading="i-lucide-book-open-text"
-                  :to="containerUrl(row.original.slug, 'details')"
-                  class="w-full"
-                />
-                <NButton
-                  label="View action log"
-                  btn="soft-primary hover:outline-primary"
-                  leading="i-lucide-clipboard-clock"
-                  :to="containerUrl(row.original.slug, 'log')"
-                  class="w-full"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <InventoryContainerExpandedPanel :container="row.original" />
       </template>
     </NTable>
 
