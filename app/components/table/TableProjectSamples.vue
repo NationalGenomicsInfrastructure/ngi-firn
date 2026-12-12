@@ -158,7 +158,6 @@ function getSampleByRow(row: SampleRow): ProjectSample | undefined {
       />
     </div>
     <NSeparator />
-    {{ columnVisibility.value }}
     <NTable
       ref="table"
       v-model:expanded="expanded"
@@ -170,7 +169,8 @@ function getSampleByRow(row: SampleRow): ProjectSample | undefined {
       :data="tableData"
       :una="{
         tableRoot: UI_TABLE_FRAME,
-        tableHead: UI_TABLE_HEAD
+        tableHead: UI_TABLE_HEAD,
+        tableBody: UI_TABLE_EXPANDABLE_BODY
       }"
       :default-sort="{
         id: 'sampleId',
@@ -230,129 +230,17 @@ function getSampleByRow(row: SampleRow): ProjectSample | undefined {
       </template>
 
       <template #expanded="{ row }">
-        <div class="-m-4 p-4 border-l-18 border-primary-700 dark:border-primary-900">
-          <div class="flex justify-center my-3 p-2 bg-gray-100 dark:bg-gray-800 w-full">
-            <h2 class="text-center text-xl font-semibold tracking-tight">
-              {{ row.original.sampleId }}
-            </h2>
-          </div>
-          <div class="p-4 text-sm bg-muted/30 rounded-md">
-            <div class="flex items-center gap-2 mb-3">
-              <NIcon
-                name="i-lucide-info"
-                class="text-muted"
-              />
-              <h5 class="font-semibold text-sm">
-                Sample details
-              </h5>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-              <IndicatorIconText
-                icon="i-lucide-hash"
-                label="Plate ID"
-                :value="getSampleByRow(row.original)?.initial_plate_id"
-              />
-              <IndicatorIconText
-                icon="i-lucide-map-pin"
-                label="Well location"
-                :value="getSampleByRow(row.original)?.well_location"
-              />
-              <IndicatorIconText
-                icon="i-lucide-calendar-check"
-                label="First initial QC"
-                :value="getSampleByRow(row.original)?.first_initial_qc_start_date"
-              />
-              <IndicatorIconText
-                icon="i-lucide-calendar-plus"
-                label="First prep start"
-                :value="getSampleByRow(row.original)?.first_prep_start_date"
-              />
-              <IndicatorIconText
-                icon="i-lucide-flask-conical"
-                label="Finished library"
-                :value="getSampleByRow(row.original)?.isFinishedLib != null ? (getSampleByRow(row.original)!.isFinishedLib ? 'Yes' : 'No') : '—'"
-              />
-              <IndicatorIconText
-                v-if="getSampleByRow(row.original)?.details?.species_name"
-                icon="i-lucide-dna"
-                label="Species"
-                :value="getSampleByRow(row.original)?.details?.species_name"
-              />
-              <IndicatorIconText
-                v-if="getSampleByRow(row.original)?.details?.tissue_type"
-                icon="i-lucide-test-tubes"
-                label="Tissue type"
-                :value="getSampleByRow(row.original)?.details?.tissue_type"
-              />
-              <IndicatorIconText
-                v-if="getSampleByRow(row.original)?.details?.storage_type"
-                icon="i-lucide-package"
-                label="Storage"
-                :value="getSampleByRow(row.original)?.details?.storage_type"
-              />
-            </div>
-
-            <div
-              v-if="getSampleByRow(row.original)?.initial_qc"
-              class="mt-4"
-            >
-              <NSeparator class="mb-3" />
-              <div class="flex items-center gap-2 mb-3">
-                <NIcon
-                  name="i-lucide-flask-conical"
-                  class="text-muted"
-                />
-                <h5 class="font-semibold text-sm">
-                  Initial QC
-                </h5>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-x-8 gap-y-4">
-                <IndicatorIconText
-                  v-if="getSampleByRow(row.original)?.initial_qc?.initial_qc_status"
-                  icon="i-lucide-circle-check"
-                  label="QC status"
-                  :value="getSampleByRow(row.original)?.initial_qc?.initial_qc_status"
-                />
-                <IndicatorIconText
-                  v-if="getSampleByRow(row.original)?.initial_qc?.concentration != null"
-                  icon="i-lucide-flask-conical"
-                  label="Concentration"
-                >
-                  {{ roundNum(getSampleByRow(row.original)?.initial_qc?.concentration) }} {{ getSampleByRow(row.original)?.initial_qc?.conc_units ?? '' }}
-                </IndicatorIconText>
-                <IndicatorIconText
-                  v-if="getSampleByRow(row.original)?.initial_qc?.['volume_(ul)'] != null"
-                  icon="i-lucide-beaker"
-                  label="Volume (ul)"
-                  :value="roundNum(getSampleByRow(row.original)?.initial_qc?.['volume_(ul)'])"
-                />
-                <IndicatorIconText
-                  v-if="getSampleByRow(row.original)?.initial_qc?.['size_(bp)'] != null"
-                  icon="i-lucide-ruler"
-                  label="Size (bp)"
-                  :value="roundNum(getSampleByRow(row.original)?.initial_qc?.['size_(bp)'], 0)"
-                />
-                <IndicatorIconText
-                  v-if="getSampleByRow(row.original)?.initial_qc?.['amount_(ng)'] != null"
-                  icon="i-lucide-scale"
-                  label="Amount (ng)"
-                  :value="roundNum(getSampleByRow(row.original)?.initial_qc?.['amount_(ng)'])"
-                />
-              </div>
-            </div>
-
-            <StepperSampleTimeline
-              :sample="getSampleByRow(row.original)"
-              :sample-id="row.original.sampleId"
-            />
-          </div>
-        </div>
+        <ProjectSampleExpandedPanel
+          :sample-id="row.original.sampleId"
+          :scilife-name="row.original.scilifeName"
+          :customer-name="row.original.customerName"
+          :sample="getSampleByRow(row.original)"
+        />
       </template>
     </NTable>
 
     <div
-      v-if="table?.getFilteredRowModel().rows.length ?? 0 > 20"
+      v-if="(table?.getFilteredRowModel().rows.length ?? 0) > 20"
       class="flex flex-wrap items-center justify-between gap-4 overflow-auto px-2 mt-4"
     >
       <div class="flex items-center justify-center text-sm font-medium">
