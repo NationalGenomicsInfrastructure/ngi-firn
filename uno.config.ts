@@ -247,7 +247,9 @@ export default defaultConfig({
      * 'card': 'p-4 border rounded-lg shadow bg-white dark:bg-gray-800'
      */
     {
-      // add here ...
+      // NCard titles and descriptions in the size of CardHeading, which is used where a title has an icon
+      'card-title': 'text-xl font-semibold leading-tight',
+      'card-description': 'text-[15px] text-muted'
     }
 
     /*

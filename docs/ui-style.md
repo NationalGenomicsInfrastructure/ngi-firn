@@ -23,6 +23,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Separate categories on a calm page ("Inventory pages") | `<PageSectionHeading variant="section">`, optional `icon` and `#badge` | same |
 | Head a block on a busy page ("Items in this container") | `<PageSectionHeading variant="anchor" icon="…" :count>` | same |
 | Title of a card or filter surface | `<CardHeading title icon description>` | `app/components/card/CardHeading.vue` |
+| Card title without an icon | plain `NCard title description`; `uno.config.ts` gives both the `CardHeading` sizes | `uno.config.ts` shortcuts |
 | Header and frame of any table | `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` |
 | Titled, framed dashboard widget | `<DashboardWidgetFrame title icon count>` | `app/components/dashboard/DashboardWidgetFrame.vue` |
 | Expanded row of the project table | `<ProjectExpandedPanel>` | `app/components/project/ProjectExpandedPanel.vue` |

@@ -126,17 +126,11 @@ const infoFields = computed(() => {
         :_card-content="{ class: 'space-y-4 py-4' }"
       >
         <header class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
-              Storage equipment
-            </p>
-            <h3 class="text-lg font-semibold">
-              {{ equipment.name }}
-            </h3>
-            <p class="text-sm text-muted">
-              {{ equipment.label || '—' }}
-            </p>
-          </div>
+          <CardHeading
+            :title="equipment.name"
+            icon="i-lucide-shelving-unit"
+            :description="equipment.label ? `Storage equipment · ${equipment.label}` : 'Storage equipment'"
+          />
           <NBadge
             :label="equipment.isActive ? 'Active' : 'Inactive'"
             :badge="equipment.isActive ? 'solid-success' : 'solid-gray'"
@@ -188,10 +182,15 @@ const infoFields = computed(() => {
       </NCard>
 
       <NCard
-        title="Equipment location"
-        description="Current parent room for this equipment."
         card="outline-gray"
       >
+        <template #header>
+          <CardHeading
+            title="Equipment location"
+            icon="i-lucide-map-pin"
+            description="Current parent room for this equipment."
+          />
+        </template>
         <IndicatorIconLarge
           icon="i-lucide-building-2"
           label="Assigned to room"

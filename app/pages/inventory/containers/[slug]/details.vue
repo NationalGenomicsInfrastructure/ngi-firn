@@ -147,17 +147,11 @@ const infoFields = computed(() => {
         :_card-content="{ class: 'space-y-4 py-4' }"
       >
         <header class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
-              Container
-            </p>
-            <h3 class="text-lg font-semibold">
-              {{ container.name }}
-            </h3>
-            <p class="text-sm text-muted">
-              {{ container.label || '—' }}
-            </p>
-          </div>
+          <CardHeading
+            :title="container.name"
+            icon="i-lucide-package"
+            :description="container.label ? `Container · ${container.label}` : 'Container'"
+          />
           <div class="flex items-center gap-2">
             <NBadge
               :label="container.classification ?? 'Uncategorized'"
@@ -229,10 +223,15 @@ const infoFields = computed(() => {
 
       <NCard
         v-if="container.parentRef"
-        title="Container location"
-        description="The parent that directly holds this container."
         card="outline-gray"
       >
+        <template #header>
+          <CardHeading
+            title="Container location"
+            icon="i-lucide-map-pin"
+            description="The parent that directly holds this container."
+          />
+        </template>
         <IndicatorIconLarge
           :icon="parentIcon"
           label="Stored in"
@@ -257,10 +256,15 @@ const infoFields = computed(() => {
 
       <NCard
         v-else-if="unplacedNotice"
-        title="Container location"
-        description="This container is not currently stored in any parent."
         card="outline-gray"
       >
+        <template #header>
+          <CardHeading
+            title="Container location"
+            icon="i-lucide-map-pin"
+            description="This container is not currently stored in any parent."
+          />
+        </template>
         <NAlert
           :alert="unplacedNotice.alert"
           :title="unplacedNotice.title"
@@ -273,10 +277,15 @@ const infoFields = computed(() => {
       </NCard>
 
       <NCard
-        title="Project information"
-        description="Projects associated with this container."
         card="outline-gray"
       >
+        <template #header>
+          <CardHeading
+            title="Project information"
+            icon="i-lucide-folder"
+            description="Projects associated with this container."
+          />
+        </template>
         <div class="space-y-3">
           <p
             v-if="!container.projectRefs?.length"

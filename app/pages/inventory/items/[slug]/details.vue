@@ -101,17 +101,11 @@ function typedValue(value: number | null, unit: string | null): string {
         :_card-content="{ class: 'space-y-4 py-4' }"
       >
         <header class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
-              Inventory item
-            </p>
-            <h3 class="text-lg font-semibold">
-              {{ item.name }}
-            </h3>
-            <p class="text-sm text-muted">
-              {{ item.label || '—' }}
-            </p>
-          </div>
+          <CardHeading
+            :title="item.name"
+            icon="i-lucide-test-tube"
+            :description="item.label ? `Inventory item · ${item.label}` : 'Inventory item'"
+          />
           <div class="flex items-center gap-2">
             <NBadge
               :label="item.classification ?? 'Uncategorized'"
@@ -242,10 +236,15 @@ function typedValue(value: number | null, unit: string | null): string {
 
       <NCard
         v-if="item.parentRef"
-        title="Item location"
-        description="The parent that directly holds this item."
         card="outline-gray"
       >
+        <template #header>
+          <CardHeading
+            title="Item location"
+            icon="i-lucide-map-pin"
+            description="The parent that directly holds this item."
+          />
+        </template>
         <IndicatorIconLarge
           :icon="parentIcon"
           label="Stored in"
@@ -268,10 +267,15 @@ function typedValue(value: number | null, unit: string | null): string {
 
       <NCard
         v-else-if="unplacedNotice"
-        title="Item location"
-        description="This item is not currently stored in a parent."
         card="outline-gray"
       >
+        <template #header>
+          <CardHeading
+            title="Item location"
+            icon="i-lucide-map-pin"
+            description="This item is not currently stored in a parent."
+          />
+        </template>
         <NAlert
           :alert="unplacedNotice.alert"
           :title="unplacedNotice.title"
@@ -284,10 +288,15 @@ function typedValue(value: number | null, unit: string | null): string {
       </NCard>
 
       <NCard
-        title="Project information"
-        description="Projects associated with this item."
         card="outline-gray"
       >
+        <template #header>
+          <CardHeading
+            title="Project information"
+            icon="i-lucide-folder"
+            description="Projects associated with this item."
+          />
+        </template>
         <div class="space-y-3">
           <p
             v-if="!item.projectRefs?.length"

@@ -54,10 +54,15 @@ function unlink(projectId: string) {
     />
 
     <NCard
-      title="Project information"
-      description="Projects associated with this task."
       card="outline-gray"
     >
+      <template #header>
+        <CardHeading
+          title="Project information"
+          icon="i-lucide-folder"
+          description="Projects associated with this task."
+        />
+      </template>
       <div class="space-y-3">
         <p
           v-if="!linkedIds.length"

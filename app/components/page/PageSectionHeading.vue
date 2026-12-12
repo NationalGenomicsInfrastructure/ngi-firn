@@ -56,7 +56,7 @@ withDefaults(defineProps<{
   >
     <span
       v-if="icon"
-      class="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-primary-700 text-white dark:bg-primary-600"
+      class="flex size-11 shrink-0 p-2 items-center justify-center rounded-[10px] bg-primary-700 text-white dark:bg-primary-600"
       aria-hidden="true"
     >
       <NIcon
