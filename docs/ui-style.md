@@ -7,7 +7,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 ## Principles
 
 1. **One blue, used sparingly.** `primary-700` (`primary-500` in dark mode) marks *structure and state*: the left edge of a card, active filter chips, the main action, project numbers, links to entities. Everything else is white, slate gray and `bg-muted/40`.
-2. **Alkatra is the playful accent, not the body.** The display font (`font-display`) is for page titles (`PageTitle`) and section headings (`PageSectionHeading variant="section"`). Names, labels, data and buttons use the regular font. Project and entity names are regular weight 600 in blue, never display font.
+2. **Alkatra is the playful accent, not the body.** The display font (`font-display`) is for page titles (`PageTitle`) and section headings (`PageSectionHeading`, variants `section` and `anchor`). Names, labels, data and buttons use the regular font. Project and entity names are regular weight 600 in blue, never display font.
 3. **Quiet by default.** No heavy filled cards. Surfaces are white with a hairline border (`border-base`) and a small shadow; secondary information is muted (`text-muted`), small and uppercase only when it is a *caption*.
 4. **The left edge is the signature.** Anything that represents a result or a filter area carries the accent edge (same cue as the expanded rows of the project table).
 5. **Colour must not be the only signal.** Open/closed, active/inactive always come with text or an icon. Open is blue, closed is gray; do not introduce further hues for state.
@@ -20,14 +20,19 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Search or filter area above a list | `<FilterBar>` | `app/components/filter/FilterBar.vue` |
 | Caption for a filter group or a form field | `<FilterLabel>` or `UI_LABEL_STYLE` | `app/components/filter/FilterLabel.vue`, `app/utils/ui.ts` |
 | Introduce a list/table ("Results") | `<PageSectionHeading title="…" meta="12 matches">` | `app/components/page/PageSectionHeading.vue` |
-| Separate categories ("Matching projects") | `<PageSectionHeading variant="section" icon="…">` with `#badge` | same |
+| Separate categories on a calm page ("Inventory pages") | `<PageSectionHeading variant="section">`, optional `icon` and `#badge` | same |
+| Head a block on a busy page ("Items in this container") | `<PageSectionHeading variant="anchor" icon="…" :count>` | same |
+| Title of a card or filter surface | `<CardHeading title icon description>` | `app/components/card/CardHeading.vue` |
+| Header and frame of any table | `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` |
+| Titled, framed dashboard widget | `<DashboardWidgetFrame title icon count>` | `app/components/dashboard/DashboardWidgetFrame.vue` |
+| Expanded row of the project table | `<ProjectExpandedPanel>` | `app/components/project/ProjectExpandedPanel.vue` |
 | Card without header that carries the accent edge | `<CardAccent>` (`edge="sm"` for small cards in a grid) | `app/components/card/CardAccent.vue` |
-| Project numbers (`P.Name_45_11` → 45, 11) | `<ProjectNumberCircles :project-name :status>` | `app/components/project/ProjectNumberCircles.vue` |
+| Project numbers (`P.Name_45_11` → 45, 11) | `<ProjectNumberCircles :project-name>` | `app/components/project/ProjectNumberCircles.vue` |
 | Single clickable result | follow `InventorySearchHitCard` | `app/components/inventory/search/SearchHitCard.vue` |
 | Actions on what a detail page shows | `<PageToolbar label="…">` under the page title, closing actions in `#end` | `app/components/page/PageToolbar.vue`, see `TaskToolbar` |
 | Confirm before a consequential action | `<DialogConfirmAction :action>` | `app/components/dialog/DialogConfirmAction.vue` |
 | Step content of a form stepper (constant width across steps) | `<div :class="UI_STEPPER_CONTENT">` inside `#content` | `app/utils/ui.ts`, see `StepperTaskCreate` |
-| Raw class strings | `UI_LABEL_STYLE`, `UI_ACCENT_EDGE`, `UI_ACCENT_EDGE_SM`, `UI_STEPPER_CONTENT` | `app/utils/ui.ts` (auto-imported) |
+| Raw class strings | `UI_LABEL_STYLE`, `UI_ACCENT_EDGE`, `UI_ACCENT_EDGE_SM`, `UI_STEPPER_CONTENT`, `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` (auto-imported) |
 
 ### FilterBar
 
@@ -42,7 +47,7 @@ One raised surface with the accent edge and a focus ring around the whole surfac
   <!-- chips, selects … -->
 </FilterBar>
 
-<!-- Form-style: slim header, fields in the tinted strip -->
+<!-- Form-style: header from `CardHeading`, fields in the tinted strip -->
 <FilterBar title="Filter rooms" :description="`Showing ${n} of ${total} rooms`" icon="i-lucide-filter">
   <template #actions><NButton btn="link-primary" size="xs" label="Clear filters" /></template>
   <!-- NFormField + NSelect … -->
@@ -73,7 +78,8 @@ One raised surface with the accent edge and a focus ring around the whole surfac
 ```
 
 - **Do** use `CardAccent` for a card without header. **Don't** put `border-l-8` on a bare `NCard`: Una removes the content's top padding when it expects a header, so the content sticks to the top edge.
-- **Do** write the classes of a new look inside a `.vue` file (template or `<script setup>`). UnoCSS only scans `.vue` files: classes that exist only in a `.ts` string, such as a new constant in `app/utils/ui.ts`, are never generated unless they are in the `safelist`, and the control silently renders unstyled.
+- **Do** write the classes of a new look inside a `.vue` file (template or `<script setup>`). UnoCSS scans `.vue` files and `app/utils/ui.ts` (through its `@unocss-include` comment): classes that exist only in another `.ts` file are never generated unless they are in the `safelist`, and the control silently renders unstyled.
+- **Don't** compute Una variants (`avatar`, `badge`, `btn`) in script only: they are attributes that UnoCSS generates from literal uses, so a computed-only value renders unstyled.
 - **Do** keep dynamic colour classes out of the markup. Variants built from variables (`bg-${color}-100`) are not found by UnoCSS; use fixed classes or add them to the `safelist` in `uno.config.ts`.
 - **Don't** wrap the filter bar in another card or give it its own background.
 - **Don't** use `NSeparator` with a label for headings; use `PageSectionHeading`. It is the only heading component and has no margins of its own: pass `class="mt-8 mb-4"`, adjusted only where the surrounding layout already spaces it.
@@ -86,5 +92,6 @@ Gradual, in reviewable batches:
 2. Pages and cards that use `soft-gray`/`soft-primary` `NCard`s: switch to `FilterBar` (if they hold filters) or `CardAccent`/plain `outline-gray`.
 3. Remaining list and detail pages: `PageSectionHeading`, `ProjectNumberCircles` where project names appear.
 4. Check dark mode and phone width for each migrated page.
+5. Expanded rows that still have the 18px edge (`TableContainerActionLog`, `TableContainerOverview`, `TableEquipmentOverview`, `TableItemActionLog`, `TableProjectSamples`, `TableUserAdminDisplay`): follow `ProjectExpandedPanel`.
 
 Already migrated: `/inventory/search`, `/projects`, `/inventory/rooms` (filter bars), `CardRoom`, the search result components.

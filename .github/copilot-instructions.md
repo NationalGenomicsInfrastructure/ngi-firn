@@ -377,17 +377,7 @@ Pages **must have a single root element** in `<template>` — multiple roots or 
 
 All UnaUI components are prefixed with `N` (configured via `una: { prefix: 'N' }`): `NCard`, `NButton`, `NIcon`, `NInput`, `NSidebar`, etc. Icons use the `i-lucide-*` icon set (e.g. `i-lucide-user`, `i-lucide-calendar`).
 
-**Read-only label/value display pattern** (cards, table expanded rows):
-
-```vue
-<div class="flex items-center gap-1.5 mb-0.5">
-  <NIcon :name="field.icon" class="text-primary-400 dark:text-primary-600 text-xs" />
-  <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
-    {{ field.label }}
-  </span>
-</div>
-<p class="font-medium pl-5">{{ field.value ?? '—' }}</p>
-```
+**Read-only label/value display pattern** (cards, table expanded rows): group related facts under a caption (`UI_LABEL_STYLE` with a `border-b border-primary-200` underline) in a `<dl>`, one row per fact with a muted `<dt>` on the left and a medium-weight `<dd>` on the right. See `app/components/project/ProjectExpandedPanel.vue`.
 
 **Form label style**: use the shared, auto-imported constant `UI_LABEL_STYLE` (`app/utils/ui.ts`), do not re-type the class string:
 
@@ -420,11 +410,13 @@ For **toggle controls and sliders**, use `NFormGroup` instead of `NFormField`:
 
 > ⚠️ **Do not combine `to` with a changing `:disabled` on `NButton` or `NLink`.** UnaUI (0.67.10) reads `disabled` only once when it renders a link, so it keeps its first value: a button that starts disabled while data loads can never be clicked. Use `@click="navigateTo(…)"` instead of `to`. Details: `docs/ui.md` → "Pitfall: a link button stays disabled".
 
-**Table headers** share a single constant:
+**Table headers** have one look for every table. Pass the shared, auto-imported constants from `app/utils/ui.ts`, never a hand-written header class string:
 
-```ts
-const TABLE_HEAD_STYLE = 'text-left bg-primary-700 dark:bg-primary-900 border-b-2 border-primary-100 dark:border-primary-400 text-primary-100 dark:text-primary-400 [&_button]:bg-transparent [&_button]:text-primary-100 [&_button]:hover:bg-primary-600 [&_button]:hover:text-primary-50 dark:[&_button]:bg-transparent dark:[&_button]:text-primary-400 dark:[&_button]:hover:bg-primary-800 dark:[&_button]:hover:text-primary-300'
+```vue
+<NTable :una="{ tableRoot: UI_TABLE_FRAME, tableHead: UI_TABLE_HEAD }" … />
 ```
+
+A column with its own `meta.una` replaces the table's `una` for that header cell, so repeat `tableHead: UI_TABLE_HEAD` there.
 
 Default card variant: `card="outline-gray"`. Badge variants for status: `solid-primary`, `solid-error`, `solid-success`, `solid-gray`, `solid-yellow`, `solid-indigo`. Use `badge="outline"` for neutral identifiers (IDs, codes). QC badges should use labels "Passed"/"Failed", not raw `true`/`false`.
 
@@ -446,13 +438,7 @@ Default card variant: `card="outline-gray"`. Badge variants for status: `solid-p
 </div>
 ```
 
-**Expanded table row container**:
-
-```vue
-<div class="p-4 text-sm bg-muted/30 rounded-md">
-  <!-- label/value grid and separators -->
-</div>
-```
+**Expanded table row container**: follow `ProjectExpandedPanel.vue`: the 8px accent edge (`UI_ACCENT_EDGE`), a head with the entity's name, the grouped facts, and a small `NButton btn="outline-primary"` to the details page. Older tables still use a gray box with an 18px edge; do not copy that into new ones.
 
 **Rounding floating-point numbers** for display (concentrations, volumes, amounts) — define per component:
 
@@ -493,13 +479,15 @@ Example sources that require this care:
 
 **Class strings in `.ts` files and UnoCSS**
 
-UnoCSS only scans `.vue` files for classes. A Tailwind-style class that appears only in a `.ts` string (for example a new constant in `app/utils/ui.ts` passed to `:una`) is not generated, and the element renders unstyled with no error. Put the class string in the `.vue` file that uses it, or add the exact classes to `uno.config.ts` `safelist`. Classes that are also used literally in a template appear to work, which hides the problem.
+UnoCSS only scans `.vue` files for classes. A Tailwind-style class that appears only in a `.ts` string (for example in a new `.ts` helper passed to `:una`) is not generated (`app/utils/ui.ts` is the exception: its `@unocss-include` comment makes UnoCSS scan it), and the element renders unstyled with no error. Put the class string in the `.vue` file that uses it, or add the exact classes to `uno.config.ts` `safelist`. Classes that are also used literally in a template appear to work, which hides the problem.
 
 **Dynamic badge colours and UnoCSS safelist**
 
 > ⚠️ `NBadge` applies its colour variant as a `badge="solid-<color>"` **HTML attribute** (plus a static `class="badge"`), **not** a class. UnoCSS therefore styles it through **attributify** as `[badge~="solid-<color>"]`. This means safelisting the class form `badge-solid-<color>` is a **no-op** — it generates `.badge-solid-<color>`, a selector that never matches the rendered element. The correct safelist entry is the attributify form `'[badge~="solid-<color>"]'`.
 
 Symptom: a badge's **icon renders but the colour is missing**. A colour appears to "work" only where the exact `solid-<color>` string also appears as a literal in a `.vue` file (the attributify / `@una-ui` vue-script extractor then generates the real `[badge~="solid-<color>"]` rule). A colour that lives **only** in a `.ts` map — e.g. `solid-emerald` / `solid-amber` in `FLAG_META` / `ACTION_TYPE_META` (`app/utils/inventory/actionLog.ts`), or a variant in `ROOM_TYPE_BADGE_STYLES` (`app/utils/inventory/room.ts`) — never gets an attribute rule and stays uncoloured. That is why some colours (`red`, `success`, `gray`, `indigo`, `yellow`) can work while others (`emerald`, `amber`) silently fail.
+
+The same applies to `avatar=` and `btn=` variants. Removing the last literal use of a variant elsewhere silently unstyles every place that only computes it.
 
 When a badge colour is bound dynamically (from a `.ts` map or a computed value) rather than written as a literal `badge="solid-<color>"` in a template, add its attributify form to the `safelist` in `uno.config.ts`:
 
@@ -532,10 +520,10 @@ Verify quickly with a UnoCSS generator over the real config: the generated CSS m
 Full guide: `docs/ui-style.md`. Short version for new or reworked pages:
 
 - **Search/filter areas** use `<FilterBar>` (`#primary` slot for a search input, or `title`/`description`/`#actions` header for form-style filters). Do not wrap them in an `NCard`.
-- **Headings**: `<PageSectionHeading>` (`variant="rule"` for "Results" lines, `variant="section"` for categories). It has no margins of its own; pass `class="mt-8 mb-4"` unless the layout already spaces it. The display font (`font-display`, Alkatra) is only for page titles and section headings, never for names or data.
+- **Headings**: `<PageSectionHeading>` (`variant="rule"` for "Results" lines, `variant="section"` for categories on calm pages, `variant="anchor"` with `icon` and `count` on pages full of tables and tiles). Cards and filter surfaces are titled with `<CardHeading>` (in `NCard`'s `#header` slot), not with `cardTitle` overrides. It has no margins of its own; pass `class="mt-8 mb-4"` unless the layout already spaces it. The display font (`font-display`, Alkatra) is only for page titles and section headings, never for names or data.
 - **Page actions**: actions on what a detail page shows go in `<PageToolbar>` under the page title (closing actions in `#end`), not in a card footer (existing inventory pages are not migrated). An action that extends a list on the page (adding a task step) goes right below that list instead. Ask for confirmation with `<DialogConfirmAction>`.
 - **Cards without a header** that carry the signature left edge use `<CardAccent>`. Do **not** put `border-l-8` on a bare `NCard`: Una drops the content's top padding when it expects a header, so the content touches the top edge.
-- **Project numbers** (`P.Name_45_11`) are rendered with `<ProjectNumberCircles>`. Project/entity names are regular font, `font-semibold text-primary-700 dark:text-primary-300`.
+- **Project numbers** (`P.Name_45_11`) are rendered with `<ProjectNumberCircles>` (always primary; they do not carry the project status). Project/entity names are regular font, `font-semibold text-primary-700 dark:text-primary-300`.
 - **Colour**: `primary-700` only for structure and state (left edge, active chips, main action, links). Open = blue, closed = gray. Always pair state colour with text or an icon.
 - **No layout jumps**: controls that appear conditionally (e.g. "Clear filters") stay in the layout and use `invisible`/`disabled`, they are not toggled with `v-if`.
 - Toggle chips: `size="xs"`, `rounded-full`, `solid-primary` when active, `outline-gray` otherwise, with `:aria-pressed`.
