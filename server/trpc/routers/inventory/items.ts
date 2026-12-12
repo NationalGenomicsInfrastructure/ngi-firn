@@ -12,6 +12,7 @@
  * getItemPlacementTargets - List parents that can take N new items of a type and temperature
  * getItemActionLog - Fetch complete action history
  * getItemProjectRefs - Fetch resolved project details
+ * getExpiryCandidates - Items that could be marked expired (past expiry date, or all projects closed)
  *
  * ITEM MUTATIONS (firnUserProcedure):
  * createItem, registerExpectedItem, createItemBatch, registerExpectedItemBatch, updateItem, moveItem, locateItem, placeItem, alterItem
@@ -30,6 +31,7 @@ import {
   registerExpectedItemBatchSchema,
   registerExpectedItemSchema,
   deleteItemSchema,
+  expiryCandidatesSchema,
   itemMoveTargetsBatchSchema,
   itemMoveTargetsSchema,
   itemPlacementTargetsSchema,
@@ -42,6 +44,7 @@ import type {
   AcceptedChildCapacity,
   DisplayInventoryActionLogEntry,
   DisplayInventoryItem,
+  ExpiryCandidates,
   InventoryProjectRef,
   ItemMoveTarget
 } from '~~/types/inventory'
@@ -138,6 +141,13 @@ export const itemsRouter = createTRPCRouter({
     .query(async ({ input }): Promise<DisplayInventoryActionLogEntry[]> => {
       const { ItemService } = await import('../../../crud/inventory/items.server')
       return await ItemService.getItemActionLog(input.slug)
+    }),
+
+  getExpiryCandidates: authedProcedure
+    .input(expiryCandidatesSchema)
+    .query(async ({ input }): Promise<ExpiryCandidates> => {
+      const { ItemService } = await import('../../../crud/inventory/items.server')
+      return await ItemService.getExpiryCandidates(input.closedForDays)
     }),
 
   getItemProjectRefs: authedProcedure

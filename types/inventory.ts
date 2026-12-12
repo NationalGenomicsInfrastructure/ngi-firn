@@ -403,6 +403,26 @@ export interface InventoryProjectRef {
   status: string | null
 }
 
+/* Why an item is suggested for being marked expired. */
+export type ExpiryReason = 'past_expiry_date' | 'projects_closed'
+
+/* An item that could be marked expired, with the reasons (and, for closed projects, since when). */
+export interface ExpiryCandidate {
+  item: DisplayInventoryItem
+  reasons: ExpiryReason[]
+  /* Latest close date (yyyy-MM-dd) among the item's projects; set when `projects_closed` applies. */
+  closedSince: string | null
+}
+
+export interface ExpiryCandidates {
+  /* Past their expiry date (and possibly also matching the closed-projects rule). */
+  pastExpiry: ExpiryCandidate[]
+  /* Only the closed-projects rule applies. */
+  projectsClosed: ExpiryCandidate[]
+  /* Items that would qualify but are held by activated task work, so they cannot be altered now. */
+  heldCount: number
+}
+
 /*
  * Client-safe projection of a Container document.
  * Strips CouchDB-internal fields (_id, _rev, document type discriminator, schema version).

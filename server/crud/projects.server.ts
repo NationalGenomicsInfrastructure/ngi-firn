@@ -15,6 +15,9 @@
  * summaryRowPages(status, pageSize) - Page the whole summary view without include_docs (sample-free rows)
  * getSummaryRowsByDocIds(docIds) - Resolve changed document ids to their current summary rows
  *
+ * CLOSE DATES:
+ * getCloseDates(projectIds) - Close dates of the closed projects among the given LIMS project ids
+ *
  * INVENTORY CROSS-REFERENCES:
  * buildProjectDocumentRef(projectId) - Build a DocumentReference (with slug/name hints) for a project, keyed by its LIMS project_id
  * resolveInventoryProjectRefs(projectRefs) - Resolve a DocumentReferenceMap (or a plain reference list) to InventoryProjectRef stubs
@@ -531,6 +534,33 @@ export const ProjectService = {
       read('bioinfo_responsibles')
     ])
     return { coordinators, labResponsibles, bioinfoResponsibles }
+  },
+
+  /**
+   * Close dates of the closed projects among the given LIMS project ids, read from the summary
+   * view by exact [status, project_id] keys (no include_docs, so no samples are loaded). A project
+   * that is open, unknown or has no close_date is absent from the result: callers treat "absent" as
+   * "not closed". Throws when the projects database is unreachable, so callers never mistake an
+   * outage for "nothing is closed" (which would hide candidates) or the reverse.
+   */
+  async getCloseDates(projectIds: string[]): Promise<Map<string, string>> {
+    const closeDates = new Map<string, string>()
+    const unique = [...new Set(projectIds)]
+    if (unique.length === 0) return closeDates
+    const CHUNK = 200
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const keys = unique.slice(i, i + CHUNK).map(id => ['closed', id] as SummaryViewKey)
+      const result = await projectsDB.queryView<SummaryViewKey, SummaryViewValue>(
+        PROJECT_DESIGN_DOC,
+        'summary',
+        { keys, include_docs: false }
+      )
+      for (const row of result.rows) {
+        const projectId = row.value.project_id ?? row.key[1]
+        if (row.value.close_date) closeDates.set(projectId, row.value.close_date)
+      }
+    }
+    return closeDates
   },
 
   /**

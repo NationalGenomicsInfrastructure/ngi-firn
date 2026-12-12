@@ -28,11 +28,13 @@ import {
   findFirstFreeUnheldGridSlot,
   findGridSlotRun
 } from './reservations.server'
-import { reservedSlotCount } from './reservationState'
+import { liveTargetHold, reservedSlotCount } from './reservationState'
 import type {
   Container,
   DisplayInventoryActionLogEntry,
   DisplayInventoryItem,
+  ExpiryCandidate,
+  ExpiryCandidates,
   GridPosition,
   InventoryActiveFlag,
   InventoryItem,
@@ -66,6 +68,7 @@ import {
   requiresLogComment,
   statusFromAction
 } from '~~/schemas/inventory/metadata'
+import { DateTime } from 'luxon'
 import { normalizeBarcode } from '~~/schemas/inventory/barcode'
 import { normalizeStoredCelsius, resolveEffectiveCelsius, temperaturesCompatible, formatTemperature } from '~~/schemas/inventory/temperature'
 import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
@@ -114,6 +117,9 @@ import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
  * convertMultipleToDisplayItems(items) - Batch-convert items with parents and audit users
  * getItemActionLog(slug) - Retrieve the full enriched audit history
  * getItemProjectRefs(slug) - Retrieve full referenced-project details
+ *
+ * LIFECYCLE SUGGESTIONS:
+ * getExpiryCandidates(closedForDays) - Items that could be marked expired (past expiry date, or all projects closed)
  */
 
 export type DeleteItemResult = {
@@ -1319,5 +1325,63 @@ export const ItemService = {
       throw new Error(`Item with identifier "${slug}" not found.`)
     }
     return ProjectService.resolveInventoryProjectRefs(item.projectRefs)
+  },
+
+  /*
+   * Items that could be marked expired, decided here so clients restate no rule:
+   *  - past their explicit expiry date (before today), or
+   *  - linked to at least one project and every linked project closed for `closedForDays` or more.
+   * Only items whose status allows `mark_expired` qualify; items held by activated task work are
+   * counted but not listed, since altering them is refused. An item matching both rules appears
+   * once, under `pastExpiry`, with both reasons. A project not known as closed (open, unknown or
+   * without a close date) disqualifies the item.
+   */
+  async getExpiryCandidates(closedForDays: number): Promise<ExpiryCandidates> {
+    const today = DateTime.now().startOf('day')
+    const cutoff = today.minus({ days: closedForDays })
+
+    const expirable = (await ItemService.getAllItems())
+      .filter(item => allowedActionsForStatus(item.status).includes('mark_expired'))
+    const projectIdsByItem = new Map(expirable.map(item => [item.slug, Object.keys(item.projectRefs ?? {})]))
+    const closeDates = await ProjectService.getCloseDates([...projectIdsByItem.values()].flat())
+
+    const closedSince = (projectIds: string[]): DateTime | null => {
+      if (projectIds.length === 0) return null
+      let latest: DateTime | null = null
+      for (const id of projectIds) {
+        const raw = closeDates.get(id)
+        const date = raw ? DateTime.fromISO(raw).startOf('day') : null
+        if (!date?.isValid || date > cutoff) return null
+        if (!latest || date > latest) latest = date
+      }
+      return latest
+    }
+
+    const selected: { item: InventoryItem, reasons: ExpiryCandidate['reasons'], closedSince: string | null }[] = []
+    for (const item of expirable) {
+      const expiry = item.expiryDate ? DateTime.fromISO(item.expiryDate).startOf('day') : null
+      const pastExpiry = !!expiry?.isValid && expiry < today
+      const closed = closedSince(projectIdsByItem.get(item.slug) ?? [])
+      if (!pastExpiry && !closed) continue
+      selected.push({
+        item,
+        reasons: [...(pastExpiry ? ['past_expiry_date' as const] : []), ...(closed ? ['projects_closed' as const] : [])],
+        closedSince: closed?.toFormat('yyyy-MM-dd') ?? null
+      })
+    }
+
+    const free = selected.filter(entry => !liveTargetHold(entry.item))
+    const displays = new Map(
+      (await ItemService.convertMultipleToDisplayItems(free.map(entry => entry.item))).map(display => [display.slug, display])
+    )
+    const candidates = free.flatMap(({ item, reasons, closedSince }) => {
+      const display = displays.get(item.slug)
+      return display ? [{ item: display, reasons, closedSince }] : []
+    })
+    return {
+      pastExpiry: candidates.filter(candidate => candidate.reasons.includes('past_expiry_date')),
+      projectsClosed: candidates.filter(candidate => !candidate.reasons.includes('past_expiry_date')),
+      heldCount: selected.length - free.length
+    }
   }
 }

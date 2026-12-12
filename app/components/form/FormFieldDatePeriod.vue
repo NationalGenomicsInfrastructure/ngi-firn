@@ -5,6 +5,9 @@ import { DateTime } from 'luxon'
  * Calendar date (yyyy-MM-dd) picked either directly, via quick picks or via a "days from today"
  * slider. v-model is the date; the number of days is emitted additionally as `update:period` for
  * forms that store it too. A date outside [minDays, maxDays] falls back to `defaultDays`.
+ *
+ * `direction="past"` counts the days back from today instead ("closed 365 days ago"): the picked
+ * date is today minus the period, and the slider, quick picks and headline read as "n days ago".
  */
 const FORM_LABEL_STYLE = 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium'
 const DATE_FORMAT = 'yyyy-MM-dd'
@@ -15,6 +18,8 @@ const props = withDefaults(defineProps<{
   minDays?: number
   maxDays?: number
   defaultDays?: number
+  /* Whether the period lies ahead of today (default) or behind it. */
+  direction?: 'future' | 'past'
   /* Allow having no date at all (shows a clear button and a "no date" summary). */
   clearable?: boolean
   emptyText?: string
@@ -24,6 +29,7 @@ const props = withDefaults(defineProps<{
   minDays: 1,
   maxDays: 365,
   defaultDays: 7,
+  direction: 'future',
   clearable: false,
   emptyText: 'No date set'
 })
@@ -41,8 +47,23 @@ const QUICK_PICKS = [
   { label: '3 months', days: 90 }
 ]
 
+const PAST_QUICK_PICKS = [
+  { label: '3 months', days: 90 },
+  { label: '6 months', days: 180 },
+  { label: '1 year', days: 365 },
+  { label: '2 years', days: 730 }
+]
+
+const isPast = computed(() => props.direction === 'past')
+
+// Calendar days between today and a date, positive in the chosen direction.
+function periodOf(date: DateTime): number {
+  const diff = Math.round(date.startOf('day').diff(DateTime.now().startOf('day'), 'days').days)
+  return isPast.value ? -diff : diff
+}
+
 const quickPicks = computed(() =>
-  QUICK_PICKS.filter(pick => pick.days >= props.minDays && pick.days <= props.maxDays)
+  (isPast.value ? PAST_QUICK_PICKS : QUICK_PICKS).filter(pick => pick.days >= props.minDays && pick.days <= props.maxDays)
 )
 
 const parsed = computed(() => {
@@ -52,16 +73,14 @@ const parsed = computed(() => {
 })
 
 // Calendar days from today, so "today + 7" is 7 regardless of the time of day.
-const days = computed(() => {
-  if (!parsed.value) return undefined
-  return Math.round(parsed.value.startOf('day').diff(DateTime.now().startOf('day'), 'days').days)
-})
+const days = computed(() => parsed.value ? periodOf(parsed.value) : undefined)
 
 const sliderValue = computed(() => [days.value ?? props.minDays])
 
 const headline = computed(() => {
   if (days.value === undefined) return props.emptyText
   if (days.value === 0) return 'Today'
+  if (isPast.value) return days.value === 1 ? 'Yesterday' : `${days.value} days ago`
   if (days.value === 1) return 'Tomorrow'
   if (days.value < 0) return `${-days.value} days ago`
   return `In ${days.value} days`
@@ -69,7 +88,7 @@ const headline = computed(() => {
 const subline = computed(() => parsed.value?.toFormat('cccc, d LLLL yyyy') ?? '')
 
 function setDays(count: number) {
-  emit('update:modelValue', DateTime.now().plus({ days: count }).toFormat(DATE_FORMAT))
+  emit('update:modelValue', DateTime.now().plus({ days: isPast.value ? -count : count }).toFormat(DATE_FORMAT))
   emit('update:period', count)
 }
 
@@ -80,7 +99,7 @@ function onDateUpdate(value: unknown) {
   }
   const date = DateTime.fromFormat(value, DATE_FORMAT)
   if (!date.isValid) return
-  const count = Math.round(date.startOf('day').diff(DateTime.now().startOf('day'), 'days').days)
+  const count = periodOf(date)
   if (count < props.minDays || count > props.maxDays) {
     setDays(props.defaultDays)
     return

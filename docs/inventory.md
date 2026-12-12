@@ -486,3 +486,12 @@ All database operations are implemented as service objects in `server/crud/inven
 4. A user reviews the tasks and either completes them (disposing the item) or skips them (extending shelf life or ignoring).
 
 This method can be called on-demand from a tRPC procedure or scheduled via a Nitro server task.
+
+### Expiry Review (manual)
+
+The "Review for expiry" dialog on `/inventory/items/expired` helps marking items as expired in one batch. `ItemService.getExpiryCandidates(closedForDays)` decides what is suggested, so the client restates no rule:
+
+- items past their `expiryDate` (strictly before today), and
+- items linked to at least one project where **every** linked project has been closed for `closedForDays` days or more (default 365). A project that is open, unknown or has no close date disqualifies the item. Close dates come from the projects DB `summary` view (`ProjectService.getCloseDates`).
+
+Only items whose status allows `mark_expired` are suggested; items held by activated task work are counted but not listed. The dialog marks the selection via `alterItem` and, if the user switches it on, creates a task with one `dispose` step per item.

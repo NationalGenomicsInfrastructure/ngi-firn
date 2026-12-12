@@ -3,6 +3,7 @@ import type {
   AcceptedChildCapacity,
   DisplayInventoryActionLogEntry,
   DisplayInventoryItem,
+  ExpiryCandidates,
   InventoryProjectRef,
   ItemMoveTarget
 } from '~~/types/inventory'
@@ -19,6 +20,7 @@ export const INVENTORY_ITEMS_QUERY_KEYS = {
   acceptedCapacity: (parentKind: ItemParentKind, parentSlug: string) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'accepted-capacity', parentKind, parentSlug] as const,
   moveTargets: (itemSlug: string) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'move-targets', itemSlug] as const,
   placementTargets: (args: ItemPlacementTargetsSchemaInput) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'placement-targets', args.category, args.count, args.classification ?? null, args.temperatureCategory ?? null, args.temperatureCelsius ?? null] as const,
+  expiryCandidates: (closedForDays: number) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'expiry-candidates', closedForDays] as const,
   moveTargetsBatch: (itemSlugs: string[]) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'move-targets-batch', ...[...itemSlugs].sort()] as const
 } as const
 
@@ -117,6 +119,17 @@ export const itemProjectRefsQuery = defineQueryOptions(
     query: (): Promise<InventoryProjectRef[]> => {
       const { $trpc } = useNuxtApp()
       return $trpc.inventory.items.getItemProjectRefs.query({ slug })
+    }
+  })
+)
+
+/* Items that could be marked expired; the server decides which (past expiry date, or all projects closed for n days). */
+export const expiryCandidatesQuery = defineQueryOptions(
+  (closedForDays: number) => ({
+    key: INVENTORY_ITEMS_QUERY_KEYS.expiryCandidates(closedForDays),
+    query: (): Promise<ExpiryCandidates> => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.inventory.items.getExpiryCandidates.query({ closedForDays })
     }
   })
 )

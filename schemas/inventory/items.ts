@@ -157,6 +157,14 @@ export const alterItemSchema = z.object({
   logComment: z.string().nullish()
 })
 
+/* Default and limits of the "all projects closed for n days" expiry criterion. */
+export const DEFAULT_CLOSED_FOR_DAYS = 365
+export const MAX_CLOSED_FOR_DAYS = 3650
+
+export const expiryCandidatesSchema = z.object({
+  closedForDays: z.number().int().min(1).max(MAX_CLOSED_FOR_DAYS).default(DEFAULT_CLOSED_FOR_DAYS)
+})
+
 export const itemMoveTargetsSchema = z.object({
   itemSlug: z.string().min(1, { message: 'Item identifier is required' })
 })
@@ -190,6 +198,7 @@ export type UpdateItemSchemaInput = z.infer<typeof updateItemSchema>
 export type DeleteItemSchemaInput = z.infer<typeof deleteItemSchema>
 export type MoveItemSchemaInput = z.infer<typeof moveItemSchema>
 export type LocateItemSchemaInput = z.infer<typeof locateItemSchema>
+export type ExpiryCandidatesSchemaInput = z.input<typeof expiryCandidatesSchema>
 export type AlterItemSchemaInput = z.infer<typeof alterItemSchema>
 export type ItemPlacementTargetsSchemaInput = z.infer<typeof itemPlacementTargetsSchema>
 export type ItemMoveTargetsSchemaInput = z.infer<typeof itemMoveTargetsSchema>

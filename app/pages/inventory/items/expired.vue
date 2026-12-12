@@ -24,17 +24,20 @@ const isLoading = computed(() => itemsStatus.value === 'loading')
       description="Items ready for disposal or consignment to the user"
     />
 
-    <div class="mt-4 flex items-center gap-3 justify-end">
-      <NLabel
-        for="hideAssigned"
-        class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium"
-      >
-        Hide {{ hidableCount }} item{{ hidableCount === 1 ? '' : 's' }} already assigned to a task
-      </NLabel>
-      <NSwitch
-        v-model="hideAssigned"
-        :disabled="!filterReady"
-      />
+    <div class="mt-4 flex flex-wrap items-center gap-3 justify-between">
+      <DrawerExpiryReview />
+      <div class="flex items-center gap-3">
+        <NLabel
+          for="hideAssigned"
+          class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium"
+        >
+          Hide {{ hidableCount }} item{{ hidableCount === 1 ? '' : 's' }} already assigned to a task
+        </NLabel>
+        <NSwitch
+          v-model="hideAssigned"
+          :disabled="!filterReady"
+        />
+      </div>
     </div>
 
     <div class="mt-4">
