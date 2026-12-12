@@ -169,6 +169,8 @@ export default defaultConfig({
     'i-lucide-triangle-alert',
     'i-lucide-truck',
     'i-lucide-user',
+    // Administrative task icons (ADMIN_TASKS in app/utils/dashboard/adminTasks.ts)
+    'i-lucide-user-check',
     // Inventory action-log dynamic icons (ACTION_TYPE_META / FLAG_META in app/utils/inventory/actionLog.ts)
     'i-lucide-activity',
     'i-lucide-bookmark',

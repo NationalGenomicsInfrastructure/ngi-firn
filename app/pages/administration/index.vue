@@ -1,6 +1,7 @@
 <script setup lang="ts">
 definePageMeta({
-  layout: 'private'
+  layout: 'private',
+  middleware: ['authadmin']
 })
 </script>
 

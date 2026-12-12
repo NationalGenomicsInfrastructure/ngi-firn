@@ -3,7 +3,8 @@ import { useQuery } from '@pinia/colada'
 import { approvedUsersQuery, retiredUsersQuery } from '~/utils/queries/users'
 
 definePageMeta({
-  layout: 'private'
+  layout: 'private',
+  middleware: ['authadmin']
 })
 
 // Subscribe reactively to queries

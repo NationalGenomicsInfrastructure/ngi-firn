@@ -12,7 +12,7 @@ export const dashboardWidgetIdSchema = z.enum([
   'work-in-progress',
   'unclaimed-tasks',
   'new-projects',
-  'user-requests'
+  'admin-tasks'
 ])
 
 export type DashboardWidgetId = z.infer<typeof dashboardWidgetIdSchema>

@@ -56,14 +56,14 @@ describe('dashboard router', () => {
   it('offers the defaults to a user who never saved anything', async () => {
     const page = await callerFor(user).getLandingPage()
     expect(page.widgets.filter(widget => widget.visible).map(widget => widget.id)).toEqual(['welcome', 'project-bookmarks', 'urgent-tasks'])
-    expect(ids(page)).not.toContain('user-requests')
+    expect(ids(page)).not.toContain('admin-tasks')
     expect(await couchDB.getDocument(`userconfig-${user._id}`)).toBeNull()
   })
 
   it('offers the admin widget to administrators only', async () => {
     const page = await callerFor(user, { isAdmin: true }).getLandingPage()
-    expect(ids(page)).toContain('user-requests')
-    await expect(callerFor(user).updateLandingPage({ widgets: [{ id: 'user-requests', visible: true }], quicklinks: [] }))
+    expect(ids(page)).toContain('admin-tasks')
+    await expect(callerFor(user).updateLandingPage({ widgets: [{ id: 'admin-tasks', visible: true }], quicklinks: [] }))
       .rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 

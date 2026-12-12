@@ -95,6 +95,8 @@ Defined in `server/trpc/init.ts`. Use the appropriate procedure type:
 
 The tRPC context (`server/trpc/init.ts`) populates `ctx.user`, `ctx.secure`, and `ctx.firnUser` from either session cookies or the `Authorization` header token.
 
+Pages for administrators only (everything under `app/pages/administration/`) also need `middleware: ['authadmin']` in `definePageMeta`. It only redirects; `adminProcedure` is what protects the data. In a route middleware, always `return navigateTo(...)`: a bare call does not redirect.
+
 #### Always await the CRUD operation on the server in the tRPC procedure
 
 This is mandatory to implement optimistic updates correctly. If you forget to `await` the server call,  the UI will freeze until the server responds.

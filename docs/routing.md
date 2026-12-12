@@ -25,6 +25,8 @@ The settings section is another example of nested routes:
 
 So the `settings` folder defines the `/settings` segment, and the three Vue files define the three child routes under it. Each of these pages uses `definePageMeta({ layout: 'private' })` to share the same layout.
 
+Pages for administrators only, such as everything under `app/pages/administration/`, also set `middleware: ['authadmin']`. The middleware only redirects; the data is protected by `adminProcedure` on the server. When you write a route middleware, `return navigateTo(...)`: inside middleware a bare call does not redirect.
+
 ## Dynamic routes with slugs
 
 Routes that depend on a changing part of the URL (e.g. an id or a slug) use **dynamic segments** by naming files or folders with **brackets**.

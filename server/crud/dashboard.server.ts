@@ -53,9 +53,9 @@ const WIDGETS: Record<DashboardWidgetId, WidgetDefinition> = {
     description: 'The open projects that were started most recently.',
     defaultVisible: false
   },
-  'user-requests': {
-    title: 'User requests',
-    description: 'People waiting for their account to be approved.',
+  'admin-tasks': {
+    title: 'Administrative tasks',
+    description: 'What is waiting for an administrator, such as new accounts to approve.',
     defaultVisible: true,
     adminOnly: true
   }

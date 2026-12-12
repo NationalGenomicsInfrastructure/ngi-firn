@@ -5,7 +5,8 @@ import { rebuildSearchIndex } from '~/utils/mutations/inventory/search'
 import { formatDate } from '~/utils/dates/formatting'
 
 definePageMeta({
-  layout: 'private'
+  layout: 'private',
+  middleware: ['authadmin']
 })
 
 const { state: statusState, asyncStatus, refetch } = useQuery(searchStatusQuery)

@@ -2,7 +2,8 @@
 import type { DisplayUserToUsers } from '~~/types/auth'
 
 definePageMeta({
-  layout: 'private'
+  layout: 'private',
+  middleware: ['authadmin']
 })
 
 const selectedUser = ref<DisplayUserToUsers | undefined>()

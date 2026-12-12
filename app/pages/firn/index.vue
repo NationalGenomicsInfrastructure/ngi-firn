@@ -2,12 +2,12 @@
 import type { Component } from 'vue'
 import {
   CardWelcome,
+  DashboardWidgetAdminTasks,
   DashboardWidgetNewProjects,
   DashboardWidgetProjectBookmarks,
   DashboardWidgetQuicklinks,
   DashboardWidgetUnclaimedTasks,
   DashboardWidgetUrgentTasks,
-  DashboardWidgetUserRequests,
   DashboardWidgetWorkInProgress
 } from '#components'
 import type { DashboardWidgetId } from '~~/schemas/dashboard'
@@ -24,7 +24,7 @@ const WIDGET_COMPONENTS: Record<DashboardWidgetId, Component> = {
   'work-in-progress': DashboardWidgetWorkInProgress,
   'unclaimed-tasks': DashboardWidgetUnclaimedTasks,
   'new-projects': DashboardWidgetNewProjects,
-  'user-requests': DashboardWidgetUserRequests
+  'admin-tasks': DashboardWidgetAdminTasks
 }
 
 const { setOpen } = useSidebar()
