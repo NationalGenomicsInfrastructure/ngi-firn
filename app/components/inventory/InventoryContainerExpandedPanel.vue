@@ -2,7 +2,7 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import type { ContainerCapacityEntry } from '~~/schemas/inventory/container'
 import type { InventoryActiveFlag, SerializedEntityRef } from '~~/types/inventory'
-import { capacityStatus, type CapacityStatus } from '~/utils/inventory/container'
+import { CAPACITY_PROGRESS, capacityNote, capacityStatus } from '~/utils/inventory/container'
 import { getChildTypeMeta } from '~/utils/inventory/item'
 import { containerCapacitySummaryQuery } from '~/utils/queries/inventory/containers'
 import { formatDate } from '~/utils/dates/formatting'
@@ -34,14 +34,6 @@ const { state } = useQueryColada(() => ({
   enabled: !!props.container.capacity?.length
 }))
 
-const STATUS_PROGRESS: Record<CapacityStatus, string> = { ok: 'success', warning: 'yellow', full: 'error' }
-
-/* Always says in words what the bar shows in colour. */
-function capacityNote(status: CapacityStatus, free: number, reserved: number): string {
-  const space = status === 'full' ? 'Full' : status === 'warning' ? `Nearly full · ${free} free` : `${free} free`
-  return reserved > 0 ? `${space} · ${reserved} reserved` : space
-}
-
 const tiles = computed(() => (state.value.data ?? [])
   .map((entry) => {
     const meta = getChildTypeMeta(entry.childKind, entry.type)
@@ -55,7 +47,7 @@ const tiles = computed(() => (state.value.data ?? [])
       caption: dimensions ? `${meta.label} · ${dimensions}` : meta.label,
       stored: entry.stored,
       total: entry.total,
-      progress: entry.total === 0 ? 'gray' : STATUS_PROGRESS[status],
+      progress: entry.total === 0 ? 'gray' : CAPACITY_PROGRESS[status],
       note: capacityNote(status, entry.free, entry.reserved)
     }
   })

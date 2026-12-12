@@ -30,6 +30,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Expanded row of the item table (panel follows what is filled in) | `<InventoryItemExpandedPanel>` | `app/components/inventory/InventoryItemExpandedPanel.vue` |
 | Expanded row of the container table (occupancy first) | `<InventoryContainerExpandedPanel>` | `app/components/inventory/InventoryContainerExpandedPanel.vue` |
 | One line of secondary facts; linked projects | `<TableFactLine>`, `<ProjectLinkChips>` | `app/components/table/`, `app/components/project/` |
+| Expanded row of the equipment table (bars per category, hardware) | `<InventoryEquipmentExpandedPanel>` | `app/components/inventory/InventoryEquipmentExpandedPanel.vue` |
 | Expanded row of the project table | `<ProjectExpandedPanel>` | `app/components/project/ProjectExpandedPanel.vue` |
 | Card without header that carries the accent edge | `<CardAccent>` (`edge="sm"` for small cards in a grid) | `app/components/card/CardAccent.vue` |
 | Project numbers (`P.Name_45_11` → 45, 11) | `<ProjectNumberCircles :project-name>` | `app/components/project/ProjectNumberCircles.vue` |
@@ -97,6 +98,6 @@ Gradual, in reviewable batches:
 2. Pages and cards that use `soft-gray`/`soft-primary` `NCard`s: switch to `FilterBar` (if they hold filters) or `CardAccent`/plain `outline-gray`.
 3. Remaining list and detail pages: `PageSectionHeading`, `ProjectNumberCircles` where project names appear.
 4. Check dark mode and phone width for each migrated page.
-5. Expanded rows that still have the 18px edge (`TableContainerActionLog`, `TableEquipmentOverview`, `TableItemActionLog`, `TableProjectSamples`, `TableUserAdminDisplay`): use `TableExpandedPanel`, as `ProjectExpandedPanel` does.
+5. Expanded rows that still have the 18px edge (`TableContainerActionLog`, `TableItemActionLog`, `TableProjectSamples`, `TableUserAdminDisplay`): use `TableExpandedPanel`, as `ProjectExpandedPanel` does.
 
 Already migrated: `/inventory/search`, `/projects`, `/inventory/rooms` (filter bars), `CardRoom`, the search result components.

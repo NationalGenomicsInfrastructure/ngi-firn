@@ -8,7 +8,7 @@ import { useIsPlanning, usePlannedCells } from '~/composables/usePlanningSession
 import { getChildTypeMeta } from '~/utils/inventory/item'
 import { containerCapacitySummaryQuery, gridOccupancyQuery } from '~/utils/queries/inventory/containers'
 import { cellKey, gridLabel, type GridCoordinate } from '~/utils/inventory/grid'
-import { capacityStatus, type CapacityStatus } from '~/utils/inventory/container'
+import { CAPACITY_PROGRESS, capacityStatus, type CapacityStatus } from '~/utils/inventory/container'
 
 /*
  * Single capacity card for a container:
@@ -35,7 +35,6 @@ const isGrid = computed(() => gridEntry.value != null)
 
 // ---- status helpers -------------------------------------------------------
 
-const STATUS_PROGRESS: Record<CapacityStatus, string> = { ok: 'success', warning: 'yellow', full: 'error' }
 const STATUS_TEXT: Record<CapacityStatus, string> = {
   ok: 'text-success-500',
   warning: 'text-yellow-500',
@@ -66,7 +65,7 @@ const tiles = computed(() => {
         reserved: entry.reserved,
         free: entry.free,
         status,
-        progress: entry.total === 0 ? 'gray' : STATUS_PROGRESS[status]
+        progress: entry.total === 0 ? 'gray' : CAPACITY_PROGRESS[status]
       }
     })
     .sort((a, b) => a.label.localeCompare(b.label))

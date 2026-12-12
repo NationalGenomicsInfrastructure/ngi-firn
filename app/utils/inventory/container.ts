@@ -59,6 +59,15 @@ export function capacityStatus(used: number, total: number): CapacityStatus {
   return 'ok'
 }
 
+/* `progress` variant of a bar; the classes are safelisted in uno.config.ts. */
+export const CAPACITY_PROGRESS: Record<CapacityStatus, string> = { ok: 'success', warning: 'yellow', full: 'error' }
+
+/* Says in words what a capacity bar shows in colour. */
+export function capacityNote(status: CapacityStatus, free: number, reserved: number): string {
+  const space = status === 'full' ? 'Full' : status === 'warning' ? `Nearly full · ${free} free` : `${free} free`
+  return reserved > 0 ? `${space} · ${reserved} reserved` : space
+}
+
 export interface CapacitySummary {
   stored: number
   total: number
