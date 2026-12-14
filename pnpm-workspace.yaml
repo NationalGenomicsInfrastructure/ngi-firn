@@ -4,6 +4,8 @@ overrides:
   '@una-ui/nuxt>@nuxt/kit': ^4.6.3
   # Reka 2.11's toast object prop collides with UnaUI 0.67's toast variant string.
   '@una-ui/nuxt>reka-ui': 2.10.5
+  # node-tar 7.x is unpatched for the DoS advisories (fixed in 8.0.0). Drop once giget/node-pre-gyp bump.
+  tar: ^8.1.8
 allowBuilds:
   '@parcel/watcher': true
   esbuild: true
