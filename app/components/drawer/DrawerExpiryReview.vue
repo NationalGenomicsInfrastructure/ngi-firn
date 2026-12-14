@@ -55,8 +55,8 @@ const sections = computed(() => [
     key: 'closed',
     title: 'Projects closed',
     icon: 'i-lucide-folder-check',
-    criterion: 'Criterion 2 · Projects closed for at least',
-    rule: 'The item is linked to projects, and every one of them has been closed for the period below. Items already listed under the expiry date are not repeated.',
+    criterion: 'Criterion 2 · Associated projects closed',
+    rule: 'The item is linked to projects, and every one of them has been closed for ' + closedForDays.value + ' days.',
     empty: 'No further item belongs only to long-closed projects.',
     entries: candidates.value?.projectsClosed ?? []
   }
@@ -182,6 +182,7 @@ async function handleConfirm() {
     v-model:open="isOpen"
     direction="right"
     scrollable
+    handle-only
   >
     <NDrawerTrigger as-child>
       <NButton
@@ -196,7 +197,7 @@ async function handleConfirm() {
       <NDrawerHeader>
         <div class="flex items-center gap-3.5">
           <span
-            class="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-primary-700 text-white dark:bg-primary-600"
+            class="flex size-11 shrink-0 p-2 items-center justify-center rounded-[10px] bg-primary-700 text-white dark:bg-primary-600"
             aria-hidden="true"
           >
             <NIcon
@@ -241,12 +242,10 @@ async function handleConfirm() {
               </template>
             </PageSectionHeading>
 
-            <!-- The criterion: what puts an item on this list -->
             <div
-              class="rounded-[10px] bg-muted/40 p-4"
-              :class="UI_ACCENT_EDGE_SM"
+              class="rounded-[10px] bg-muted/40 p-4 border-l-6 border-l-grey-700 dark:border-l-grey-500"
             >
-              <p :class="UI_LABEL_STYLE">
+              <p class="text-md font-semibold">
                 {{ section.criterion }}
               </p>
               <p class="mt-1 text-sm text-muted">
@@ -255,6 +254,7 @@ async function handleConfirm() {
               <div
                 v-if="section.key === 'closed'"
                 class="mt-4"
+                data-vaul-no-drag
               >
                 <FormFieldDatePeriod
                   v-model="closedBefore"
