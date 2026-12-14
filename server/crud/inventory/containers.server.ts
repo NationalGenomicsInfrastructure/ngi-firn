@@ -212,7 +212,7 @@ async function buildContainerDocument(
     slug: generateSlug(input.name),
     barcode: await BarcodeService.resolveBarcodeForCreate('container', input.barcode),
     containerType: input.containerType,
-    classification: input.classification,
+    classification: input.classification ?? null,
     name: input.name,
     label: input.label?.trim() || null,
     description: input.description ?? null,
@@ -914,7 +914,7 @@ export const ContainerService = {
     const updatedContainer: Container = {
       ...existing,
       containerType: nextContainerType,
-      classification: updates.classification ?? existing.classification,
+      classification: updates.classification === undefined ? existing.classification : (updates.classification ?? null),
       name: updates.name ?? existing.name,
       label: updates.label === undefined ? existing.label : (updates.label?.trim() || null),
       barcode: await BarcodeService.resolveBarcodeForUpdate(updates.barcode, existing.barcode, existing._id, 'container'),

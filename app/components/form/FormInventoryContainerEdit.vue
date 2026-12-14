@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toTypedSchema } from '@vee-validate/zod'
 import { updateContainerSchema } from '~~/schemas/inventory/container'
-import type { ContainerCapacity, ContainerClassification } from '~~/schemas/inventory/container'
+import type { ContainerCapacity } from '~~/schemas/inventory/container'
 import type { DisplayContainer } from '~~/types/inventory'
 import { updateContainer } from '~/utils/mutations/inventory/containers'
 import {
@@ -9,8 +9,6 @@ import {
   EQUIPMENT_FORM_LABEL_STYLE
 } from '~/utils/inventory/equipment'
 import {
-  CONTAINER_CLASSIFICATION_OPTIONS,
-  resolveClassificationFromSelect,
   containerCapacityEntriesToForm
 } from '~/utils/inventory/container'
 import { focusFirstFormFieldError } from '~/utils/inventory/room'
@@ -42,7 +40,7 @@ const { handleSubmit, validate, errors } = useForm({
   validationSchema: containerFormSchema,
   initialValues: {
     containerSlug: props.container.slug,
-    classification: props.container.classification ?? undefined,
+    classification: props.container.classification,
     name: props.container.name,
     label: props.container.label ?? '',
     description: props.container.description ?? '',
@@ -53,13 +51,7 @@ const { handleSubmit, validate, errors } = useForm({
   }
 })
 
-const { value: classificationValue, setValue: setClassificationValue } = useField<ContainerClassification | undefined>('classification')
 const { value: capacityValue, setValue: setCapacityValue } = useField<ContainerCapacity[]>('capacity')
-
-function onClassificationUpdate(value: unknown) {
-  const resolved = resolveClassificationFromSelect(value)
-  setClassificationValue(resolved ?? undefined)
-}
 
 const onSubmit = handleSubmit(async (values) => {
   // The updateContainer mutation toasts on success/error and syncs the cache; we only
@@ -100,18 +92,7 @@ async function onValidating() {
             </div>
           </div>
 
-          <NFormField
-            name="classification"
-            label="Classification"
-            :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-          >
-            <NSelect
-              :model-value="classificationValue"
-              :items="CONTAINER_CLASSIFICATION_OPTIONS"
-              by="value"
-              @update:model-value="onClassificationUpdate"
-            />
-          </NFormField>
+          <FormFieldClassification />
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -1,5 +1,5 @@
 /*
- * Integration test for unsetting a temperature category. On update `null` means "unset" and
+ * Integration test for unsetting a temperature category or classification. On update `null` means "unset" and
  * `undefined` means "untouched"; an unset container/item fits under any parent, which is the way
  * out when its category clashes with the parent's.
  * Runs against the isolated test CouchDB (see tests/setup/integration.ts).
@@ -90,5 +90,34 @@ describe('unsetting the temperature category', () => {
     const cleared = await EquipmentService.updateEquipment({ equipmentSlug: fridge.slug, temperatureCategory: null })
     expect(cleared.temperatureCategory).toBeNull()
     expect(cleared.temperatureCelsius).toBeNull()
+  })
+})
+
+describe('unsetting the classification', () => {
+  it('leaves the classification untouched when omitted and clears it with null (container)', async () => {
+    const kept = await ContainerService.updateContainer({ containerSlug: box.slug, description: 'x' }, user)
+    expect(kept.classification).toBe('Sample')
+    const cleared = await ContainerService.updateContainer({ containerSlug: box.slug, classification: null }, user)
+    expect(cleared.classification).toBeNull()
+  })
+
+  it('registers a container without a classification', async () => {
+    const created = await ContainerService.createContainer({
+      containerType: 'Compartment', name: 'UNSETTEST Plain',
+      parentSlug: fridge.slug, parentKind: 'equipment'
+    } as Parameters<typeof ContainerService.createContainer>[0], user)
+    createdIds.push(created._id)
+    expect(created.classification).toBeNull()
+  })
+
+  it('clears an item classification with null', async () => {
+    const item = await ItemService.createItem({
+      category: 'cryovial', classification: 'Reagent', name: 'UNSETTEST Classified',
+      parentSlug: fridge.slug, parentKind: 'equipment'
+    } as Parameters<typeof ItemService.createItem>[0], user)
+    createdIds.push(item._id)
+    expect(item.classification).toBe('Reagent')
+    const cleared = await ItemService.updateItem({ itemSlug: item.slug, classification: null }, user)
+    expect(cleared.classification).toBeNull()
   })
 })

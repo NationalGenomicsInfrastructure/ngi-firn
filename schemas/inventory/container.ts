@@ -155,7 +155,7 @@ export const containerCapacityArraySchema = z
 
 export const createContainerSchema = z.object({
   containerType: containerTypeSchema,
-  classification: containerClassificationSchema,
+  classification: containerClassificationSchema.nullish(),
   name: z.string().min(1, { message: 'Container name is required' }),
   label: z.string().nullish(),
   /* Optional external label; omit to have Firn issue a unique barcode on create. */
@@ -183,7 +183,8 @@ export const registerExpectedContainerSchema = createContainerSchema.omit({ pare
 export const updateContainerSchema = z.object({
   containerSlug: z.string().min(1, { message: 'Container identifier is required' }),
   containerType: containerTypeSchema.optional(),
-  classification: containerClassificationSchema.optional(),
+  // `null` unsets the classification; `undefined` leaves it untouched.
+  classification: containerClassificationSchema.nullish(),
   name: z.string().min(1).optional(),
   label: z.string().nullish(),
   barcode: z.string().nullish(),

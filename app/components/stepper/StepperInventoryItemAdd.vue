@@ -24,7 +24,6 @@ import {
 } from '~/utils/inventory/batchNames'
 import { acceptedItemCapacityQuery } from '~/utils/queries/inventory/items'
 import { EQUIPMENT_FORM_LABEL_STYLE, type SelectOption } from '~/utils/inventory/equipment'
-import { CONTAINER_CLASSIFICATION_OPTIONS, resolveClassificationFromSelect } from '~/utils/inventory/container'
 import { ITEM_TYPE_LABELS, ITEM_TYPE_OPTIONS, resolveItemTypeFromSelect } from '~/utils/inventory/item'
 import {
   formatTemperature
@@ -126,7 +125,6 @@ const { handleSubmit, validate, errors, resetForm, values } = useForm({
 })
 
 const { value: categoryValue, setValue: setCategoryValue } = useField<ItemType>('category')
-const { value: classificationValue, setValue: setClassificationValue } = useField<string | undefined>('classification')
 const { value: quantityValue, setValue: setQuantityValue } = useField<number | undefined>('quantity')
 const { value: concentrationValue, setValue: setConcentrationValue } = useField<number | undefined>('concentration')
 const { value: barcodeValue, setValue: setBarcodeValue } = useField<string | undefined>('barcode')
@@ -551,18 +549,7 @@ async function onValidatingSubmit() {
                     @update:model-value="onCategoryUpdate"
                   />
                 </NFormField>
-                <NFormField
-                  name="classification"
-                  label="Classification"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-                >
-                  <NSelect
-                    :model-value="classificationValue"
-                    :items="CONTAINER_CLASSIFICATION_OPTIONS"
-                    by="value"
-                    @update:model-value="(value: unknown) => setClassificationValue(resolveClassificationFromSelect(value) ?? undefined)"
-                  />
-                </NFormField>
+                <FormFieldClassification />
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <NFormField

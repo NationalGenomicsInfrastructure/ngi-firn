@@ -43,7 +43,7 @@ export function containerCloneFormValues(
 ): CreateContainerFormValues {
   return {
     containerType: container.containerType,
-    classification: container.classification ?? 'Sample',
+    classification: container.classification ?? undefined,
     name: '',
     label: '',
     description: container.description ?? '',

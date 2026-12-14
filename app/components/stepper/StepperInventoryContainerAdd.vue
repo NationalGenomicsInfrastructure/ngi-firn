@@ -18,8 +18,6 @@ import {
 } from '~/utils/inventory/equipment'
 import type { SelectOption } from '~/utils/inventory/equipment'
 import {
-  CONTAINER_CLASSIFICATION_OPTIONS,
-  resolveClassificationFromSelect,
   capacityMode
 } from '~/utils/inventory/container'
 import {
@@ -126,7 +124,6 @@ const { handleSubmit, validate, errors, resetForm, values } = useForm({
 })
 
 const { value: containerTypeValue, setValue: setContainerTypeValue } = useField<string>('containerType')
-const { value: classificationValue, setValue: setClassificationValue } = useField<string>('classification')
 const { value: capacityValue, setValue: setCapacityValue } = useField<ContainerCapacity[]>('capacity')
 const { value: barcodeValue, setValue: setBarcodeValue } = useField<string | undefined>('barcode')
 
@@ -230,13 +227,6 @@ function onContainerTypeUpdate(value: unknown) {
   // Full types (0 left) are shown greyed but must not be selectable.
   if (resolved && !isTypeFull(resolved)) {
     setContainerTypeValue(resolved)
-  }
-}
-
-function onClassificationUpdate(value: unknown) {
-  const resolved = resolveClassificationFromSelect(value)
-  if (resolved) {
-    setClassificationValue(resolved)
   }
 }
 
@@ -419,18 +409,7 @@ async function onValidatingSubmit() {
                     </template>
                   </NSelect>
                 </NFormField>
-                <NFormField
-                  name="classification"
-                  label="Classification"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-                >
-                  <NSelect
-                    :model-value="classificationValue"
-                    :items="CONTAINER_CLASSIFICATION_OPTIONS"
-                    by="value"
-                    @update:model-value="onClassificationUpdate"
-                  />
-                </NFormField>
+                <FormFieldClassification />
                 <NFormGroup
                   label="Barcode"
                   :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE }"

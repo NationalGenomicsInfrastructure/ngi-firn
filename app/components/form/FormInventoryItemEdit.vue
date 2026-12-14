@@ -2,7 +2,6 @@
 import { toTypedSchema } from '@vee-validate/zod'
 import type { DisplayInventoryItem } from '~~/types/inventory'
 import { updateItemSchema } from '~~/schemas/inventory/items'
-import type { InventoryClassificationType } from '~~/schemas/inventory/metadata'
 import { updateItem } from '~/utils/mutations/inventory/items'
 import { EQUIPMENT_FORM_LABEL_STYLE } from '~/utils/inventory/equipment'
 import { focusFirstFormFieldError } from '~/utils/inventory/room'
@@ -16,7 +15,7 @@ const { handleSubmit, validate, errors, setFieldValue } = useForm({
   validationSchema: toTypedSchema(updateItemSchema),
   initialValues: {
     itemSlug: props.item.slug,
-    classification: props.item.classification ?? undefined,
+    classification: props.item.classification,
     name: props.item.name,
     label: props.item.label ?? '',
     description: props.item.description ?? '',
@@ -39,28 +38,6 @@ const { handleSubmit, validate, errors, setFieldValue } = useForm({
 })
 const { value: quantityValue } = useField<number | undefined>('quantity')
 const { value: concentrationValue } = useField<number | undefined>('concentration')
-const { value: classificationValue, setValue: setClassificationValue } = useField<InventoryClassificationType | undefined>('classification')
-
-const classificationOptions = [
-  'Sample',
-  'Reagent',
-  'Control',
-  'Library',
-  'Consumable',
-  'Equipment',
-  'Other'
-].map(value => ({ value, label: value }))
-
-function setClassification(value: unknown) {
-  const selected = typeof value === 'string'
-    ? value
-    : value && typeof value === 'object' && 'value' in value
-      ? (value as { value?: unknown }).value
-      : undefined
-  if (typeof selected === 'string' && classificationOptions.some(option => option.value === selected)) {
-    setClassificationValue(selected as InventoryClassificationType)
-  }
-}
 
 function setOptionalNumber(field: 'quantity' | 'concentration', value: unknown) {
   const parsed = value === '' || value == null ? undefined : Number(value)
@@ -94,18 +71,7 @@ async function onValidating() {
         <NInput />
       </NFormField>
       <FormFieldTemperature />
-      <NFormField
-        name="classification"
-        label="Classification"
-        :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-      >
-        <NSelect
-          :model-value="classificationValue"
-          :items="classificationOptions"
-          by="value"
-          @update:model-value="setClassification"
-        />
-      </NFormField>
+      <FormFieldClassification />
       <NFormField
         name="label"
         label="Additional label"
