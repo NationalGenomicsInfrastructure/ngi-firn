@@ -34,6 +34,15 @@ const isLoading = computed(() => asyncStatus.value === 'loading')
       title="Task archive"
       description="Finished tasks you own or were responsible for, newest first. Delete a task from its page once it is no longer needed."
     />
+    <div class="mb-6 flex justify-end">
+      <NButton
+        leading="i-lucide-app-window-plus"
+        btn="soft-primary hover:outline-primary"
+        size="sm"
+        label="Create a new task"
+        to="/tasks/create"
+      />
+    </div>
     <NAlert
       v-if="state.status === 'error'"
       alert="border-error"

@@ -24,8 +24,7 @@ const isLoading = computed(() => itemsStatus.value === 'loading')
       description="Items ready for disposal or consignment to the user"
     />
 
-    <div class="mt-4 flex flex-wrap items-center gap-3 justify-between">
-      <DrawerExpiryReview />
+    <div class="mt-4 flex items-center gap-3 justify-end">
       <div class="flex items-center gap-3">
         <NLabel
           for="hideAssigned"
@@ -38,6 +37,7 @@ const isLoading = computed(() => itemsStatus.value === 'loading')
           :disabled="!filterReady"
         />
       </div>
+      <DrawerExpiryReview />
     </div>
 
     <div class="mt-4">

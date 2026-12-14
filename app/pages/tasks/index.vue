@@ -24,6 +24,15 @@ const isLoading = computed(() => asyncStatus.value === 'loading')
       title="Your tasks"
       description="Tasks you own or are responsible for, sorted by priority."
     />
+    <div class="mb-6 flex justify-end">
+      <NButton
+        leading="i-lucide-app-window-plus"
+        btn="soft-primary hover:outline-primary"
+        size="sm"
+        label="Create a new task"
+        to="/tasks/create"
+      />
+    </div>
     <NAlert
       v-if="state.status === 'error'"
       alert="border-error"

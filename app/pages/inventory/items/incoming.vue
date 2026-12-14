@@ -35,6 +35,13 @@ const isLoading = computed(() => itemsStatus.value === 'loading')
         v-model="hideAssigned"
         :disabled="!filterReady"
       />
+      <NButton
+        leading="i-lucide-package-plus"
+        btn="soft-primary hover:outline-primary"
+        size="sm"
+        label="Register new item"
+        to="/inventory/items/add"
+      />
     </div>
 
     <div class="mt-4">
