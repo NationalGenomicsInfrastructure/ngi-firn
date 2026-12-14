@@ -5,8 +5,6 @@ import { updateItemSchema } from '~~/schemas/inventory/items'
 import type { InventoryClassificationType } from '~~/schemas/inventory/metadata'
 import { updateItem } from '~/utils/mutations/inventory/items'
 import { EQUIPMENT_FORM_LABEL_STYLE } from '~/utils/inventory/equipment'
-import { TEMPERATURE_CATEGORY_OPTIONS, resolveTemperatureCategoryFromSelect } from '~/utils/inventory/temperature'
-import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 import { focusFirstFormFieldError } from '~/utils/inventory/room'
 
 const props = defineProps<{ item: DisplayInventoryItem, hideSubmit?: boolean, formId?: string }>()
@@ -26,8 +24,8 @@ const { handleSubmit, validate, errors, setFieldValue } = useForm({
     unit: props.item.unit ?? '',
     concentration: props.item.concentration ?? undefined,
     concentrationUnit: props.item.concentrationUnit ?? '',
-    temperatureCategory: props.item.temperatureCategory ?? undefined,
-    temperatureCelsius: props.item.temperatureCelsius ?? undefined,
+    temperatureCategory: props.item.temperatureCategory,
+    temperatureCelsius: props.item.temperatureCelsius,
     arrivalDate: props.item.arrivalDate ?? '',
     openingDate: props.item.openingDate ?? '',
     expiryDate: props.item.expiryDate ?? '',
@@ -41,15 +39,6 @@ const { handleSubmit, validate, errors, setFieldValue } = useForm({
 })
 const { value: quantityValue } = useField<number | undefined>('quantity')
 const { value: concentrationValue } = useField<number | undefined>('concentration')
-const { value: temperatureValue } = useField<number | undefined>('temperatureCelsius')
-const { value: temperatureCategoryValue, setValue: setTemperatureCategoryValue } = useField<TemperatureCategory | undefined>('temperatureCategory')
-const showCustomTemperature = computed(() => temperatureCategoryValue.value === 'other')
-
-function onTemperatureCategoryUpdate(value: unknown) {
-  const resolved = resolveTemperatureCategoryFromSelect(value)
-  setTemperatureCategoryValue(resolved ?? undefined)
-  if (resolved !== 'other') setFieldValue('temperatureCelsius', undefined)
-}
 const { value: classificationValue, setValue: setClassificationValue } = useField<InventoryClassificationType | undefined>('classification')
 
 const classificationOptions = [
@@ -73,7 +62,7 @@ function setClassification(value: unknown) {
   }
 }
 
-function setOptionalNumber(field: 'quantity' | 'concentration' | 'temperatureCelsius', value: unknown) {
+function setOptionalNumber(field: 'quantity' | 'concentration', value: unknown) {
   const parsed = value === '' || value == null ? undefined : Number(value)
   setFieldValue(field, Number.isFinite(parsed) ? parsed : undefined)
 }
@@ -104,33 +93,7 @@ async function onValidating() {
       >
         <NInput />
       </NFormField>
-      <NFormField
-        name="temperatureCategory"
-        label="Temperature"
-        :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-      >
-        <NSelect
-          :model-value="temperatureCategoryValue"
-          :items="TEMPERATURE_CATEGORY_OPTIONS"
-          by="value"
-          placeholder="Optional"
-          @update:model-value="onTemperatureCategoryUpdate"
-        />
-      </NFormField>
-      <NFormField
-        v-if="showCustomTemperature"
-        name="temperatureCelsius"
-        label="Custom temperature (°C)"
-        :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-      >
-        <NInput
-          :model-value="temperatureValue ?? ''"
-          type="number"
-          step="0.1"
-          placeholder="e.g. -150"
-          @update:model-value="setOptionalNumber('temperatureCelsius', $event)"
-        />
-      </NFormField>
+      <FormFieldTemperature />
       <NFormField
         name="classification"
         label="Classification"

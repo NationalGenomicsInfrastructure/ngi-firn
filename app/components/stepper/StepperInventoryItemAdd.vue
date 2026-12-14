@@ -27,11 +27,8 @@ import { EQUIPMENT_FORM_LABEL_STYLE, type SelectOption } from '~/utils/inventory
 import { CONTAINER_CLASSIFICATION_OPTIONS, resolveClassificationFromSelect } from '~/utils/inventory/container'
 import { ITEM_TYPE_LABELS, ITEM_TYPE_OPTIONS, resolveItemTypeFromSelect } from '~/utils/inventory/item'
 import {
-  TEMPERATURE_CATEGORY_OPTIONS,
-  formatTemperature,
-  resolveTemperatureCategoryFromSelect
+  formatTemperature
 } from '~/utils/inventory/temperature'
-import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 import { normalizeBarcode } from '~~/schemas/inventory/barcode'
 import {
   BARCODE_MODE_OPTIONS,
@@ -132,8 +129,6 @@ const { value: categoryValue, setValue: setCategoryValue } = useField<ItemType>(
 const { value: classificationValue, setValue: setClassificationValue } = useField<string | undefined>('classification')
 const { value: quantityValue, setValue: setQuantityValue } = useField<number | undefined>('quantity')
 const { value: concentrationValue, setValue: setConcentrationValue } = useField<number | undefined>('concentration')
-const { value: temperatureValue, setValue: setTemperatureValue } = useField<number | undefined>('temperatureCelsius')
-const { value: temperatureCategoryValue, setValue: setTemperatureCategoryValue } = useField<TemperatureCategory | undefined>('temperatureCategory')
 const { value: barcodeValue, setValue: setBarcodeValue } = useField<string | undefined>('barcode')
 
 // UI-only mode. Clone sources never carry a barcode, so the default is generation.
@@ -180,8 +175,6 @@ const acceptanceBlocked = computed(() =>
 const selectedCategoryLabel = computed(() => ITEM_TYPE_LABELS[categoryValue.value] ?? '—')
 const quantityInputValue = computed(() => quantityValue.value == null ? '' : String(quantityValue.value))
 const concentrationInputValue = computed(() => concentrationValue.value == null ? '' : String(concentrationValue.value))
-const temperatureInputValue = computed(() => temperatureValue.value == null ? '' : String(temperatureValue.value))
-const showCustomTemperature = computed(() => temperatureCategoryValue.value === 'other')
 
 // Batch registration: N items share one definition; their names and barcodes are listed per row.
 /* `scanned` rows hold a label read from the item itself; scanning fills the next row that is not. */
@@ -325,16 +318,6 @@ function resolveNullableNumber(value: unknown): number | undefined {
 function onCategoryUpdate(value: unknown) {
   const category = resolveItemTypeFromSelect(value)
   if (category && availableCategories.value.some(option => option.value === category)) setCategoryValue(category)
-}
-
-function onTemperatureCategoryUpdate(value: unknown) {
-  const resolved = resolveTemperatureCategoryFromSelect(value)
-  setTemperatureCategoryValue(resolved ?? undefined)
-  if (resolved !== 'other') setTemperatureValue(undefined)
-}
-
-function onTemperatureUpdate(value: unknown) {
-  setTemperatureValue(resolveNullableNumber(value))
 }
 
 function onBarcodeModeUpdate(value: unknown) {
@@ -739,33 +722,7 @@ async function onValidatingSubmit() {
                 >
                   <NInput placeholder="e.g. ng/µL" />
                 </NFormField>
-                <NFormField
-                  name="temperatureCategory"
-                  label="Temperature"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-                >
-                  <NSelect
-                    :model-value="temperatureCategoryValue"
-                    :items="TEMPERATURE_CATEGORY_OPTIONS"
-                    by="value"
-                    placeholder="Optional"
-                    @update:model-value="onTemperatureCategoryUpdate"
-                  />
-                </NFormField>
-                <NFormField
-                  v-if="showCustomTemperature"
-                  name="temperatureCelsius"
-                  label="Custom temperature (°C)"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-                >
-                  <NInput
-                    :model-value="temperatureInputValue"
-                    type="number"
-                    step="0.1"
-                    placeholder="e.g. -150"
-                    @update:model-value="onTemperatureUpdate"
-                  />
-                </NFormField>
+                <FormFieldTemperature />
                 <NFormField
                   name="lotNumber"
                   label="Lot number"

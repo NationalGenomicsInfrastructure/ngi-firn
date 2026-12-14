@@ -302,6 +302,8 @@ StorageEquipment, Container, and InventoryItem describe their temperature with a
 
 Use `formatTemperature(category, celsius)` for all display surfaces (cards, tables, dialogs) and `TEMPERATURE_CATEGORY_OPTIONS` / `resolveTemperatureCategoryFromSelect` (from `app/utils/inventory/temperature.ts`) for the form `NSelect` pickers. Equipment, container, and item creation/edit forms all expose the categorical selector plus a conditional custom-°C input for `other`.
 
+**Unsetting a category.** On update, `undefined` means "leave untouched" and `null` means "unset" (all three update schemas are `.nullish()`). An unset container or item is compatible with any parent, which is how a box is reused in a fridge after a freezer: a container whose category clashes with its parent can neither change category nor be moved, so clearing is the way out. `FormFieldTemperature.vue` owns the picker, the clear button and the custom-°C input for the edit forms and the create steppers. It stores `null`, never `undefined`: `undefined` is dropped by JSON and the server would read it as "untouched", silently ignoring the clear. Equipment update does not re-validate existing children when its category changes or is cleared.
+
 ### 13. Cloning inventory entities reuses the create path
 
 Equipment, container, and item detail pages expose a **Clone** dialog for quickly

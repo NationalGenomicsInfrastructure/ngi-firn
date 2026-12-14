@@ -23,11 +23,8 @@ import {
   capacityMode
 } from '~/utils/inventory/container'
 import {
-  TEMPERATURE_CATEGORY_OPTIONS,
-  formatTemperature,
-  resolveTemperatureCategoryFromSelect
+  formatTemperature
 } from '~/utils/inventory/temperature'
-import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 import { normalizeBarcode } from '~~/schemas/inventory/barcode'
 import {
   BARCODE_MODE_OPTIONS,
@@ -131,15 +128,11 @@ const { handleSubmit, validate, errors, resetForm, values } = useForm({
 const { value: containerTypeValue, setValue: setContainerTypeValue } = useField<string>('containerType')
 const { value: classificationValue, setValue: setClassificationValue } = useField<string>('classification')
 const { value: capacityValue, setValue: setCapacityValue } = useField<ContainerCapacity[]>('capacity')
-const { value: temperatureValue, setValue: setTemperatureValue } = useField<number | undefined>('temperatureCelsius')
-const { value: temperatureCategoryValue, setValue: setTemperatureCategoryValue } = useField<TemperatureCategory | undefined>('temperatureCategory')
 const { value: barcodeValue, setValue: setBarcodeValue } = useField<string | undefined>('barcode')
 
 // UI-only mode. Clone sources never carry a barcode, so the default is generation.
 const barcodeMode = ref<BarcodeMode>(props.initialValues?.barcode ? 'existing' : 'generate')
 const barcodeStepError = ref('')
-const showCustomTemperature = computed(() => temperatureCategoryValue.value === 'other')
-const temperatureInputValue = computed(() => temperatureValue.value == null ? '' : String(temperatureValue.value))
 
 // What container types the parent accepts, with remaining free-slot counts. The
 // authoritative capacity check still runs on create; this gates the select up-front.
@@ -245,17 +238,6 @@ function onClassificationUpdate(value: unknown) {
   if (resolved) {
     setClassificationValue(resolved)
   }
-}
-
-function onTemperatureCategoryUpdate(value: unknown) {
-  const resolved = resolveTemperatureCategoryFromSelect(value)
-  setTemperatureCategoryValue(resolved ?? undefined)
-  if (resolved !== 'other') setTemperatureValue(undefined)
-}
-
-function onTemperatureUpdate(value: unknown) {
-  const parsed = value === '' || value == null ? undefined : Number(value)
-  setTemperatureValue(Number.isFinite(parsed) ? parsed : undefined)
 }
 
 function onBarcodeModeUpdate(value: unknown) {
@@ -504,33 +486,7 @@ async function onValidatingSubmit() {
               </NFormField>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <NFormField
-                  name="temperatureCategory"
-                  label="Temperature"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-                >
-                  <NSelect
-                    :model-value="temperatureCategoryValue"
-                    :items="TEMPERATURE_CATEGORY_OPTIONS"
-                    by="value"
-                    placeholder="Optional"
-                    @update:model-value="onTemperatureCategoryUpdate"
-                  />
-                </NFormField>
-                <NFormField
-                  v-if="showCustomTemperature"
-                  name="temperatureCelsius"
-                  label="Custom temperature (°C)"
-                  :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-                >
-                  <NInput
-                    :model-value="temperatureInputValue"
-                    type="number"
-                    step="0.1"
-                    placeholder="e.g. -150"
-                    @update:model-value="onTemperatureUpdate"
-                  />
-                </NFormField>
+                <FormFieldTemperature />
               </div>
             </NCard>
 

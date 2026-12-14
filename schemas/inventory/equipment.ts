@@ -79,8 +79,9 @@ export const updateEquipmentSchema = z.object({
   description: z.string().optional(),
   capacity: z.array(equipmentCapacitySchema).optional(),
   itemCapacity: z.array(equipmentItemCapacitySchema).optional(),
-  temperatureCategory: temperatureCategorySchema.optional(),
-  temperatureCelsius: z.number().optional(),
+  // `null` unsets the temperature; `undefined` leaves it untouched.
+  temperatureCategory: temperatureCategorySchema.nullish(),
+  temperatureCelsius: z.number().nullish(),
   temperatureSensorId: z.array(z.string()).optional(),
   manufacturer: z.string().optional(),
   model: z.string().optional(),

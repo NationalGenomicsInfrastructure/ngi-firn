@@ -226,7 +226,7 @@ function assertTemperatureCompatible(
   })
   if (!compatible) {
     throw new Error(
-      `Item temperature (${formatTemperature(item.category, item.celsius)}) requires a parent with the same temperature.`
+      `Item temperature (${formatTemperature(item.category, item.celsius)}) requires a parent with the same temperature. Unset its temperature if it may be stored anywhere.`
     )
   }
 }
@@ -960,7 +960,7 @@ export const ItemService = {
         { category: parentDoc.temperatureCategory, celsius: parentDoc.temperatureCelsius }
       )) {
         throw new Error(
-          `Item temperature (${formatTemperature(nextTemperatureCategory, nextTemperatureCelsius)}) requires a parent with the same temperature.`
+          `Item temperature (${formatTemperature(nextTemperatureCategory, nextTemperatureCelsius)}) requires a parent with the same temperature. Unset its temperature if it may be stored anywhere.`
         )
       }
     }

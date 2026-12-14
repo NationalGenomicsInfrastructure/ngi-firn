@@ -11,11 +11,9 @@ import {
   EQUIPMENT_TYPE_LABELS,
   EQUIPMENT_TYPE_OPTIONS,
   resolveEquipmentTypeFromSelect,
-  resolveNullableNumberFromInput,
   type CapacityRow
 } from '~/utils/inventory/equipment'
-import { TEMPERATURE_CATEGORY_OPTIONS, formatTemperature, resolveTemperatureCategoryFromSelect } from '~/utils/inventory/temperature'
-import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
+import { formatTemperature } from '~/utils/inventory/temperature'
 import { normalizeBarcode } from '~~/schemas/inventory/barcode'
 import {
   BARCODE_MODE_OPTIONS,
@@ -106,8 +104,6 @@ const { handleSubmit, validate, errors, resetForm, values } = useForm({
 })
 
 const { value: equipmentTypeValue, setValue: setEquipmentTypeValue } = useField<string>('equipmentType')
-const { value: temperatureValue, setValue: setTemperatureValue } = useField<number | undefined>('temperatureCelsius')
-const { value: temperatureCategoryValue, setValue: setTemperatureCategoryValue } = useField<TemperatureCategory | undefined>('temperatureCategory')
 const { value: capacityValue, setValue: setCapacityValue } = useField<CapacityRow[]>('capacity')
 const { value: itemCapacityValue, setValue: setItemCapacityValue } = useField<EquipmentItemCapacity[]>('itemCapacity')
 const { value: barcodeValue, setValue: setBarcodeValue } = useField<string | undefined>('barcode')
@@ -115,9 +111,6 @@ const { value: barcodeValue, setValue: setBarcodeValue } = useField<string | und
 // UI-only mode. Clone sources never carry a barcode, so the default is generation.
 const barcodeMode = ref<BarcodeMode>(props.initialValues?.barcode ? 'existing' : 'generate')
 const barcodeStepError = ref('')
-
-const temperatureInputValue = computed(() => temperatureValue.value == null ? '' : String(temperatureValue.value))
-const showCustomTemperature = computed(() => temperatureCategoryValue.value === 'other')
 
 const selectedTypeLabel = computed(() =>
   equipmentTypeValue.value ? EQUIPMENT_TYPE_LABELS[equipmentTypeValue.value as keyof typeof EQUIPMENT_TYPE_LABELS] : '—'
@@ -128,16 +121,6 @@ function onEquipmentTypeUpdate(value: unknown) {
   if (resolved) {
     setEquipmentTypeValue(resolved)
   }
-}
-
-function onTemperatureCategoryUpdate(value: unknown) {
-  const resolved = resolveTemperatureCategoryFromSelect(value)
-  setTemperatureCategoryValue(resolved ?? undefined)
-  if (resolved !== 'other') setTemperatureValue(undefined)
-}
-
-function onTemperatureUpdate(value: unknown) {
-  setTemperatureValue(resolveNullableNumberFromInput(value))
 }
 
 function onBarcodeModeUpdate(value: unknown) {
@@ -285,19 +268,7 @@ async function onValidatingSubmit() {
               </NFormField>
             </div>
 
-            <NFormField
-              name="temperatureCategory"
-              label="Temperature"
-              :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-            >
-              <NSelect
-                :model-value="temperatureCategoryValue"
-                :items="TEMPERATURE_CATEGORY_OPTIONS"
-                by="value"
-                placeholder="Optional"
-                @update:model-value="onTemperatureCategoryUpdate"
-              />
-            </NFormField>
+            <FormFieldTemperature />
 
             <NFormGroup
               label="Barcode"
@@ -310,21 +281,6 @@ async function onValidatingSubmit() {
                 @update:model-value="onBarcodeModeUpdate"
               />
             </NFormGroup>
-
-            <NFormField
-              v-if="showCustomTemperature"
-              name="temperatureCelsius"
-              label="Custom temperature (°C)"
-              :una="{ formLabel: EQUIPMENT_FORM_LABEL_STYLE }"
-            >
-              <NInput
-                :model-value="temperatureInputValue"
-                type="number"
-                step="0.1"
-                placeholder="e.g. -150"
-                @update:model-value="onTemperatureUpdate"
-              />
-            </NFormField>
 
             <NFormField
               name="description"

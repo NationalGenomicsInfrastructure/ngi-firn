@@ -2,6 +2,7 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { containerBySlugQuery, containerProjectRefsQuery } from '~/utils/queries/inventory/containers'
 import { CONTAINER_TYPE_LABELS } from '~/utils/inventory/equipment'
+import { formatTemperature } from '~/utils/inventory/temperature'
 import { getContainerStatusMeta, getClassificationBadge, getUnplacedNotice } from '~/utils/inventory/container'
 import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { removeProjectRef as useRemoveProjectRef } from '~/utils/mutations/inventory/containers'
@@ -92,6 +93,7 @@ const infoFields = computed(() => {
     { icon: 'i-lucide-key-round', label: 'Identifier', value: container.value.slug },
     { icon: 'i-lucide-package', label: 'Type', value: containerTypeLabel.value },
     { icon: 'i-lucide-tag', label: 'Classification', value: container.value.classification ?? 'Uncategorized' },
+    { icon: 'i-lucide-thermometer', label: 'Temperature', value: formatTemperature(container.value.temperatureCategory, container.value.temperatureCelsius) },
     { icon: 'i-lucide-activity', label: 'Status', value: statusMeta.value?.label ?? container.value.status },
     { icon: 'i-lucide-scan-barcode', label: 'Barcode', value: container.value.barcode ?? '—' },
     { icon: 'i-lucide-grid-3x3', label: 'Position', value: container.value.positionParent?.label ?? '—' },

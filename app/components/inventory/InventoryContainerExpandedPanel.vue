@@ -19,6 +19,7 @@ const props = defineProps<{
     typeIcon: string
     barcode: string | null
     description: string | null
+    temperature: string | null
     capacity: ContainerCapacityEntry[] | null
     projectRefs: SerializedEntityRef[]
     activeFlags: InventoryActiveFlag[]
@@ -57,6 +58,7 @@ const subtitle = computed(() => [props.container.label, props.container.slug].fi
 
 const facts = computed(() => [
   { label: 'Barcode', value: props.container.barcode },
+  { label: 'Temperature', value: props.container.temperature },
   { label: 'Created', value: formatDate(props.container.createdAt) },
   { label: 'Updated', value: formatDate(props.container.updatedAt) }
 ])

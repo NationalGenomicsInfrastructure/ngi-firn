@@ -34,6 +34,7 @@ const props = defineProps<{
     lotNumber: string | null
     barcode: string | null
     description: string | null
+    temperature: string | null
     parentName: string
     projectRefs: SerializedEntityRef[]
   }
@@ -113,6 +114,7 @@ const timeline = computed(() => [
 const details = computed(() => (variant.value === 'figures'
   ? [
       { label: 'Barcode', value: props.item.barcode },
+      { label: 'Temperature', value: props.item.temperature },
       { label: 'Lot number', value: props.item.lotNumber },
       { label: 'Arrived', value: date(props.item.arrivalDate) },
       { label: 'Opened', value: date(props.item.openingDate) }
@@ -120,6 +122,7 @@ const details = computed(() => (variant.value === 'figures'
   : [
       { label: 'Parent', value: [props.item.parentName, props.item.positionLabel].filter(Boolean).join(' · ') },
       { label: 'Barcode', value: props.item.barcode },
+      { label: 'Temperature', value: props.item.temperature },
       { label: 'Lot number', value: props.item.lotNumber }
     ]
 ))
@@ -138,6 +141,7 @@ const groups = computed(() => [
     facts: [
       { label: 'Parent', value: props.item.parentName },
       { label: 'Position', value: props.item.positionLabel },
+      { label: 'Temperature', value: props.item.temperature },
       { label: 'Barcode', value: props.item.barcode }
     ]
   },

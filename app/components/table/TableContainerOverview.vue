@@ -8,6 +8,7 @@ import type { InventoryClassificationType, InventoryStatusType } from '~~/schema
 import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { CONTAINER_TYPE_LABELS, CONTAINER_TYPE_ICONS } from '~/utils/inventory/equipment'
 import { getContainerStatusMeta, getClassificationBadge, summarizeCapacity } from '~/utils/inventory/container'
+import { formatTemperature } from '~/utils/inventory/temperature'
 import { useGridDrag } from '~/composables/useGridDrag'
 
 const { startDrag } = useGridDrag()
@@ -38,6 +39,7 @@ interface ContainerRow {
   status: InventoryStatusType
   barcode: string | null
   description: string | null
+  temperature: string | null
   parentName: string
   parentSlug: string | null
   parentKind: SerializedEntityRef['kind'] | null
@@ -103,6 +105,7 @@ const tableData = computed((): ContainerRow[] => {
       status: c.status,
       barcode: c.barcode,
       description: c.description,
+      temperature: c.temperatureCategory ? formatTemperature(c.temperatureCategory, c.temperatureCelsius) : null,
       parentName: c.parentRef?.name ?? '—',
       parentSlug: c.parentRef?.slug ?? null,
       parentKind: c.parentRef?.kind ?? null,
@@ -131,6 +134,7 @@ const globalFilterFn = createGlobalFilter<ContainerRow>(row => toSearchText(
   row.status,
   row.barcode,
   row.description,
+  row.temperature,
   row.parentName,
   row.capacityLabel,
   row.projectRefs.map(ref => [ref.name, ref.slug]),

@@ -346,6 +346,10 @@ Task steps, activations and inventory holds interact; see `docs/tasks-and-reserv
 - `/scan` Plans keeps unrecorded ticks in `localStorage` (`useActivationDrafts`): keyed by activation id and version, pruned only against a fresh server list, cleared by `plugins/shared-device.client.ts` when nobody is logged in, with the unanswered attempt's `operationId` stored alongside. Bench buttons must be safe from a keyboard-wedge scanner (`@mousedown.prevent`, ignore `event.detail === 0`).
 - Destination overrides at activation offer stored destinations only (`liveMoveTargetsQuery`), never `planningMoveTargets`. The preview query sits under `detail(slug)`, so `DialogTaskActivate` disables it while activating.
 
+### Temperature category pitfalls
+
+On update, `temperatureCategory: undefined` means "untouched" and `null` means "unset". Edit forms must send `null` to clear it (a bare `undefined` is dropped by JSON and the clear is silently lost). Use `app/components/form/FormFieldTemperature.vue` rather than a hand-rolled select. Details: `docs/inventory.md`, section 12.
+
 ### Project search pitfalls (Meilisearch)
 
 - There are **two** project indexes: `…__linked_projects` is link-scoped (only projects with inventory links; used by `/inventory/search`), `…__project_catalog` holds all projects (used by `/projects`). Do not widen the first one.

@@ -5,6 +5,7 @@ import { ITEM_TYPE_LABELS, ITEM_TYPE_ICONS } from '~/utils/inventory/item'
 import { getClassificationBadge, getContainerStatusMeta, getUnplacedNotice } from '~/utils/inventory/container'
 import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { formatDate } from '~/utils/dates/formatting'
+import { formatTemperature } from '~/utils/inventory/temperature'
 import { removeItemProjectRef as useRemoveItemProjectRef } from '~/utils/mutations/inventory/items'
 
 definePageMeta({ layout: 'private' })
@@ -159,6 +160,11 @@ function typedValue(value: number | null, unit: string | null): string {
             icon="i-lucide-flask-conical"
             label="Concentration"
             :value="typedValue(item.concentration, item.concentrationUnit)"
+          />
+          <IndicatorIconText
+            icon="i-lucide-thermometer"
+            label="Temperature"
+            :value="formatTemperature(item.temperatureCategory, item.temperatureCelsius)"
           />
           <IndicatorIconText
             icon="i-lucide-grid-3x3"

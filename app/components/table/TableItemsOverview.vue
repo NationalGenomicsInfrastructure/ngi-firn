@@ -8,6 +8,7 @@ import type { InventoryClassificationType, InventoryStatusType } from '~~/schema
 import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { ITEM_TYPE_ICONS, ITEM_TYPE_LABELS } from '~/utils/inventory/item'
 import { getClassificationBadge, getContainerStatusMeta } from '~/utils/inventory/container'
+import { formatTemperature } from '~/utils/inventory/temperature'
 import { useGridDrag } from '~/composables/useGridDrag'
 
 const props = withDefaults(defineProps<{ items: DisplayInventoryItem[], loading?: boolean, showParent?: boolean, unlinkProjectId?: string, dragSource?: boolean }>(), {
@@ -38,6 +39,7 @@ interface ItemRow {
   lotNumber: string | null
   barcode: string | null
   description: string | null
+  temperature: string | null
   parentName: string
   parentSlug: string | null
   parentKind: SerializedEntityRef['kind'] | null
@@ -94,6 +96,7 @@ const tableData = computed<ItemRow[]>(() => props.items.map(item => ({
   lotNumber: item.lotNumber,
   barcode: item.barcode,
   description: item.description,
+  temperature: item.temperatureCategory ? formatTemperature(item.temperatureCategory, item.temperatureCelsius) : null,
   parentName: item.parentRef?.name ?? '—',
   parentSlug: item.parentRef?.slug ?? null,
   parentKind: item.parentRef?.kind ?? null,
@@ -125,6 +128,7 @@ const globalFilterFn = createGlobalFilter<ItemRow>(row => toSearchText(
   row.lotNumber,
   row.barcode,
   row.description,
+  row.temperature,
   row.parentName,
   row.projectRefs.map(ref => [ref.name, ref.slug]),
   row.activeFlags.map(flag => [flag.kind, flag.comment]),

@@ -1560,7 +1560,7 @@ function assertContainerTemperatureCompatible(
   })
   if (!compatible) {
     throw new Error(
-      `Container temperature (${formatTemperature(container.category, container.celsius)}) requires a parent with the same temperature.`
+      `Container temperature (${formatTemperature(container.category, container.celsius)}) requires a parent with the same temperature. Unset its temperature if it may be stored anywhere.`
     )
   }
 }
