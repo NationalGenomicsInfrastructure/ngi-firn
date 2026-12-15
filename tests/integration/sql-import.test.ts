@@ -114,7 +114,7 @@ VALUES
       { t: T0, user: ADMIN, action: 'add' },
       { t: T0 + 60, user: ADMIN, action: 'return' }
     ])),
-    // destroyed, but the log never says so: the importer adds an explanatory note
+    // destroyed in the table, but the log never says so: imported as lost
     plate('ZT no destroy entry', 'destroyed', 0, 0, 0, addLog()),
     plate('ZT in D1', 'checked_in', 103, 1, 1, addLog('R0103X01Y01'))
   ].join(',\n  ')};
@@ -216,9 +216,10 @@ describe('sql-import migration', () => {
     expect(report.users).toEqual({ created: 2, existing: 0 })
     expect(report.racks).toBe(3)
     expect(report.boxes).toBe(1) // only the occupied cell of the box rack
-    expect(report.plates).toEqual({ available: 4, in_use: 2, disposed: 2, consigned: 1 })
+    expect(report.plates).toEqual({ available: 4, in_use: 1, disposed: 1, consigned: 1, lost: 2 })
     expect(report.counterMismatches).toEqual([])
-    expect(report.warnings.some(w => w.includes('ZT out-fallback'))).toBe(true)
+    expect(report.warnings.some(w => w.includes('ZT out-fallback') && w.includes('lost'))).toBe(true)
+    expect(report.warnings.some(w => w.includes('ZT no destroy entry') && w.includes('lost'))).toBe(true)
 
     const users = await testUsers()
     expect(users.find(u => u.googleEmail === ADMIN)?.isAdmin).toBe(true)
@@ -243,15 +244,18 @@ describe('sql-import migration', () => {
     const out = items.get('P9002P1')!
     expect(out.status).toBe('in_use')
     expect(out.position).toMatchObject({ row: 1, column: 1 }) // its last logged cell was free
-    const fallback = items.get('ZT out-fallback')!
-    expect(fallback.status).toBe('in_use')
-    expect(fallback.parent).not.toBeNull()
-    expect(fallback.position).not.toMatchObject({ row: 3, column: 2 }) // that cell was taken
+    // its last cell was reoccupied by another plate: nobody has seen it since
+    const reoccupied = items.get('ZT out-fallback')!
+    expect(reoccupied.status).toBe('lost')
+    expect(reoccupied.parent).toBeNull()
+    expect(reoccupied.position).toBeNull()
 
-    for (const name of ['P9003P1', 'ZT no destroy entry']) {
-      expect(items.get(name)!.status).toBe('disposed')
-      expect(items.get(name)!.parent).toBeNull()
-    }
+    // 'destroyed' in the table, but never logged as destroyed
+    expect(items.get('ZT no destroy entry')!.status).toBe('lost')
+    expect(items.get('ZT no destroy entry')!.parent).toBeNull()
+
+    expect(items.get('P9003P1')!.status).toBe('disposed')
+    expect(items.get('P9003P1')!.parent).toBeNull()
     expect(items.get('ZT returned')!.status).toBe('consigned')
     expect(items.get('ZT in D1')!.parent).not.toBeNull()
   })
@@ -268,7 +272,12 @@ describe('sql-import migration', () => {
     expect(disposed.createdAt).toBe(new Date(T0 * 1000).toISOString())
 
     const noEntry = items.get('ZT no destroy entry')!
-    expect(noEntry.actionLog.map(e => e.actionType)).toEqual(['register', 'note'])
+    expect(noEntry.actionLog.map(e => e.actionType)).toEqual(['register', 'post_missing'])
+    expect(noEntry.actionLog[1]!.notes).toContain('no destroy entry')
+
+    const reoccupied = items.get('ZT out-fallback')!
+    expect(reoccupied.actionLog.map(e => e.actionType)).toEqual(['register', 'checkout', 'post_missing'])
+    expect(reoccupied.actionLog[2]!.notes).toContain('reoccupied')
   })
 
   it('refuses to run twice without --force and without --yes', async () => {

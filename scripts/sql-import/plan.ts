@@ -51,6 +51,8 @@ export interface PlannedPlate {
   barcode: string | null
   projectId: string | null
   log: PlannedLogEntry[]
+  /** Set when the plate is imported as `lost` although the dump says otherwise; goes into the log. */
+  lostReason: string | null
 }
 
 export interface ImportPlan {
@@ -126,21 +128,6 @@ export function buildPlan(tables: Table[]): ImportPlan {
     else countLoad.set(rack.oldId, (countLoad.get(rack.oldId) ?? 0) + 1)
   }
 
-  /** First cell of the rack that can take one more plate; rows then columns, so a box with room is reused first. */
-  const firstFreeCell = (rack: PlannedRack): { row: number, column: number } | null => {
-    const l = rack.layout
-    if (l.kind === 'count') return hasRoom(rack, 1, 1) ? { row: 1, column: 1 } : null
-    if (l.kind === 'boxGrid') {
-      for (const [k, n] of boxLoad) {
-        const [rid, row, col] = k.split(':').map(Number) as [number, number, number]
-        if (rid === rack.oldId && n < l.boxCapacity) return { row, column: col }
-      }
-    }
-    for (let row = 1; row <= l.rows; row++)
-      for (let column = 1; column <= l.columns; column++) if (hasRoom(rack, row, column)) return { row, column }
-    return null
-  }
-
   // ---- plates ----
   const platesRaw = get('plates')
   const plates: PlannedPlate[] = []
@@ -149,7 +136,7 @@ export function buildPlan(tables: Table[]): ImportPlan {
   type RawLogEntry = { timestamp: number, user: string, action: string, position: string, message: string }
   const toPlate = (p: (typeof platesRaw)[number]): { plate: PlannedPlate, rawLog: RawLogEntry[] } => {
     const plateId = str(p.plate_id)
-    const status = mapStatus(str(p.status))
+    let status = mapStatus(str(p.status))
     const parsedName = parsePlateName(plateId)
     let rawLog: RawLogEntry[]
     try {
@@ -171,8 +158,15 @@ export function buildPlan(tables: Table[]): ImportPlan {
       }
     })
     const last = rawLog[rawLog.length - 1]?.action
-    if (last && !EXPECTED_LAST_ACTIONS[str(p.status)]?.includes(last)) {
+    if (status !== 'lost' && last && !EXPECTED_LAST_ACTIONS[str(p.status)]?.includes(last)) {
       warnings.push(`Plate "${plateId}" is ${p.status} but its last log action is "${last}" (status from the table wins)`)
+    }
+    // Destroyed according to the table, but nobody ever logged a destruction: its fate is unknown.
+    let lostReason: string | null = null
+    if (status === 'disposed' && !rawLog.some(e => e.action === 'destroy')) {
+      status = 'lost'
+      warnings.push(`Plate "${plateId}" imported as lost: no destroy entry in its log`)
+      lostReason = 'Marked as destroyed in Plate Juggler, but its log has no destroy entry; whether it still exists is unknown.'
     }
     const barcode = parsedName ? plateId : null
     if (barcode) {
@@ -181,7 +175,7 @@ export function buildPlan(tables: Table[]): ImportPlan {
       if (clash) errors.push(`Barcode clash (case-insensitive): "${plateId}" and "${clash}"`)
       barcodes.set(lower, plateId)
     }
-    return { plate: { plateId, status, placement: null, barcode, projectId: parsedName?.projectId ?? null, log }, rawLog }
+    return { plate: { plateId, status, placement: null, barcode, projectId: parsedName?.projectId ?? null, log, lostReason }, rawLog }
   }
 
   const planned = platesRaw.map(p => ({ raw: p, ...toPlate(p) }))
@@ -205,7 +199,8 @@ export function buildPlan(tables: Table[]): ImportPlan {
     }
   }
 
-  // 2. checked_out: back to the last logged position, else the first free cell of that rack (reported).
+  // 2. checked_out: back to the last logged position. If that cell is gone or has been reoccupied, nobody has
+  //    seen the plate for a long time: it is imported as lost (reported).
   for (const { plate, rawLog } of planned.filter(x => x.plate.status === 'in_use')) {
     const lastPos = [...rawLog]
       .reverse()
@@ -217,17 +212,11 @@ export function buildPlan(tables: Table[]): ImportPlan {
       plate.placement = { rackOldId: rack.oldId, row: lastPos.row, column: lastPos.col }
       continue
     }
-    const fallbackRack = rack ?? racks.find(r => firstFreeCell(r) !== null)
-    const cell = fallbackRack ? firstFreeCell(fallbackRack) : null
-    if (!fallbackRack || !cell) {
-      errors.push(`Plate "${plate.plateId}" is checked out and no rack has room for it`)
-      continue
-    }
-    occupy(fallbackRack, cell.row, cell.column, plate.plateId)
-    plate.placement = { rackOldId: fallbackRack.oldId, row: cell.row, column: cell.column }
-    warnings.push(
-      `Checked-out plate "${plate.plateId}": last position ${lastPos ? `(rack ${rack?.name ?? lastPos.rackId} row ${lastPos.row} col ${lastPos.col})` : 'unknown'} unavailable, placed in rack ${fallbackRack.name} row ${cell.row} col ${cell.column}`
-    )
+    plate.status = 'lost'
+    plate.lostReason = lastPos
+      ? `Checked out in Plate Juggler; its last cell (rack ${rack?.name ?? lastPos.rackId} row ${lastPos.row} col ${lastPos.col}) has been reoccupied since, so it was probably never returned.`
+      : 'Checked out in Plate Juggler without any logged position; whether it still exists is unknown.'
+    warnings.push(`Plate "${plate.plateId}" imported as lost: ${plate.lostReason}`)
   }
 
   plates.push(...planned.map(x => x.plate))

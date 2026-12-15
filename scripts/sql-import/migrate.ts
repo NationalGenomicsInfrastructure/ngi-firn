@@ -230,7 +230,8 @@ async function finalizePlate(
     available: ['register', 'return'],
     in_use: ['checkout'],
     disposed: ['dispose'],
-    consigned: ['consign']
+    consigned: ['consign'],
+    lost: ['post_missing']
   }
   let actionLog: InventoryActionLogEntry[] = doc.actionLog
   if (withLogs && plate.log.length > 0) {
@@ -242,15 +243,24 @@ async function finalizePlate(
     }))
   }
   const lastType = actionLog[actionLog.length - 1]?.actionType
-  const needsNote = plate.status !== 'available' && !(withLogs && plate.log.length > 0 && expectedLast[plate.status]!.includes(lastType!))
-  const synthetic: InventoryActionLogEntry[] = needsNote
-    ? [{
-        actionType: 'note',
-        firnUser: toUserRef(acting),
-        timestamp: new Date().toISOString(),
-        notes: `Imported from Plate Juggler with status "${plate.status}"${withLogs ? '; the old log has no matching entry' : ''}.`
-      }]
-    : []
+  const hasMatchingEntry = withLogs && plate.log.length > 0 && expectedLast[plate.status]!.includes(lastType!)
+  const synthetic: InventoryActionLogEntry[] = []
+  if (plate.status === 'lost') {
+    synthetic.push({
+      actionType: 'post_missing',
+      firnUser: toUserRef(acting),
+      timestamp: new Date().toISOString(),
+      notes: `Imported from Plate Juggler as lost. ${plate.lostReason ?? ''}`.trim()
+    })
+  }
+  else if (plate.status !== 'available' && !hasMatchingEntry) {
+    synthetic.push({
+      actionType: 'note',
+      firnUser: toUserRef(acting),
+      timestamp: new Date().toISOString(),
+      notes: `Imported from Plate Juggler with status "${plate.status}"${withLogs ? '; the old log has no matching entry' : ''}.`
+    })
+  }
   const finalLog = [...actionLog, ...synthetic]
   const updated: InventoryItem = {
     ...doc,

@@ -41,15 +41,20 @@ Plate status:
 | Old | New | Placement |
 | --- | --- | --- |
 | `checked_in` | `available` | Old rack/col/row. |
-| `checked_out` | `in_use` | The cell of its last logged position (the app keeps the parent on checkout, so a later return works). If that cell is full, the first free cell of the same rack is used and the plate is listed in the warnings. |
+| `checked_out` | `in_use` | The cell of its last logged position (the app keeps the parent on checkout, so a later return works). If that cell is gone or full, another plate has taken its place, so nobody has seen the plate for a long time: it becomes `lost` (see below). |
 | `destroyed` | `disposed` | None. |
+| `destroyed`, but the log has no `destroy` entry | `lost` | None. |
 | `returned` | `consigned` | None. |
 
 A plate named like `P1234P2` (`^P\d+P\d+$`) gets the barcode `P1234P2` and a link to project `P1234`. Firn stores barcodes in lowercase (`p1234p2`) and lowercases scanned codes too, so a scan of `P1234P2` still resolves. All other plates get a Firn barcode and no project.
 
 ### Audit logs
 
-The old per-plate log replaces the automatic `register` entry: `add → register`, `check_out → checkout`, `check_in → return`, `destroy → dispose`, `return → consign`. User and time are kept; the old message and position code go into the notes. `createdAt`/`updatedAt` follow the first and last entry. If a plate's status in the table has no matching log entry (9 plates are `destroyed` without a `destroy` entry), a `note` entry explains that the status was taken from the table. Rack and storage logs are not imported.
+The old per-plate log replaces the automatic `register` entry: `add → register`, `check_out → checkout`, `check_in → return`, `destroy → dispose`, `return → consign`. User and time are kept; the old message and position code go into the notes. `createdAt`/`updatedAt` follow the first and last entry. A `lost` plate gets a final `post_missing` entry that states the reason (shown in the warnings as well). Should any other plate's status have no matching log entry, a `note` entry explains that the status was taken from the table.
+
+### Lost plates
+
+`lost` means "we do not know whether it still exists, or where". It is used for plates that are `destroyed` in the table although nobody logged a destruction (9 in the 2026-01-13 dump), and for `checked_out` plates whose last cell has been reoccupied or that have no logged position (23). They have no parent and can be located again with the normal `locate` action. Rack and storage logs are not imported.
 
 ## Checks before anything is written
 

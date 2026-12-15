@@ -36,7 +36,7 @@ export function parseLogPosition(position: string): { rackId: number, col: numbe
   return { rackId: Number(m[1]), col: Number(m[2]), row: Number(m[3]) }
 }
 
-export type PlannedStatus = Extract<InventoryStatusType, 'available' | 'in_use' | 'disposed' | 'consigned'>
+export type PlannedStatus = Extract<InventoryStatusType, 'available' | 'in_use' | 'disposed' | 'consigned' | 'lost'>
 
 const STATUS_MAP: Record<string, PlannedStatus> = {
   checked_in: 'available',
