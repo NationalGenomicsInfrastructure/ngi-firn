@@ -78,6 +78,9 @@ An item may be placed directly in storage equipment or in a container. Container
 (`isPlacedStatus`), so they cannot be moved. The status model and the helpers derived from it
 live in `schemas/inventory/metadata.ts`.
 
+A `lost` object can be disposed of directly, to give up on something that will certainly not
+reappear. It does not have to be re-placed first. `consign` is not offered for lost objects.
+
 #### Incoming and outgoing objects
 
 **Incoming.** "Not received yet" in the add steppers calls `registerExpectedItem` /
@@ -154,7 +157,7 @@ Tasks have a lifecycle: `planned` → `completed` | `skipped` | `cancelled`.
 | `move` | Relocate to a different parent or position |
 | `reserve` | Reserve for future use |
 | `unreserve` | Release a reservation |
-| `dispose` | Discard permanently |
+| `dispose` | Discard permanently (also from `lost`, to give up on an object that will not reappear) |
 | `mark_expired` | Mark an item as expired |
 | `post_missing` | Mark an item as lost and remove it from storage |
 | `modify` | Properties changed (label, quantity, etc.) |

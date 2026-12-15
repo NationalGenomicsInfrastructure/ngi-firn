@@ -77,7 +77,9 @@ const DEDICATED_ACTIONS: readonly InventoryActionType[] = ['register', 'modify',
  *
  * `locate` is included for `lost` and `place` for `awaiting_placement` (their own dialog
  * handles the destination). `dispose` and `consign` transition to the terminal `disposed`
- * and `consigned` statuses, which only permit `note`.
+ * and `consigned` statuses, which only permit `note`. `dispose` is also allowed from `lost`, to
+ * give up on an object that will certainly not reappear; `consign` is not, since a lost object
+ * is not in our hands.
  *
  * `reserved` permits `checkout`, but only for the user who holds the reservation: the
  * matrix cannot express that per-user rule (it has no user context), so the ownership
@@ -89,7 +91,7 @@ export const STATUS_ACTION_MATRIX: Record<InventoryStatusType, readonly Inventor
   in_use: ['return', 'dispose', 'consign', 'post_missing', 'mark_expired', 'flag', 'unflag', 'note'],
   reserved: ['checkout', 'unreserve', 'dispose', 'post_missing', 'flag', 'unflag', 'note'],
   expired: ['dispose', 'consign', 'post_missing', 'flag', 'unflag', 'note'],
-  lost: ['locate', 'flag', 'unflag', 'note'],
+  lost: ['locate', 'dispose', 'flag', 'unflag', 'note'],
   disposed: ['note'],
   awaiting_placement: ['place', 'flag', 'unflag', 'note'],
   consigned: ['note']

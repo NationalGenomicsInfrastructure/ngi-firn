@@ -197,6 +197,37 @@ describe('Contents and destinations', () => {
       { itemSlug: [vial.slug], newParentSlug: box.slug, newParentKind: 'container' }, user
     )).rejects.toThrow('cannot take any content')
   })
+
+  it('disposes of a lost item directly without touching the former parent', async () => {
+    const box = await makeBox('CUSTODY Lost Dispose Box')
+    const vial = await makeVial('CUSTODY Lost Dispose Vial', box)
+    await ItemService.alterItem({ itemSlug: [vial.slug], performedAction: 'post_missing' }, user)
+    const storedAfterLoss = await storedIn(box.slug)
+
+    await ItemService.alterItem({ itemSlug: [vial.slug], performedAction: 'dispose' }, user)
+    const disposed = (await ItemService.getItemBySlug(vial.slug))!
+    expect(disposed.status).toBe('disposed')
+    expect(disposed.parent).toBeNull()
+    expect(disposed.actionLog.map(e => e.actionType).slice(-2)).toEqual(['post_missing', 'dispose'])
+    expect(await storedIn(box.slug)).toBe(storedAfterLoss)
+
+    await expect(ItemService.alterItem(
+      { itemSlug: [vial.slug], performedAction: 'consign', logComment: 'To A. Doe' }, user
+    )).rejects.toThrow('not allowed')
+  })
+
+  it('disposes of a lost container directly and still refuses to consign it', async () => {
+    const box = await makeBox('CUSTODY Lost Dispose Container')
+    await ContainerService.alterContainer({ containerSlug: [box.slug], performedAction: 'post_missing' }, user)
+
+    await expect(ContainerService.alterContainer(
+      { containerSlug: [box.slug], performedAction: 'consign', logComment: 'To A. Doe' }, user
+    )).rejects.toThrow('not allowed')
+    await ContainerService.alterContainer({ containerSlug: [box.slug], performedAction: 'dispose' }, user)
+    const disposed = (await ContainerService.getContainerBySlug(box.slug))!
+    expect(disposed.status).toBe('disposed')
+    expect(disposed.parent).toBeNull()
+  })
 })
 
 describe('Receiving and consigning by scan', () => {
