@@ -82,6 +82,10 @@ const data = {
         {
           title: 'Expired items',
           url: '/inventory/items/expired'
+        },
+        {
+          title: 'Lost items',
+          url: '/inventory/items/lost'
         }
       ]
     },
