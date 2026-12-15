@@ -15,6 +15,7 @@ const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
 
 <template>
   <PageToolbar label="Equipment actions">
+    <DialogMoveEquipment :equipment="equipment" />
     <DialogInventoryBarcode
       entity-kind="equipment"
       :slug="equipment.slug"

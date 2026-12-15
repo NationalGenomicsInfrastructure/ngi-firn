@@ -8,7 +8,8 @@ import { getClassificationBadge, getContainerStatusMeta, type UnplacedNotice } f
  * The top panel of an inventory details page: head with icon, name, classification and status,
  * the active flags, then the sections of fields at reading size, and description and notes as
  * paragraphs. What each entity lists is decided by its page; the layout is the same everywhere.
- * An unplaced thing explains itself under the section titled "Location".
+ * An unplaced thing explains itself under the section titled "Location". The default slot adds
+ * further groups after the sections, `#badges` further badges beside the title.
  */
 const props = defineProps<{
   title: string
@@ -52,6 +53,7 @@ const NOTE_TONES = {
     <template #aside>
       <div class="flex flex-wrap items-center gap-2">
         <NBadge
+          v-if="classification !== undefined"
           :label="classification ?? 'Uncategorized'"
           :badge="classification ? getClassificationBadge(classification) : 'soft-gray'"
         />
@@ -61,6 +63,7 @@ const NOTE_TONES = {
           :icon="statusMeta.icon"
           :badge="statusMeta.badge"
         />
+        <slot name="badges" />
       </div>
     </template>
 
@@ -131,6 +134,9 @@ const NOTE_TONES = {
           </p>
         </NAlert>
       </TableFactGroup>
+
+      <!-- Whatever else an entity lists, e.g. its capacity: wrap it in a `TableFactGroup`. -->
+      <slot />
 
       <TableFactGroup
         v-if="description"
