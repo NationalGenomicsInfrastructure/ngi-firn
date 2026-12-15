@@ -42,7 +42,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Card without header that carries the accent edge | `<CardAccent>` (`edge="sm"` for small cards in a grid) | `app/components/card/CardAccent.vue` |
 | Project numbers (`P.Name_45_11` → 45, 11) | `<ProjectNumberCircles :project-name>` | `app/components/project/ProjectNumberCircles.vue` |
 | Single clickable result | follow `InventorySearchHitCard` | `app/components/inventory/search/SearchHitCard.vue` |
-| Actions on what a detail page shows | `<PageToolbar label="…">` under the page title, closing actions in `#end` | `app/components/page/PageToolbar.vue`, see `TaskToolbar` |
+| Actions on what a detail page shows | `<PageToolbar label="…">` under the page title and above the tabs: likely next step in `#lead` (solid), everyday actions in the default slot, closing or removing ones in `#end` (`soft-error`) | `app/components/page/PageToolbar.vue`, see `TaskToolbar` |
 | Confirm before a consequential action | `<DialogConfirmAction :action>` | `app/components/dialog/DialogConfirmAction.vue` |
 | Step content of a form stepper (constant width across steps) | `<div :class="UI_STEPPER_CONTENT">` inside `#content` | `app/utils/ui.ts`, see `StepperTaskCreate` |
 | Raw class strings | `UI_LABEL_STYLE`, `UI_ACCENT_EDGE`, `UI_NEUTRAL_EDGE`, `UI_ACCENT_EDGE_SM`, `UI_STEPPER_CONTENT`, `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` (auto-imported) |
