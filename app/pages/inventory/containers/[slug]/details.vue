@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { containerBySlugQuery, containerProjectRefsQuery } from '~/utils/queries/inventory/containers'
-import { CONTAINER_TYPE_LABELS } from '~/utils/inventory/equipment'
+import { CONTAINER_TYPE_ICONS, CONTAINER_TYPE_LABELS } from '~/utils/inventory/equipment'
 import { formatTemperature } from '~/utils/inventory/temperature'
-import { getContainerStatusMeta, getClassificationBadge, getUnplacedNotice } from '~/utils/inventory/container'
+import { CONTAINER_FIELD_ICONS, getContainerStatusMeta, getUnplacedNotice } from '~/utils/inventory/container'
+import type { DetailSection } from '~/utils/inventory/detailFields'
 import { removeProjectRef as useRemoveProjectRef } from '~/utils/mutations/inventory/containers'
 
 definePageMeta({
@@ -55,10 +56,6 @@ const containerTypeLabel = computed(() =>
   container.value ? CONTAINER_TYPE_LABELS[container.value.containerType] : '—'
 )
 
-const statusMeta = computed(() =>
-  container.value ? getContainerStatusMeta(container.value.status) : null
-)
-
 const parentRoute = computed(() => {
   const parent = container.value?.parentRef
   if (!parent) return null
@@ -77,21 +74,32 @@ const unplacedNotice = computed(() => container.value && !container.value.parent
   ? getUnplacedNotice(container.value.status, 'container')
   : null)
 
-const infoFields = computed(() => {
-  if (!container.value) {
-    return []
-  }
+const subtitle = computed(() => [containerTypeLabel.value, container.value?.label].filter(Boolean).join(' · '))
 
+const sections = computed((): DetailSection[] => {
+  const current = container.value
+  if (!current) return []
   return [
-    { icon: 'i-lucide-key-round', label: 'Identifier', value: container.value.slug },
-    { icon: 'i-lucide-package', label: 'Type', value: containerTypeLabel.value },
-    { icon: 'i-lucide-tag', label: 'Classification', value: container.value.classification ?? 'Uncategorized' },
-    { icon: 'i-lucide-thermometer', label: 'Temperature', value: formatTemperature(container.value.temperatureCategory, container.value.temperatureCelsius) },
-    { icon: 'i-lucide-activity', label: 'Status', value: statusMeta.value?.label ?? container.value.status },
-    { icon: 'i-lucide-scan-barcode', label: 'Barcode', value: container.value.barcode ?? '—' },
-    { icon: 'i-lucide-grid-3x3', label: 'Position', value: container.value.positionParent?.label ?? '—' },
-    { icon: 'i-lucide-layout-template', label: 'Template', value: container.value.templateId ?? '—' },
-    { icon: 'i-lucide-align-left', label: 'Description', value: container.value.description ?? '—' }
+    {
+      title: 'Location',
+      prominent: true,
+      fields: [
+        { icon: parentIcon.value, label: 'Stored in', value: current.parentRef ? `${current.parentRef.name} (${current.parentRef.slug})` : null, to: parentRoute.value },
+        { icon: CONTAINER_FIELD_ICONS.position, label: 'Position', value: current.positionParent?.label },
+        { icon: CONTAINER_FIELD_ICONS.temperature, label: 'Temperature', value: formatTemperature(current.temperatureCategory, current.temperatureCelsius) }
+      ]
+    },
+    {
+      title: 'Identity',
+      fields: [
+        { icon: CONTAINER_FIELD_ICONS.identifier, label: 'Identifier', value: current.slug },
+        { icon: CONTAINER_FIELD_ICONS.type, label: 'Type', value: containerTypeLabel.value },
+        { icon: CONTAINER_FIELD_ICONS.classification, label: 'Classification', value: current.classification ?? 'Uncategorized' },
+        { icon: CONTAINER_FIELD_ICONS.status, label: 'Status', value: getContainerStatusMeta(current.status).label },
+        { icon: CONTAINER_FIELD_ICONS.barcode, label: 'Barcode', value: current.barcode },
+        { icon: CONTAINER_FIELD_ICONS.template, label: 'Template', value: current.templateId }
+      ]
+    }
   ]
 })
 </script>
@@ -137,142 +145,25 @@ const infoFields = computed(() => {
       <InventoryContainerToolbar :container="container" />
       <InventoryTabs />
 
-      <NCard
-        card="outline-gray"
-        class="border-t-6 border-t-primary-100 dark:border-t-primary-900"
-        :_card-content="{ class: 'space-y-4 py-4' }"
-      >
-        <header class="flex flex-wrap items-center justify-between gap-3">
-          <CardHeading
-            :title="container.name"
-            icon="i-lucide-package"
-            :description="container.label ? `Container · ${container.label}` : 'Container'"
-          />
-          <div class="flex items-center gap-2">
-            <NBadge
-              :label="container.classification ?? 'Uncategorized'"
-              :badge="container.classification ? getClassificationBadge(container.classification) : 'soft-gray'"
-            />
-            <NBadge
-              v-if="statusMeta"
-              :label="statusMeta.label"
-              :icon="statusMeta.icon"
-              :badge="statusMeta.badge"
-            />
-          </div>
-        </header>
+      <InventoryDetailPanel
+        :title="container.name"
+        :subtitle="subtitle"
+        :icon="CONTAINER_TYPE_ICONS[container.containerType]"
+        :classification="container.classification"
+        :status="container.status"
+        :active-flags="container.activeFlags"
+        :sections="sections"
+        :unplaced-notice="unplacedNotice"
+        :description="container.description"
+      />
 
-        <template v-if="container.activeFlags && container.activeFlags.length">
-          <NSeparator />
-
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
-              Active flags
-            </span>
-            <BadgesInventoryFlag
-              v-for="flag in container.activeFlags"
-              :key="flag.kind"
-              :flag="flag.kind"
-              :comment="flag.comment"
-            />
-          </div>
-        </template>
-
-        <NSeparator />
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-sm">
-          <IndicatorIconText
-            v-for="field in infoFields"
-            :key="field.label"
-            :icon="field.icon"
-            :label="field.label"
-            :value="field.value"
-            :class="field.label === 'Description' ? 'sm:col-span-2' : undefined"
-          />
-        </div>
-      </NCard>
-
-      <NCard
-        v-if="container.parentRef"
-        card="outline-gray"
-      >
-        <template #header>
-          <CardHeading
-            title="Container location"
-            icon="i-lucide-map-pin"
-            description="The parent that directly holds this container."
-          />
-        </template>
-        <IndicatorIconLarge
-          :icon="parentIcon"
-          label="Stored in"
-          :value="`${container.parentRef.name} (${container.parentRef.slug})`"
-        />
-
-        <NSeparator />
-
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <NButton
-            label="Open parent"
-            btn="soft-primary hover:outline-primary"
-            :leading="parentIcon"
-            :to="parentRoute ?? undefined"
-          />
-        </div>
-      </NCard>
-
-      <NCard
-        v-else-if="unplacedNotice"
-        card="outline-gray"
-      >
-        <template #header>
-          <CardHeading
-            title="Container location"
-            icon="i-lucide-map-pin"
-            description="This container is not currently stored in any parent."
-          />
-        </template>
-        <NAlert
-          :alert="unplacedNotice.alert"
-          :title="unplacedNotice.title"
-          :icon="unplacedNotice.icon"
-        >
-          <p class="text-sm">
-            {{ unplacedNotice.text }}
-          </p>
-        </NAlert>
-      </NCard>
-
-      <NCard
-        card="outline-gray"
-      >
-        <template #header>
-          <CardHeading
-            title="Project information"
-            icon="i-lucide-folder"
-            description="Projects associated with this container."
-          />
-        </template>
-        <div class="space-y-3">
-          <p
-            v-if="!container.projectRefs?.length"
-            class="text-sm text-muted"
-          >
-            Not linked to any project.
-          </p>
-          <ProjectRefCard
-            v-for="project in projects"
-            :key="project.projectId"
-            :project="project"
-            :unlinking="isUnlinking"
-            @unlink="removeProjectRef({ containerSlug: container.slug, projectId: project.projectId })"
-          />
-        </div>
-        <NSeparator />
-        <div class="flex justify-end">
-          <DialogLinkProject :entities="linkable" />
-        </div>
-      </NCard>
+      <InventoryDetailProjects
+        :count="container.projectRefs?.length ?? 0"
+        :projects="projects"
+        :unlinking="isUnlinking"
+        :linkable="linkable"
+        @unlink="projectId => removeProjectRef({ containerSlug: container!.slug, projectId })"
+      />
 
       <div class="flex justify-end mt-4">
         <NButton

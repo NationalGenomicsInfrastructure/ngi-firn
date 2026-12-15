@@ -2,7 +2,8 @@
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { itemBySlugQuery, itemProjectRefsQuery } from '~/utils/queries/inventory/items'
 import { ITEM_FIELD_ICONS, ITEM_TYPE_LABELS, ITEM_TYPE_ICONS } from '~/utils/inventory/item'
-import { getClassificationBadge, getContainerStatusMeta, getUnplacedNotice } from '~/utils/inventory/container'
+import { getUnplacedNotice } from '~/utils/inventory/container'
+import type { DetailSection } from '~/utils/inventory/detailFields'
 import { daysUntil, formatDate } from '~/utils/dates/formatting'
 import { formatTemperature } from '~/utils/inventory/temperature'
 import { removeItemProjectRef as useRemoveItemProjectRef } from '~/utils/mutations/inventory/items'
@@ -32,7 +33,6 @@ const linkable = computed(() => item.value
   ? [{ entityKind: 'item' as const, slug: item.value.slug, name: item.value.name, projectRefs: item.value.projectRefs }]
   : [])
 
-const statusMeta = computed(() => item.value ? getContainerStatusMeta(item.value.status) : null)
 // Unplaced: not held by any parent (e.g. expected, disposed, consigned or marked missing).
 const unplacedNotice = computed(() => item.value && !item.value.parentRef
   ? getUnplacedNotice(item.value.status, 'item')
@@ -58,7 +58,7 @@ const subtitle = computed(() => item.value
   ? [ITEM_TYPE_LABELS[item.value.category], item.value.label].filter(Boolean).join(' · ')
   : '')
 
-/* The expiry date with its warning: colour never stands alone, `note` says the same in words. */
+/* The expiry date with its warning: colour never stands alone, the note says the same in words. */
 const expiry = computed(() => {
   const value = item.value?.expiryDate
   if (!value) return null
@@ -67,22 +67,13 @@ const expiry = computed(() => {
   const remaining = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
   return {
     date: formatDate(value),
-    note: state === 'expired' ? 'Expired' : state === 'soon' ? `Expires ${remaining}` : null,
-    class: state === 'expired' ? 'text-red-700 dark:text-red-300' : 'text-amber-800 dark:text-amber-300'
+    note: state === 'expired'
+      ? { text: 'Expired', tone: 'danger' as const }
+      : state === 'soon' ? { text: `Expires ${remaining}`, tone: 'warning' as const } : null
   }
 })
 
-interface DetailField {
-  icon: string
-  label: string
-  value?: string | null
-  /* Renders the value as a link. */
-  to?: string | null
-  /* Renders the value with the expiry warning. */
-  expiry?: boolean
-}
-
-const sections = computed((): { title: string, prominent?: boolean, fields: DetailField[] }[] => {
+const sections = computed((): DetailSection[] => {
   const current = item.value
   if (!current) return []
   return [
@@ -118,7 +109,7 @@ const sections = computed((): { title: string, prominent?: boolean, fields: Deta
       fields: [
         { icon: ITEM_FIELD_ICONS.arrivalDate, label: 'Arrival date', value: current.arrivalDate ? formatDate(current.arrivalDate) : null },
         { icon: ITEM_FIELD_ICONS.openingDate, label: 'Opening date', value: current.openingDate ? formatDate(current.openingDate) : null },
-        { icon: ITEM_FIELD_ICONS.expiryDate, label: 'Expiry date', value: expiry.value?.date, expiry: true }
+        { icon: ITEM_FIELD_ICONS.expiryDate, label: 'Expiry date', value: expiry.value?.date, note: expiry.value?.note }
       ]
     }
   ]
@@ -164,154 +155,26 @@ const sections = computed((): { title: string, prominent?: boolean, fields: Deta
       <InventoryItemToolbar :item="item" />
       <InventoryItemTabs />
 
-      <CardPanel
+      <InventoryDetailPanel
         :title="item.name"
         :subtitle="subtitle"
-      >
-        <template #icon>
-          <span
-            class="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200"
-            aria-hidden="true"
-          >
-            <NIcon
-              :name="ITEM_TYPE_ICONS[item.category]"
-              class="text-2xl"
-            />
-          </span>
-        </template>
+        :icon="ITEM_TYPE_ICONS[item.category]"
+        :classification="item.classification"
+        :status="item.status"
+        :active-flags="item.activeFlags"
+        :sections="sections"
+        :unplaced-notice="unplacedNotice"
+        :description="item.description"
+        :notes="item.notes"
+      />
 
-        <template #aside>
-          <div class="flex flex-wrap items-center gap-2">
-            <NBadge
-              :label="item.classification ?? 'Uncategorized'"
-              :badge="item.classification ? getClassificationBadge(item.classification) : 'soft-gray'"
-            />
-            <NBadge
-              v-if="statusMeta"
-              :label="statusMeta.label"
-              :icon="statusMeta.icon"
-              :badge="statusMeta.badge"
-            />
-          </div>
-        </template>
-
-        <div
-          v-if="item.activeFlags?.length"
-          class="flex flex-wrap items-center gap-2"
-        >
-          <span :class="UI_LABEL_STYLE">Active flags</span>
-          <BadgesInventoryFlag
-            v-for="flag in item.activeFlags"
-            :key="flag.kind"
-            :flag="flag.kind"
-            :comment="flag.comment"
-          />
-        </div>
-
-        <div class="flex flex-col gap-8">
-          <TableFactGroup
-            v-for="section in sections"
-            :key="section.title"
-            :title="section.title"
-          >
-            <div
-              class="mt-4 grid gap-x-8 gap-y-5"
-              :class="section.prominent ? 'grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-x-4' : 'grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]'"
-            >
-              <CardField
-                v-for="field in section.fields"
-                :key="field.label"
-                :label="field.label"
-                :icon="field.icon"
-                :value="field.value"
-                :prominent="section.prominent"
-              >
-                <NuxtLink
-                  v-if="field.to && field.value"
-                  :to="field.to"
-                  class="text-primary-700 hover:underline dark:text-primary-300"
-                >
-                  {{ field.value }}
-                </NuxtLink>
-                <template v-else-if="field.expiry && expiry">
-                  {{ expiry.date }}
-                  <span
-                    v-if="expiry.note"
-                    class="ml-2 inline-flex items-center gap-1 text-sm font-semibold"
-                    :class="expiry.class"
-                  >
-                    <NIcon
-                      name="i-lucide-triangle-alert"
-                      aria-hidden="true"
-                    />
-                    {{ expiry.note }}
-                  </span>
-                </template>
-              </CardField>
-            </div>
-            <NAlert
-              v-if="section.title === 'Location' && unplacedNotice"
-              :alert="unplacedNotice.alert"
-              :title="unplacedNotice.title"
-              :icon="unplacedNotice.icon"
-              class="mt-5"
-            >
-              <p class="text-sm">
-                {{ unplacedNotice.text }}
-              </p>
-            </NAlert>
-          </TableFactGroup>
-
-          <TableFactGroup
-            v-if="item.description"
-            title="Description"
-          >
-            <p class="mt-3 max-w-prose whitespace-pre-line text-lg leading-relaxed">
-              {{ item.description }}
-            </p>
-          </TableFactGroup>
-
-          <TableFactGroup
-            v-if="item.notes"
-            title="Notes"
-          >
-            <p class="mt-3 max-w-prose whitespace-pre-line text-base leading-relaxed">
-              {{ item.notes }}
-            </p>
-          </TableFactGroup>
-        </div>
-      </CardPanel>
-
-      <section>
-        <PageSectionHeading
-          title="Projects"
-          :meta="item.projectRefs?.length ? `${item.projectRefs.length} linked` : undefined"
-          class="mb-3"
-        />
-        <CardPanel edge="gray">
-          <p
-            v-if="!item.projectRefs?.length"
-            class="text-muted"
-          >
-            Not linked to any project.
-          </p>
-          <div
-            v-else
-            class="space-y-3"
-          >
-            <ProjectRefCard
-              v-for="project in projects"
-              :key="project.projectId"
-              :project="project"
-              :unlinking="isUnlinking"
-              @unlink="removeItemProjectRef({ itemSlug: item.slug, projectId: project.projectId })"
-            />
-          </div>
-          <template #footer>
-            <DialogLinkProject :entities="linkable" />
-          </template>
-        </CardPanel>
-      </section>
+      <InventoryDetailProjects
+        :count="item.projectRefs?.length ?? 0"
+        :projects="projects"
+        :unlinking="isUnlinking"
+        :linkable="linkable"
+        @unlink="projectId => removeItemProjectRef({ itemSlug: item!.slug, projectId })"
+      />
 
       <div class="flex justify-end">
         <NButton

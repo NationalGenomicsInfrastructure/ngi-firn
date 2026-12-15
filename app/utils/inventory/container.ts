@@ -8,6 +8,7 @@ import type {
 } from '~~/schemas/inventory/container'
 import type { ItemType } from '~~/schemas/inventory/items'
 import type { SelectOption } from './equipment'
+import { ITEM_FIELD_ICONS } from './item'
 
 // A container's capacity entry references either a container or an item vocabulary.
 export type ChildCategory = ContainerType | ItemType
@@ -281,3 +282,18 @@ export function getUnplacedNotice(status: InventoryStatusType, noun: 'container'
       }
   }
 }
+
+/*
+ * Icon per field of a container on its detail page. What containers share with items is taken from
+ * `ITEM_FIELD_ICONS`; the type icon is `CONTAINER_TYPE_ICONS`. Dynamic: new icons need the `safelist`.
+ */
+export const CONTAINER_FIELD_ICONS = {
+  identifier: ITEM_FIELD_ICONS.identifier,
+  type: 'i-lucide-package',
+  classification: ITEM_FIELD_ICONS.classification,
+  status: 'i-lucide-activity',
+  barcode: ITEM_FIELD_ICONS.barcode,
+  template: ITEM_FIELD_ICONS.template,
+  position: ITEM_FIELD_ICONS.position,
+  temperature: ITEM_FIELD_ICONS.temperature
+} as const

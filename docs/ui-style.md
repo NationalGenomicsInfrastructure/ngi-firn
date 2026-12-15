@@ -38,6 +38,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Expanded row of the user tables (facts in a line, actions beside) | `<UserAdminExpandedPanel>` | `app/components/user/UserAdminExpandedPanel.vue` |
 | Expanded row of the project table | `<ProjectExpandedPanel>` | `app/components/project/ProjectExpandedPanel.vue` |
 | Surface of a detail page (head with icon, title, badges; facts in columns). First panel `edge="primary"`, every further one `edge="gray"` | `<CardPanel>` | `app/components/card/CardPanel.vue`, see `ProjectOverview` |
+| Top panel of an inventory details page (head, sections of fields at reading size, description) and the gray project panel below it | `<InventoryDetailPanel :sections>` with `DetailSection`, `<InventoryDetailProjects>`; one value with icon and caption: `<CardField>` | `app/components/inventory/`, `app/utils/inventory/detailFields.ts`, `app/components/card/CardField.vue`, see `items/[slug]/details.vue` |
 | Dated points on a vertical rail (key dates, timeline) | `<TimelineVertical :points>` with `TimelinePoint` | `app/components/timeline/`, `app/utils/timeline.ts` |
 | Card without header that carries the accent edge | `<CardAccent>` (`edge="sm"` for small cards in a grid) | `app/components/card/CardAccent.vue` |
 | Project numbers (`P.Name_45_11` → 45, 11) | `<ProjectNumberCircles :project-name>` | `app/components/project/ProjectNumberCircles.vue` |
