@@ -13,6 +13,9 @@ export const UI_LABEL_STYLE = 'text-xs uppercase tracking-wider font-semibold te
 /* Signature left edge of cards and surfaces that carry results or filters. */
 export const UI_ACCENT_EDGE = 'border-l-8 border-l-primary-700 dark:border-l-primary-500'
 
+/* Quiet counterpart of the accent edge, for the second and further panels of a page. */
+export const UI_NEUTRAL_EDGE = 'border-l-8 border-l-gray-300 dark:border-l-gray-700'
+
 /* Slimmer variant for small, repeated cards (e.g. room cards in a grid). */
 export const UI_ACCENT_EDGE_SM = 'border-l-6 border-l-primary-700 dark:border-l-primary-500'
 

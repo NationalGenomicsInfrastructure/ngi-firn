@@ -2,6 +2,7 @@
 import { useQuery } from '@pinia/colada'
 import type { Project, ProjectDetails, OrderDetails, ProjectSummary, ProjectStatusFields, ProjectSample, ProjectPriority } from '~~/types/projects'
 import { projectQuery } from '~/utils/queries/projects'
+import { getKeyDatePoints, getProjectTimelineEntries } from '~/utils/projects/timeline-entries'
 
 definePageMeta({
   layout: 'private',
@@ -81,6 +82,8 @@ const projectDeliveryType = computed(() =>
 const projectReferenceGenome = computed(() =>
   project.value?.reference_genome as string | undefined
 )
+const activeTab = ref('overview')
+const keyDates = computed(() => getKeyDatePoints(getProjectTimelineEntries(project.value)))
 const projectSummaryLinks = computed(() =>
   project.value?.project_summary_links as [string, string][] | undefined
 )
@@ -137,7 +140,7 @@ const projectSummaryLinks = computed(() =>
     />
 
     <template v-else-if="project">
-      <NTabs default-value="overview">
+      <NTabs v-model="activeTab">
         <NTabsList class="mx-auto pr-0">
           <NTabsTrigger value="overview">
             <NIcon name="i-lucide-layout-dashboard" />
@@ -193,14 +196,15 @@ const projectSummaryLinks = computed(() =>
               :contact="projectContact"
               :delivery-type="projectDeliveryType"
               :reference-genome="projectReferenceGenome"
+              :summary="projectSummary"
+              :key-dates="keyDates"
+              @show-timeline="activeTab = 'timeline'"
             />
           </div>
-          <div class="mt-6">
-            <LazyProjectSummary
-              :project-summary="projectSummary"
-              :project-summary-links="projectSummaryLinks"
-            />
-          </div>
+          <LazyProjectSummary
+            :project-summary="projectSummary"
+            :project-summary-links="projectSummaryLinks"
+          />
         </NTabsContent>
 
         <NTabsContent value="details">

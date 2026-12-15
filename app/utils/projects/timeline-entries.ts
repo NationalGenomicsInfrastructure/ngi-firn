@@ -1,5 +1,7 @@
 import { DateTime } from 'luxon'
 import type { Project } from '~~/types/projects'
+import type { TimelinePoint } from '~/utils/timeline'
+import { formatDate } from '~/utils/dates/formatting'
 
 export interface TimelineEntry {
   date: DateTime
@@ -219,4 +221,26 @@ export function getSampleTimelineEntries(
   }
 
   return groupAndDedupeEntries(entries)
+}
+
+const KEY_DATE_LABELS = [
+  'Open date', 'Order received', 'Samples received', 'Queued',
+  'All samples sequenced', 'All raw data delivered', 'Close date'
+]
+
+/*
+ * The milestones of a project with today among them, for the strip on the overview. Only
+ * milestones that have a date are listed; a project without any gets an empty list.
+ */
+export function getKeyDatePoints(timeline: TimelineDate[]): TimelinePoint[] {
+  const now = DateTime.local()
+  const points = KEY_DATE_LABELS.flatMap((label) => {
+    const entry = timeline.flatMap(day => day.entries).find(e => e.label === label)
+    return entry ? [{ at: entry.date, key: label, caption: label, title: formatDate(entry.date.toISODate() ?? undefined), hollow: entry.date > now }] : []
+  })
+  if (!points.length) return []
+  points.push({ at: now, key: 'today', caption: 'Today', title: formatDate(now.toISODate() ?? undefined), hollow: true })
+  return points
+    .sort((a, b) => a.at.toMillis() - b.at.toMillis())
+    .map(({ at: _at, ...point }) => point)
 }

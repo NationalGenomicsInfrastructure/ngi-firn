@@ -1,90 +1,95 @@
 <script setup lang="ts">
 import type { ProjectSummary } from '~~/types/projects'
 
+/*
+ * What the overview does not show: documents, signatures, comments and the summary links. The
+ * people and the progress are part of the overview panel.
+ */
 const props = defineProps<{
   projectSummary?: ProjectSummary
   projectSummaryLinks?: [string, string][]
 }>()
 
-const summaryFields = computed(() => {
-  if (!props.projectSummary) return []
+function pick(defs: { label: string, key: keyof ProjectSummary }[]) {
+  return defs
+    .map(({ label, key }) => ({ label, value: props.projectSummary?.[key] == null ? '' : String(props.projectSummary[key]).trim() }))
+    .filter(fact => fact.value !== '')
+}
 
-  const fieldDefs: Array<{ label: string, key: keyof ProjectSummary, icon: string }> = [
-    { label: 'Bioinfo responsible', key: 'bioinfo_responsible', icon: 'i-lucide-cpu' },
-    { label: 'Lab responsible', key: 'lab_responsible', icon: 'i-lucide-flask-conical' },
-    { label: 'Queued', key: 'queued', icon: 'i-lucide-list-ordered' },
-    { label: 'All samples sequenced', key: 'all_samples_sequenced', icon: 'i-lucide-check-circle' },
-    { label: 'All raw data delivered', key: 'all_raw_data_delivered', icon: 'i-lucide-package-check' },
-    { label: 'Signature (queued)', key: 'signature_queued', icon: 'i-lucide-pen-tool' },
-    { label: 'Signature (all sequenced)', key: 'signature_all_samples_sequenced', icon: 'i-lucide-pen-tool' },
-    { label: 'Signature (all delivered)', key: 'signature_all_raw_data_delivered', icon: 'i-lucide-pen-tool' },
-    { label: 'Method document', key: 'method_document', icon: 'i-lucide-file-text' },
-    { label: 'Document version', key: 'document_version', icon: 'i-lucide-file-badge' },
-    { label: 'Instructions', key: 'instructions', icon: 'i-lucide-book-open' },
-    { label: 'Comments', key: 'comments', icon: 'i-lucide-message-square' }
-  ]
+const groups = computed(() => [
+  {
+    title: 'Documents',
+    facts: pick([
+      { label: 'Method document', key: 'method_document' },
+      { label: 'Document version', key: 'document_version' },
+      { label: 'Instructions', key: 'instructions' }
+    ])
+  },
+  {
+    title: 'Signatures',
+    facts: pick([
+      { label: 'Queued', key: 'signature_queued' },
+      { label: 'All sequenced', key: 'signature_all_samples_sequenced' },
+      { label: 'All delivered', key: 'signature_all_raw_data_delivered' }
+    ])
+  }
+].filter(group => group.facts.length))
 
-  return fieldDefs
-    .filter(f => props.projectSummary?.[f.key] != null && String(props.projectSummary[f.key]).trim() !== '')
-    .map(f => ({ label: f.label, value: String(props.projectSummary![f.key]), icon: f.icon }))
-})
+const comments = computed(() => pick([{ label: 'Comments', key: 'comments' }])[0]?.value)
+const fieldCount = computed(() => groups.value.reduce((sum, group) => sum + group.facts.length, 0) + (comments.value ? 1 : 0))
 </script>
 
 <template>
-  <NCard
+  <PageSectionHeading
     title="Project summary"
-    card="outline-gray"
-    class="w-full"
-  >
-    <template v-if="!projectSummary">
-      <p class="text-sm text-muted">
-        No summary available.
+    :meta="`${fieldCount} fields`"
+    class="mb-3 mt-8"
+  />
+  <CardPanel edge="gray">
+    <p
+      v-if="!fieldCount && !projectSummaryLinks?.length"
+      class="text-muted"
+    >
+      No summary available.
+    </p>
+
+    <div
+      v-if="groups.length"
+      class="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-x-8 gap-y-5"
+    >
+      <TableFactGroup
+        v-for="group in groups"
+        :key="group.title"
+        :title="group.title"
+        :facts="group.facts"
+      />
+    </div>
+
+    <TableFactGroup
+      v-if="comments"
+      title="Comments"
+    >
+      <p class="mt-2 max-w-prose whitespace-pre-line">
+        {{ comments }}
       </p>
-    </template>
-    <template v-else>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-sm">
-        <IndicatorIconText
-          v-for="field in summaryFields"
-          :key="field.label"
-          :icon="field.icon"
-          :label="field.label"
-          :value="field.value"
-        />
-      </div>
+    </TableFactGroup>
 
-      <template v-if="projectSummaryLinks?.length">
-        <NSeparator class="my-5" />
-
-        <div class="flex items-center gap-2 mb-3">
-          <NIcon
-            name="i-lucide-link"
-            class="text-muted"
-          />
-          <h4 class="text-sm font-semibold">
-            Summary links
-          </h4>
-        </div>
-        <ul class="space-y-1.5">
-          <li
-            v-for="([url, label], index) in projectSummaryLinks"
-            :key="index"
-            class="flex items-center gap-2 text-sm"
-          >
-            <NIcon
-              name="i-lucide-external-link"
-              class="text-muted text-xs shrink-0"
-            />
-            <a
-              :href="url"
-              target="_blank"
-              rel="noopener"
-              class="text-primary hover:underline"
-            >
-              {{ label }}
-            </a>
-          </li>
-        </ul>
-      </template>
-    </template>
-  </NCard>
+    <div
+      v-if="projectSummaryLinks?.length"
+      class="flex flex-wrap items-center gap-2"
+    >
+      <span :class="UI_LABEL_STYLE">Summary links</span>
+      <NButton
+        v-for="([url, label], index) in projectSummaryLinks"
+        :key="index"
+        btn="soft-primary hover:outline-primary"
+        size="sm"
+        trailing="i-lucide-external-link"
+        :label="label"
+        :to="url"
+        target="_blank"
+        rel="noopener"
+      />
+    </div>
+  </CardPanel>
 </template>

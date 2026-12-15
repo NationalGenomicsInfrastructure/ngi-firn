@@ -15,6 +15,24 @@ const orderFields = computed(() => {
       value: String(value)
     }))
 })
+
+const groups = computed(() => [
+  {
+    title: 'Owner',
+    facts: [
+      { label: 'Name', value: props.orderDetails?.owner?.name },
+      { label: 'Email', value: props.orderDetails?.owner?.email },
+      { label: 'Affiliation', value: props.orderDetails?.owner?.affiliation }
+    ]
+  },
+  {
+    title: 'Dates',
+    facts: [
+      { label: 'Created', value: formatDate(props.orderDetails?.created) },
+      { label: 'Modified', value: formatDate(props.orderDetails?.modified) }
+    ]
+  }
+])
 </script>
 
 <template>
@@ -25,98 +43,57 @@ const orderFields = computed(() => {
     description="Order details are not available for this project."
     icon="i-lucide-info"
   />
-  <NCard
-    v-else
-    card="outline-gray"
-    class="w-full"
-  >
-    <div class="flex flex-wrap items-center gap-3 mb-4">
-      <h3 class="text-lg font-semibold tracking-tight">
-        {{ orderDetails.title ?? 'Order' }}
-      </h3>
-      <NBadge
-        v-if="orderDetails.identifier"
-        badge="outline"
-        :label="orderDetails.identifier"
-      />
-      <NBadge
-        v-if="orderDetails.site"
-        badge="solid-gray"
-        :label="orderDetails.site"
-        icon="i-lucide-building"
-      />
-    </div>
-
-    <div
-      v-if="orderDetails.owner"
-      class="mb-4"
+  <div v-else>
+    <CardPanel
+      :title="orderDetails.title ?? 'Order'"
+      :subtitle="orderDetails.site"
     >
-      <div class="flex items-center gap-2 mb-3">
-        <NIcon
-          name="i-lucide-user-circle"
-          class="text-muted"
+      <template #icon>
+        <span
+          class="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200"
+          aria-hidden="true"
+        >
+          <NIcon
+            name="i-lucide-shopping-cart"
+            class="text-2xl"
+          />
+        </span>
+      </template>
+      <template
+        v-if="orderDetails.identifier"
+        #aside
+      >
+        <NBadge
+          badge="outline"
+          :label="orderDetails.identifier"
         />
-        <h4 class="text-sm font-semibold">
-          Owner
-        </h4>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-x-8 gap-y-3 text-sm">
-        <IndicatorIconText
-          icon="i-lucide-user"
-          label="Name"
-          :value="orderDetails.owner.name ?? '—'"
-        />
-        <IndicatorIconText
-          icon="i-lucide-mail"
-          label="Email"
-          :value="orderDetails.owner.email ?? '—'"
-        />
-        <IndicatorIconText
-          icon="i-lucide-building-2"
-          label="Affiliation"
-          :value="orderDetails.owner.affiliation ?? '—'"
-        />
-      </div>
-    </div>
+      </template>
 
-    <NSeparator class="my-4" />
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm mb-4">
-      <IndicatorIconText
-        icon="i-lucide-calendar-plus"
-        label="Created"
-        :value="formatDate(orderDetails.created)"
-      />
-      <IndicatorIconText
-        icon="i-lucide-calendar-check"
-        label="Modified"
-        :value="formatDate(orderDetails.modified)"
-      />
-    </div>
+      <TableFactGroups :groups="groups" />
+    </CardPanel>
 
     <template v-if="orderFields.length">
-      <NSeparator class="my-4" />
-
-      <div class="flex items-center gap-2 mb-3">
-        <NIcon
-          name="i-lucide-clipboard-list"
-          class="text-muted"
-        />
-        <h4 class="text-sm font-semibold">
-          Order fields
-        </h4>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
-        <div
-          v-for="field in orderFields"
-          :key="field.label"
-        >
-          <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">{{ field.label }}</span>
-          <p class="font-medium mt-0.5">
-            {{ field.value }}
-          </p>
-        </div>
-      </div>
+      <PageSectionHeading
+        title="Order fields"
+        :meta="`${orderFields.length} fields`"
+        class="mb-3 mt-8"
+      />
+      <CardPanel edge="gray">
+        <dl class="grid grid-cols-1 gap-x-10 lg:grid-cols-2">
+          <div
+            v-for="field in orderFields"
+            :key="field.label"
+            class="flex justify-between gap-3 border-b border-gray-100 py-2 dark:border-gray-800"
+          >
+            <dt class="text-muted">
+              {{ field.label }}
+            </dt>
+            <dd class="text-right font-medium">
+              {{ field.value }}
+            </dd>
+          </div>
+        </dl>
+      </CardPanel>
     </template>
-  </NCard>
+  </div>
 </template>
