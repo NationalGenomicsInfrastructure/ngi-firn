@@ -46,7 +46,7 @@ Plate status:
 | `destroyed`, but the log has no `destroy` entry | `lost` | None. |
 | `returned` | `consigned` | None. |
 
-A plate named like `P1234P2` (`^P\d+P\d+$`) gets the barcode `P1234P2` and a link to project `P1234`. Firn stores barcodes in lowercase (`p1234p2`) and lowercases scanned codes too, so a scan of `P1234P2` still resolves. All other plates get a Firn barcode and no project.
+A plate named like `P1234P2` (`^P\d+P\d+$`) gets the barcode `P1234P2` and a link to project `P1234`. Firn stores barcodes in lowercase (`p1234p2`) and lowercases scanned codes too, so a scan of `P1234P2` still resolves. Other plates get a Firn barcode. If their name contains a `P` followed by 3 to 5 digits (`P37653P1_Batch1`, `P34853, L.Eidsmo_25_02`), that id is linked as a guess: all such ids are linked, the plate's notes say that the link was guessed, and a guessed project that is not in the projects database is skipped with a warning instead of aborting the run.
 
 ### Audit logs
 

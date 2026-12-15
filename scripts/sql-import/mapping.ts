@@ -29,6 +29,16 @@ export function parsePlateName(plateId: string): { projectId: string } | null {
   return m ? { projectId: `P${m[1]}` } : null
 }
 
+/**
+ * Project ids guessed from a plate name that does not follow the strict scheme: every "P" followed by 3 to 5
+ * digits (and no further digit), e.g. "P37653P1_Batch1" → P37653, "P34853, L.Eidsmo_25_02" → P34853. There is
+ * deliberately no check on what precedes the "P", so "PP29826P1" still yields P29826. False positives are
+ * accepted: a wrong link is easier to remove by hand than a missing one is to add.
+ */
+export function guessProjectIds(plateId: string): string[] {
+  return [...new Set([...plateId.matchAll(/P(\d{3,5})(?!\d)/g)].map(m => `P${m[1]}`))]
+}
+
 /** Old position code "R0003X03Y05" → rack_id 3, col 3, row 5. The empty string means "no position". */
 export function parseLogPosition(position: string): { rackId: number, col: number, row: number } | null {
   const m = /^R(\d+)X(\d+)Y(\d+)$/.exec(position)

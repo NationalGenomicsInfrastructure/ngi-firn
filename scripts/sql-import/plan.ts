@@ -8,6 +8,7 @@ import {
   mapLogAction,
   mapStatus,
   parseLogPosition,
+  guessProjectIds,
   parsePlateName,
   rackLayout,
   unixToIso,
@@ -49,7 +50,10 @@ export interface PlannedPlate {
   /** null for disposed / consigned plates (they leave the freezer). */
   placement: { rackOldId: number, row: number, column: number } | null
   barcode: string | null
+  /** LIMS project of a strict `P1234P2` name; its absence from the projects DB aborts the import. */
   projectId: string | null
+  /** Projects guessed from a non-strict name; unknown ones are dropped with a warning. */
+  guessedProjectIds: string[]
   log: PlannedLogEntry[]
   /** Set when the plate is imported as `lost` although the dump says otherwise; goes into the log. */
   lostReason: string | null
@@ -72,7 +76,7 @@ const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 export function buildPlan(tables: Table[]): ImportPlan {
   const get = (name: string) => {
     const t = tables.find(x => x.name === name)
-    if (!t) throw new Error(`Dump has no table "${name}"`)
+    if (!t) throw new Error(`Dump has no table "${name}"${name === 'users' ? ' (export the users table together with the others; it provides the e-mail addresses and the admin flag)' : ''}`)
     return t.rows
   }
   const errors: string[] = []
@@ -168,6 +172,10 @@ export function buildPlan(tables: Table[]): ImportPlan {
       warnings.push(`Plate "${plateId}" imported as lost: no destroy entry in its log`)
       lostReason = 'Marked as destroyed in Plate Juggler, but its log has no destroy entry; whether it still exists is unknown.'
     }
+    const guessedProjectIds = parsedName ? [] : guessProjectIds(plateId)
+    if (guessedProjectIds.length > 1) {
+      warnings.push(`Plate "${plateId}": several project ids guessed from the name (${guessedProjectIds.join(', ')})`)
+    }
     const barcode = parsedName ? plateId : null
     if (barcode) {
       const lower = barcode.toLowerCase()
@@ -175,7 +183,7 @@ export function buildPlan(tables: Table[]): ImportPlan {
       if (clash) errors.push(`Barcode clash (case-insensitive): "${plateId}" and "${clash}"`)
       barcodes.set(lower, plateId)
     }
-    return { plate: { plateId, status, placement: null, barcode, projectId: parsedName?.projectId ?? null, log, lostReason }, rawLog }
+    return { plate: { plateId, status, placement: null, barcode, projectId: parsedName?.projectId ?? null, guessedProjectIds, log, lostReason }, rawLog }
   }
 
   const planned = platesRaw.map(p => ({ raw: p, ...toPlate(p) }))

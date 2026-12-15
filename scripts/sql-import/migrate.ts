@@ -89,10 +89,18 @@ async function checkProjects(
   find: (ids: string[]) => Promise<Set<string>>,
   log: (m: string) => void
 ): Promise<void> {
-  const ids = [...new Set(plan.plates.map(p => p.projectId).filter((x): x is string => !!x))]
-  const found = await find(ids)
-  const missing = ids.filter(id => !found.has(id))
-  log(`Projects: ${found.size}/${ids.length} referenced LIMS projects found`)
+  const strictIds = [...new Set(plan.plates.map(p => p.projectId).filter((x): x is string => !!x))]
+  const guessedIds = [...new Set(plan.plates.flatMap(p => p.guessedProjectIds))].filter(id => !strictIds.includes(id))
+  const found = await find([...strictIds, ...guessedIds])
+  const missing = strictIds.filter(id => !found.has(id))
+  log(`Projects: ${strictIds.length - missing.length}/${strictIds.length} referenced LIMS projects found; ${guessedIds.filter(id => found.has(id)).length}/${guessedIds.length} guessed from plate names`)
+
+  // A guess may be wrong, so an unknown guessed project is dropped instead of aborting.
+  const unknownGuesses = guessedIds.filter(id => !found.has(id))
+  if (unknownGuesses.length > 0) {
+    for (const plate of plan.plates) plate.guessedProjectIds = plate.guessedProjectIds.filter(id => found.has(id))
+    plan.warnings.push(`${unknownGuesses.length} project id(s) guessed from plate names are not in the projects database and were not linked: ${unknownGuesses.join(', ')}`)
+  }
   if (missing.length > 0) {
     const message = `${missing.length} referenced project(s) not in the projects database: ${missing.join(', ')}`
     if (!allowMissing) throw new Error(`${message}. Aborting (use --allow-missing-projects for a rehearsal).`)
@@ -375,7 +383,10 @@ export async function runMigration(opts: MigrationOptions): Promise<MigrationRep
       category: 'plate' as const,
       name: plate.plateId,
       barcode: plate.barcode,
-      projectIds: plate.projectId ? [plate.projectId] : null,
+      projectIds: plate.projectId ? [plate.projectId] : plate.guessedProjectIds.length > 0 ? plate.guessedProjectIds : null,
+      notes: plate.guessedProjectIds.length > 0
+        ? `Project link guessed from the plate name (${plate.guessedProjectIds.join(', ')}); please verify.`
+        : null,
       metadata: { import: { source: IMPORT_SOURCE, plateId: plate.plateId } }
     }
     let doc: InventoryItem
