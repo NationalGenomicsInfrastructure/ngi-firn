@@ -47,6 +47,25 @@ export const ITEM_TYPE_ICONS: Record<ItemType, string> = {
   other: 'i-lucide-shapes'
 }
 
+// Icon per field of an item, for the detail page and anything else that lists them. The type icon
+// is `ITEM_TYPE_ICONS`. Dynamic like the map above: new icons must go into the `safelist` as well.
+export const ITEM_FIELD_ICONS = {
+  identifier: 'i-lucide-key-round',
+  classification: 'i-lucide-tags',
+  barcode: 'i-lucide-scan-barcode',
+  template: 'i-lucide-layout-template',
+  quantity: 'i-lucide-package',
+  concentration: 'i-lucide-flask-conical',
+  lotNumber: 'i-lucide-box',
+  position: 'i-lucide-grid-3x3',
+  temperature: 'i-lucide-thermometer',
+  arrivalDate: 'i-lucide-calendar-plus',
+  openingDate: 'i-lucide-calendar-check',
+  expiryDate: 'i-lucide-calendar-x',
+  description: 'i-lucide-align-left',
+  notes: 'i-lucide-sticky-note'
+} as const
+
 // Select options for item form factors, derived from the label map.
 export const ITEM_TYPE_OPTIONS: SelectOption<ItemType>[] = (
   Object.keys(ITEM_TYPE_LABELS) as ItemType[]

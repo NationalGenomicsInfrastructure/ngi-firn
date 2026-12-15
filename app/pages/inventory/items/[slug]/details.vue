@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useQuery as useQueryColada } from '@pinia/colada'
 import { itemBySlugQuery, itemProjectRefsQuery } from '~/utils/queries/inventory/items'
-import { ITEM_TYPE_LABELS, ITEM_TYPE_ICONS } from '~/utils/inventory/item'
+import { ITEM_FIELD_ICONS, ITEM_TYPE_LABELS, ITEM_TYPE_ICONS } from '~/utils/inventory/item'
 import { getClassificationBadge, getContainerStatusMeta, getUnplacedNotice } from '~/utils/inventory/container'
-import { formatDate } from '~/utils/dates/formatting'
+import { daysUntil, formatDate } from '~/utils/dates/formatting'
 import { formatTemperature } from '~/utils/inventory/temperature'
 import { removeItemProjectRef as useRemoveItemProjectRef } from '~/utils/mutations/inventory/items'
 
@@ -51,6 +51,78 @@ const parentIcon = computed(() => item.value?.parentRef?.kind === 'equipment'
 function typedValue(value: number | null, unit: string | null): string {
   return value == null ? '—' : `${value}${unit ? ` ${unit}` : ''}`
 }
+
+const EXPIRY_WARNING_DAYS = 30
+
+const subtitle = computed(() => item.value
+  ? [ITEM_TYPE_LABELS[item.value.category], item.value.label].filter(Boolean).join(' · ')
+  : '')
+
+/* The expiry date with its warning: colour never stands alone, `note` says the same in words. */
+const expiry = computed(() => {
+  const value = item.value?.expiryDate
+  if (!value) return null
+  const days = daysUntil(value)
+  const state = days == null || days > EXPIRY_WARNING_DAYS ? null : days < 0 ? 'expired' : 'soon'
+  const remaining = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
+  return {
+    date: formatDate(value),
+    note: state === 'expired' ? 'Expired' : state === 'soon' ? `Expires ${remaining}` : null,
+    class: state === 'expired' ? 'text-red-700 dark:text-red-300' : 'text-amber-800 dark:text-amber-300'
+  }
+})
+
+interface DetailField {
+  icon: string
+  label: string
+  value?: string | null
+  /* Renders the value as a link. */
+  to?: string | null
+  /* Renders the value with the expiry warning. */
+  expiry?: boolean
+}
+
+const sections = computed((): { title: string, prominent?: boolean, fields: DetailField[] }[] => {
+  const current = item.value
+  if (!current) return []
+  return [
+    {
+      title: 'Location',
+      prominent: true,
+      fields: [
+        { icon: parentIcon.value, label: 'Stored in', value: current.parentRef ? `${current.parentRef.name} (${current.parentRef.slug})` : null, to: parentRoute.value },
+        { icon: ITEM_FIELD_ICONS.position, label: 'Position', value: current.position?.label },
+        { icon: ITEM_FIELD_ICONS.temperature, label: 'Temperature', value: formatTemperature(current.temperatureCategory, current.temperatureCelsius) }
+      ]
+    },
+    {
+      title: 'Identity',
+      fields: [
+        { icon: ITEM_FIELD_ICONS.identifier, label: 'Identifier', value: current.slug },
+        { icon: ITEM_TYPE_ICONS[current.category], label: 'Type', value: ITEM_TYPE_LABELS[current.category] },
+        { icon: ITEM_FIELD_ICONS.classification, label: 'Classification', value: current.classification ?? 'Uncategorized' },
+        { icon: ITEM_FIELD_ICONS.barcode, label: 'Barcode', value: current.barcode },
+        { icon: ITEM_FIELD_ICONS.template, label: 'Template', value: current.templateId }
+      ]
+    },
+    {
+      title: 'Content',
+      fields: [
+        { icon: ITEM_FIELD_ICONS.quantity, label: 'Quantity', value: typedValue(current.quantity, current.unit) },
+        { icon: ITEM_FIELD_ICONS.concentration, label: 'Concentration', value: typedValue(current.concentration, current.concentrationUnit) },
+        { icon: ITEM_FIELD_ICONS.lotNumber, label: 'Lot number', value: current.lotNumber }
+      ]
+    },
+    {
+      title: 'Dates',
+      fields: [
+        { icon: ITEM_FIELD_ICONS.arrivalDate, label: 'Arrival date', value: current.arrivalDate ? formatDate(current.arrivalDate) : null },
+        { icon: ITEM_FIELD_ICONS.openingDate, label: 'Opening date', value: current.openingDate ? formatDate(current.openingDate) : null },
+        { icon: ITEM_FIELD_ICONS.expiryDate, label: 'Expiry date', value: expiry.value?.date, expiry: true }
+      ]
+    }
+  ]
+})
 </script>
 
 <template>
@@ -92,17 +164,24 @@ function typedValue(value: number | null, unit: string | null): string {
       <InventoryItemToolbar :item="item" />
       <InventoryItemTabs />
 
-      <NCard
-        card="outline-gray"
-        :_card-content="{ class: 'space-y-4 py-4' }"
+      <CardPanel
+        :title="item.name"
+        :subtitle="subtitle"
       >
-        <header class="flex flex-wrap items-center justify-between gap-3">
-          <CardHeading
-            :title="item.name"
-            icon="i-lucide-test-tube"
-            :description="item.label ? `Inventory item · ${item.label}` : 'Inventory item'"
-          />
-          <div class="flex items-center gap-2">
+        <template #icon>
+          <span
+            class="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200"
+            aria-hidden="true"
+          >
+            <NIcon
+              :name="ITEM_TYPE_ICONS[item.category]"
+              class="text-2xl"
+            />
+          </span>
+        </template>
+
+        <template #aside>
+          <div class="flex flex-wrap items-center gap-2">
             <NBadge
               :label="item.classification ?? 'Uncategorized'"
               :badge="item.classification ? getClassificationBadge(item.classification) : 'soft-gray'"
@@ -114,182 +193,125 @@ function typedValue(value: number | null, unit: string | null): string {
               :badge="statusMeta.badge"
             />
           </div>
-        </header>
-
-        <template v-if="item.activeFlags?.length">
-          <NSeparator />
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">Active flags</span>
-            <BadgesInventoryFlag
-              v-for="flag in item.activeFlags"
-              :key="flag.kind"
-              :flag="flag.kind"
-              :comment="flag.comment"
-            />
-          </div>
         </template>
 
-        <NSeparator />
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-sm">
-          <IndicatorIconText
-            icon="i-lucide-key-round"
-            label="Identifier"
-            :value="item.slug"
-          />
-          <IndicatorIconText
-            :icon="ITEM_TYPE_ICONS[item.category]"
-            label="Type"
-            :value="ITEM_TYPE_LABELS[item.category]"
-          />
-          <IndicatorIconText
-            icon="i-lucide-tags"
-            label="Classification"
-            :value="item.classification ?? 'Uncategorized'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-package"
-            label="Quantity"
-            :value="typedValue(item.quantity, item.unit)"
-          />
-          <IndicatorIconText
-            icon="i-lucide-flask-conical"
-            label="Concentration"
-            :value="typedValue(item.concentration, item.concentrationUnit)"
-          />
-          <IndicatorIconText
-            icon="i-lucide-thermometer"
-            label="Temperature"
-            :value="formatTemperature(item.temperatureCategory, item.temperatureCelsius)"
-          />
-          <IndicatorIconText
-            icon="i-lucide-grid-3x3"
-            label="Position"
-            :value="item.position?.label ?? '—'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-scan-barcode"
-            label="Barcode"
-            :value="item.barcode ?? '—'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-box"
-            label="Lot number"
-            :value="item.lotNumber ?? '—'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-layout-template"
-            label="Template"
-            :value="item.templateId ?? '—'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-calendar-plus"
-            label="Arrival date"
-            :value="item.arrivalDate ? formatDate(item.arrivalDate) : '—'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-calendar-check"
-            label="Opening date"
-            :value="item.openingDate ? formatDate(item.openingDate) : '—'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-calendar-x"
-            label="Expiry date"
-            :value="item.expiryDate ? formatDate(item.expiryDate) : '—'"
-          />
-          <IndicatorIconText
-            icon="i-lucide-align-left"
-            label="Description"
-            :value="item.description ?? '—'"
-            class="sm:col-span-2"
-          />
-          <IndicatorIconText
-            icon="i-lucide-sticky-note"
-            label="Notes"
-            :value="item.notes ?? '—'"
-            class="sm:col-span-2"
-          />
-        </div>
-      </NCard>
-
-      <NCard
-        v-if="item.parentRef"
-        card="outline-gray"
-      >
-        <template #header>
-          <CardHeading
-            title="Item location"
-            icon="i-lucide-map-pin"
-            description="The parent that directly holds this item."
-          />
-        </template>
-        <IndicatorIconLarge
-          :icon="parentIcon"
-          label="Stored in"
-          :value="`${item.parentRef.name} (${item.parentRef.slug})`"
-        />
-        <NSeparator />
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <NButton
-            label="Open parent"
-            btn="soft-primary hover:outline-primary"
-            :leading="parentIcon"
-            :to="parentRoute ?? undefined"
-          />
-        </div>
-      </NCard>
-
-      <NCard
-        v-else-if="unplacedNotice"
-        card="outline-gray"
-      >
-        <template #header>
-          <CardHeading
-            title="Item location"
-            icon="i-lucide-map-pin"
-            description="This item is not currently stored in a parent."
-          />
-        </template>
-        <NAlert
-          :alert="unplacedNotice.alert"
-          :title="unplacedNotice.title"
-          :icon="unplacedNotice.icon"
+        <div
+          v-if="item.activeFlags?.length"
+          class="flex flex-wrap items-center gap-2"
         >
-          <p class="text-sm">
-            {{ unplacedNotice.text }}
-          </p>
-        </NAlert>
-      </NCard>
-
-      <NCard
-        card="outline-gray"
-      >
-        <template #header>
-          <CardHeading
-            title="Project information"
-            icon="i-lucide-folder"
-            description="Projects associated with this item."
+          <span :class="UI_LABEL_STYLE">Active flags</span>
+          <BadgesInventoryFlag
+            v-for="flag in item.activeFlags"
+            :key="flag.kind"
+            :flag="flag.kind"
+            :comment="flag.comment"
           />
-        </template>
-        <div class="space-y-3">
+        </div>
+
+        <div class="flex flex-col gap-8">
+          <TableFactGroup
+            v-for="section in sections"
+            :key="section.title"
+            :title="section.title"
+          >
+            <div
+              class="mt-4 grid gap-x-8 gap-y-5"
+              :class="section.prominent ? 'grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-x-4' : 'grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]'"
+            >
+              <CardField
+                v-for="field in section.fields"
+                :key="field.label"
+                :label="field.label"
+                :icon="field.icon"
+                :value="field.value"
+                :prominent="section.prominent"
+              >
+                <NuxtLink
+                  v-if="field.to && field.value"
+                  :to="field.to"
+                  class="text-primary-700 hover:underline dark:text-primary-300"
+                >
+                  {{ field.value }}
+                </NuxtLink>
+                <template v-else-if="field.expiry && expiry">
+                  {{ expiry.date }}
+                  <span
+                    v-if="expiry.note"
+                    class="ml-2 inline-flex items-center gap-1 text-sm font-semibold"
+                    :class="expiry.class"
+                  >
+                    <NIcon
+                      name="i-lucide-triangle-alert"
+                      aria-hidden="true"
+                    />
+                    {{ expiry.note }}
+                  </span>
+                </template>
+              </CardField>
+            </div>
+            <NAlert
+              v-if="section.title === 'Location' && unplacedNotice"
+              :alert="unplacedNotice.alert"
+              :title="unplacedNotice.title"
+              :icon="unplacedNotice.icon"
+              class="mt-5"
+            >
+              <p class="text-sm">
+                {{ unplacedNotice.text }}
+              </p>
+            </NAlert>
+          </TableFactGroup>
+
+          <TableFactGroup
+            v-if="item.description"
+            title="Description"
+          >
+            <p class="mt-3 max-w-prose whitespace-pre-line text-lg leading-relaxed">
+              {{ item.description }}
+            </p>
+          </TableFactGroup>
+
+          <TableFactGroup
+            v-if="item.notes"
+            title="Notes"
+          >
+            <p class="mt-3 max-w-prose whitespace-pre-line text-base leading-relaxed">
+              {{ item.notes }}
+            </p>
+          </TableFactGroup>
+        </div>
+      </CardPanel>
+
+      <section>
+        <PageSectionHeading
+          title="Projects"
+          :meta="item.projectRefs?.length ? `${item.projectRefs.length} linked` : undefined"
+          class="mb-3"
+        />
+        <CardPanel edge="gray">
           <p
             v-if="!item.projectRefs?.length"
-            class="text-sm text-muted"
+            class="text-muted"
           >
             Not linked to any project.
           </p>
-          <ProjectRefCard
-            v-for="project in projects"
-            :key="project.projectId"
-            :project="project"
-            :unlinking="isUnlinking"
-            @unlink="removeItemProjectRef({ itemSlug: item.slug, projectId: project.projectId })"
-          />
-        </div>
-        <NSeparator />
-        <div class="flex justify-end">
-          <DialogLinkProject :entities="linkable" />
-        </div>
-      </NCard>
+          <div
+            v-else
+            class="space-y-3"
+          >
+            <ProjectRefCard
+              v-for="project in projects"
+              :key="project.projectId"
+              :project="project"
+              :unlinking="isUnlinking"
+              @unlink="removeItemProjectRef({ itemSlug: item.slug, projectId: project.projectId })"
+            />
+          </div>
+          <template #footer>
+            <DialogLinkProject :entities="linkable" />
+          </template>
+        </CardPanel>
+      </section>
 
       <div class="flex justify-end">
         <NButton
