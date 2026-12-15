@@ -5,9 +5,11 @@ import type { DisplayInventoryItem } from '~~/types/inventory'
 import { moveItem as useMoveItemsMutation } from '~/utils/mutations/inventory/items'
 import type { MoveTargetOption } from '~/components/select/SelectMoveTarget.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: DisplayInventoryItem[]
-}>()
+  /* For a page that keeps the button visible while the move is not possible. */
+  disabled?: boolean
+}>(), { disabled: false })
 
 const emit = defineEmits<{ done: [] }>()
 
@@ -116,6 +118,7 @@ async function handleMove() {
         size="sm"
         btn="soft-primary hover:outline-primary"
         leading="i-lucide-combine"
+        :disabled="disabled"
       />
     </template>
 

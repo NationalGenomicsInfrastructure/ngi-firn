@@ -66,6 +66,7 @@ const detailRoute = computed(() => `/inventory/items/${encodeURIComponent(slug.v
       v-else
       class="mt-6 space-y-6"
     >
+      <InventoryItemToolbar :item="item" />
       <InventoryItemTabs />
 
       <TableActionLog

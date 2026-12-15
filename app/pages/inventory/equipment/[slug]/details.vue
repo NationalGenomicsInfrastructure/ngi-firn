@@ -40,9 +40,6 @@ const parentRoomRoute = computed(() =>
   equipment.value ? `/inventory/rooms/${encodeURIComponent(equipment.value.parentRoom.slug)}` : '/inventory/rooms'
 )
 
-const { user } = useUserSession()
-const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
-
 const equipmentTypeLabel = computed(() =>
   equipment.value ? EQUIPMENT_TYPE_LABELS[equipment.value.equipmentType] : '—'
 )
@@ -119,6 +116,7 @@ const infoFields = computed(() => {
       v-else
       class="mt-6 space-y-6"
     >
+      <InventoryEquipmentToolbar :equipment="equipment" />
       <InventoryEquipmentTabs />
 
       <NCard
@@ -156,29 +154,6 @@ const infoFields = computed(() => {
           :capacity="equipment.capacity"
           :item-capacity="equipment.itemCapacity"
         />
-
-        <NSeparator />
-
-        <footer class="flex flex-wrap items-center justify-end gap-2">
-          <DialogInventoryBarcode
-            entity-kind="equipment"
-            :slug="equipment.slug"
-            :name="equipment.name"
-            :barcode="equipment.barcode ?? null"
-          />
-          <DialogCloneInventoryEntity
-            :source="{ kind: 'equipment', entity: equipment }"
-          />
-          <DrawerInventoryEquipmentEdit
-            :equipment="equipment"
-            :room-slug="equipment.parentRoom.slug"
-          />
-          <DialogDeleteEquipment
-            v-if="isAdmin"
-            :equipment="equipment"
-            :room-slug="equipment.parentRoom.slug"
-          />
-        </footer>
       </NCard>
 
       <NCard

@@ -4,7 +4,6 @@ import { containerBySlugQuery, containerProjectRefsQuery } from '~/utils/queries
 import { CONTAINER_TYPE_LABELS } from '~/utils/inventory/equipment'
 import { formatTemperature } from '~/utils/inventory/temperature'
 import { getContainerStatusMeta, getClassificationBadge, getUnplacedNotice } from '~/utils/inventory/container'
-import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { removeProjectRef as useRemoveProjectRef } from '~/utils/mutations/inventory/containers'
 
 definePageMeta({
@@ -52,9 +51,6 @@ const linkable = computed(() => container.value
   ? [{ entityKind: 'container' as const, slug: container.value.slug, name: container.value.name, projectRefs: container.value.projectRefs }]
   : [])
 
-const { user } = useUserSession()
-const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
-
 const containerTypeLabel = computed(() =>
   container.value ? CONTAINER_TYPE_LABELS[container.value.containerType] : '—'
 )
@@ -76,9 +72,6 @@ const parentIcon = computed(() =>
   container.value?.parentRef?.kind === 'container' ? 'i-lucide-package' : 'i-lucide-refrigerator'
 )
 
-// Lost and expected containers can be stored; stored ones can be moved.
-const canStore = computed(() => container.value != null && placementActionFor(container.value.status) !== null)
-const canMove = computed(() => container.value != null && isPlacedStatus(container.value.status))
 // Unplaced: not held by any parent (e.g. expected, disposed, consigned or marked missing).
 const unplacedNotice = computed(() => container.value && !container.value.parentRef
   ? getUnplacedNotice(container.value.status, 'container')
@@ -141,6 +134,7 @@ const infoFields = computed(() => {
       v-else
       class="mt-6 space-y-6"
     >
+      <InventoryContainerToolbar :container="container" />
       <InventoryTabs />
 
       <NCard
@@ -196,31 +190,6 @@ const infoFields = computed(() => {
             :class="field.label === 'Description' ? 'sm:col-span-2' : undefined"
           />
         </div>
-
-        <NSeparator />
-
-        <footer class="flex flex-wrap items-center justify-end gap-2">
-          <DialogAlterContainers :containers="[container]" />
-          <DialogLocateContainers
-            v-if="canStore"
-            :containers="[container]"
-          />
-          <DialogInventoryBarcode
-            entity-kind="container"
-            :slug="container.slug"
-            :name="container.name"
-            :barcode="container.barcode ?? null"
-          />
-          <DialogCloneInventoryEntity
-            v-if="container.parentRef"
-            :source="{ kind: 'container', entity: container }"
-          />
-          <DrawerInventoryContainerEdit :container="container" />
-          <DialogDeleteContainer
-            v-if="isAdmin"
-            :containers="[container]"
-          />
-        </footer>
       </NCard>
 
       <NCard
@@ -243,10 +212,6 @@ const infoFields = computed(() => {
         <NSeparator />
 
         <div class="flex flex-wrap items-center justify-end gap-2">
-          <DialogMoveContainer
-            v-if="canMove"
-            :container="container"
-          />
           <NButton
             label="Open parent"
             btn="soft-primary hover:outline-primary"

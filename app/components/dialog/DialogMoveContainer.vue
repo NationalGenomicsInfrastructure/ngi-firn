@@ -4,9 +4,11 @@ import { relocationSteps } from '~/utils/tasks/planning'
 import type { DisplayContainer } from '~~/types/inventory'
 import { moveContainer as useMoveContainerMutation } from '~/utils/mutations/inventory/containers'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   container: DisplayContainer
-}>()
+  /* For a page that keeps the button visible while the move is not possible. */
+  disabled?: boolean
+}>(), { disabled: false })
 
 const { showError } = useFirnToast()
 const { isPlanning, plan, isAddingSteps } = usePlanningSession()
@@ -127,6 +129,7 @@ async function handleMove() {
         size="sm"
         btn="soft-primary hover:outline-primary"
         leading="i-lucide-combine"
+        :disabled="disabled"
       />
     </template>
 

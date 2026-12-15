@@ -3,7 +3,6 @@ import { useQuery as useQueryColada } from '@pinia/colada'
 import { itemBySlugQuery, itemProjectRefsQuery } from '~/utils/queries/inventory/items'
 import { ITEM_TYPE_LABELS, ITEM_TYPE_ICONS } from '~/utils/inventory/item'
 import { getClassificationBadge, getContainerStatusMeta, getUnplacedNotice } from '~/utils/inventory/container'
-import { isPlacedStatus, placementActionFor } from '~~/schemas/inventory/metadata'
 import { formatDate } from '~/utils/dates/formatting'
 import { formatTemperature } from '~/utils/inventory/temperature'
 import { removeItemProjectRef as useRemoveItemProjectRef } from '~/utils/mutations/inventory/items'
@@ -33,12 +32,7 @@ const linkable = computed(() => item.value
   ? [{ entityKind: 'item' as const, slug: item.value.slug, name: item.value.name, projectRefs: item.value.projectRefs }]
   : [])
 
-const { user } = useUserSession()
-const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
 const statusMeta = computed(() => item.value ? getContainerStatusMeta(item.value.status) : null)
-// Lost and expected items can be stored; stored ones can be moved.
-const canStore = computed(() => item.value != null && placementActionFor(item.value.status) !== null)
-const canMove = computed(() => item.value != null && isPlacedStatus(item.value.status))
 // Unplaced: not held by any parent (e.g. expected, disposed, consigned or marked missing).
 const unplacedNotice = computed(() => item.value && !item.value.parentRef
   ? getUnplacedNotice(item.value.status, 'item')
@@ -95,6 +89,7 @@ function typedValue(value: number | null, unit: string | null): string {
       v-else
       class="mt-6 space-y-6"
     >
+      <InventoryItemToolbar :item="item" />
       <InventoryItemTabs />
 
       <NCard
@@ -214,30 +209,6 @@ function typedValue(value: number | null, unit: string | null): string {
             class="sm:col-span-2"
           />
         </div>
-
-        <NSeparator />
-        <footer class="flex flex-wrap items-center justify-end gap-2">
-          <DialogAlterItems :items="[item]" />
-          <DialogLocateItems
-            v-if="canStore"
-            :items="[item]"
-          />
-          <DialogInventoryBarcode
-            entity-kind="item"
-            :slug="item.slug"
-            :name="item.name"
-            :barcode="item.barcode ?? null"
-          />
-          <DialogCloneInventoryEntity
-            v-if="item.parentRef"
-            :source="{ kind: 'item', entity: item }"
-          />
-          <DrawerInventoryItemEdit :item="item" />
-          <DialogDeleteItem
-            v-if="isAdmin"
-            :items="[item]"
-          />
-        </footer>
       </NCard>
 
       <NCard
@@ -258,10 +229,6 @@ function typedValue(value: number | null, unit: string | null): string {
         />
         <NSeparator />
         <div class="flex flex-wrap items-center justify-end gap-2">
-          <DialogMoveItems
-            v-if="canMove"
-            :items="[item]"
-          />
           <NButton
             label="Open parent"
             btn="soft-primary hover:outline-primary"

@@ -6,9 +6,11 @@ import { getActionTypeMeta } from '~/utils/inventory/actionLog'
 import type { DisplayContainer } from '~~/types/inventory'
 import { locateContainer as useLocateContainersMutation } from '~/utils/mutations/inventory/containers'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   containers: DisplayContainer[]
-}>()
+  /* The likely next step of the page: a solid button instead of a soft one. */
+  lead?: boolean
+}>(), { lead: false })
 
 const emit = defineEmits<{ done: [] }>()
 
@@ -149,7 +151,7 @@ async function handleLocate() {
       <NButton
         :label="`${isPlanning ? `Plan ${verb.toLowerCase()}` : verb}${count === 1 ? '' : ` (${count})`}`"
         size="sm"
-        btn="soft-success hover:outline-success"
+        :btn="lead ? 'solid-success' : 'soft-success hover:outline-success'"
         leading="i-lucide-map-pin"
       />
     </template>

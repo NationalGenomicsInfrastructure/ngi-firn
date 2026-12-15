@@ -76,6 +76,7 @@ const containerTypeLabel = computed(() =>
       v-else
       class="mt-6 space-y-6"
     >
+      <InventoryContainerToolbar :container="container" />
       <InventoryTabs />
 
       <TableActionLog
