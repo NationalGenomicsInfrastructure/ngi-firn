@@ -42,6 +42,7 @@ This name was chosen for the application as it aptly reflects the cold storage c
 - [Data handling](docs/data.md)
 - [API Documentation](docs/api.md)
 - [tRPC Setup](docs/trpc.md)
+- [Migrating the Plate Juggler inventory](docs/data-migration.md)
 
 #### Users
 

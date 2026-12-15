@@ -54,6 +54,7 @@
     "test:bombadil:typecheck": "tsc --noEmit -p tsconfig.bombadil.json",
     "test:labels": "tsx scripts/test-label-sheet.ts",
     "db:views": "tsx scripts/ensure-views.ts",
+    "db:migrate-plates": "tsx scripts/sql-import/migrate.ts",
     "db:views:projects": "tsx scripts/pull-project-views.ts"
   },
   "dependencies": {

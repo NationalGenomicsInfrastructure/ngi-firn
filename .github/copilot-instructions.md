@@ -350,6 +350,13 @@ Task steps, activations and inventory holds interact; see `docs/tasks-and-reserv
 
 On update, `temperatureCategory: undefined` means "untouched" and `null` means "unset". Edit forms must send `null` to clear it (a bare `undefined` is dropped by JSON and the clear is silently lost). Use `app/components/form/FormFieldTemperature.vue` rather than a hand-rolled select. Details: `docs/inventory.md`, section 12.
 
+### Data migration pitfalls (Plate Juggler import)
+
+- `scripts/sql-import/migrate.ts` is the only code that writes imported data. Placed plates go through `ItemService.createItem`; disposed and consigned plates are patched directly. Do not add a second import path that bypasses the capacity counters.
+- Every imported item carries `metadata.import.source = 'plate_juggler'`. `--force` relies on it to find unparented plates, so never strip or rename it.
+- Services silently drop unknown project ids; the script's preflight is what makes a missing project fatal. Tests must stub the project lookup (`findProjects`) and never write to the projects database.
+- Details: `docs/data-migration.md`.
+
 ### Project search pitfalls (Meilisearch)
 
 - There are **two** project indexes: `…__linked_projects` is link-scoped (only projects with inventory links; used by `/inventory/search`), `…__project_catalog` holds all projects (used by `/projects`). Do not widen the first one.
