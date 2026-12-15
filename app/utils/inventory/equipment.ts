@@ -167,3 +167,19 @@ export function displayItemCapacityToFormCapacity(
 ): EquipmentItemCapacity[] {
   return capacity ?? []
 }
+
+/*
+ * Icon per field of a piece of equipment on its detail page. Shared fields use the icons of
+ * `ITEM_FIELD_ICONS` (not imported: item.ts imports this file). Dynamic: new icons need the `safelist`.
+ */
+export const EQUIPMENT_FIELD_ICONS = {
+  identifier: 'i-lucide-key-round',
+  type: 'i-lucide-thermometer-snowflake',
+  barcode: 'i-lucide-scan-barcode',
+  temperature: 'i-lucide-thermometer',
+  room: 'i-lucide-building-2',
+  capacity: 'i-lucide-package-open',
+  manufacturer: 'i-lucide-cog',
+  model: 'i-lucide-circuit-board',
+  serialNumber: 'i-lucide-hash'
+} as const

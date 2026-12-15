@@ -3,7 +3,8 @@ import { useQuery as useQueryColada } from '@pinia/colada'
 import {
   equipmentBySlugQuery
 } from '~/utils/queries/inventory/equipment'
-import { EQUIPMENT_TYPE_LABELS, getEquipmentCapacityLabel } from '~/utils/inventory/equipment'
+import { EQUIPMENT_FIELD_ICONS, EQUIPMENT_TYPE_LABELS, getEquipmentCapacityLabel } from '~/utils/inventory/equipment'
+import type { DetailSection } from '~/utils/inventory/detailFields'
 import { formatTemperature } from '~/utils/inventory/temperature'
 
 definePageMeta({
@@ -44,29 +45,37 @@ const equipmentTypeLabel = computed(() =>
   equipment.value ? EQUIPMENT_TYPE_LABELS[equipment.value.equipmentType] : '—'
 )
 
-const infoFields = computed(() => {
-  if (!equipment.value) {
-    return []
-  }
+const subtitle = computed(() => ['Storage equipment', equipment.value?.label].filter(Boolean).join(' · '))
 
+const sections = computed((): DetailSection[] => {
+  const current = equipment.value
+  if (!current) return []
   return [
-    { icon: 'i-lucide-key-round', label: 'Identifier', value: equipment.value.slug },
-    { icon: 'i-lucide-scan-barcode', label: 'Barcode', value: equipment.value.barcode ?? '—' },
-    { icon: 'i-lucide-thermometer-snowflake', label: 'Type', value: equipmentTypeLabel.value },
     {
-      icon: 'i-lucide-thermometer',
-      label: 'Temperature',
-      value: formatTemperature(equipment.value.temperatureCategory, equipment.value.temperatureCelsius)
+      title: 'Location',
+      prominent: true,
+      fields: [
+        { icon: EQUIPMENT_FIELD_ICONS.room, label: 'Assigned to room', value: `${current.parentRoom.name} (${current.parentRoom.slug})`, to: parentRoomRoute.value },
+        { icon: EQUIPMENT_FIELD_ICONS.temperature, label: 'Temperature', value: formatTemperature(current.temperatureCategory, current.temperatureCelsius) }
+      ]
     },
     {
-      icon: 'i-lucide-package-open',
-      label: 'Capacity',
-      value: getEquipmentCapacityLabel(equipment.value)
+      title: 'Identity',
+      fields: [
+        { icon: EQUIPMENT_FIELD_ICONS.identifier, label: 'Identifier', value: current.slug },
+        { icon: EQUIPMENT_FIELD_ICONS.type, label: 'Type', value: equipmentTypeLabel.value },
+        { icon: EQUIPMENT_FIELD_ICONS.barcode, label: 'Barcode', value: current.barcode },
+        { icon: EQUIPMENT_FIELD_ICONS.capacity, label: 'Capacity', value: getEquipmentCapacityLabel(current) }
+      ]
     },
-    { icon: 'i-lucide-cog', label: 'Manufacturer', value: equipment.value.manufacturer ?? '—' },
-    { icon: 'i-lucide-circuit-board', label: 'Model', value: equipment.value.model ?? '—' },
-    { icon: 'i-lucide-hash', label: 'Serial number', value: equipment.value.serialNumber ?? '—' },
-    { icon: 'i-lucide-align-left', label: 'Description', value: equipment.value.description ?? '—' }
+    {
+      title: 'Hardware',
+      fields: [
+        { icon: EQUIPMENT_FIELD_ICONS.manufacturer, label: 'Manufacturer', value: current.manufacturer },
+        { icon: EQUIPMENT_FIELD_ICONS.model, label: 'Model', value: current.model },
+        { icon: EQUIPMENT_FIELD_ICONS.serialNumber, label: 'Serial number', value: current.serialNumber }
+      ]
+    }
   ]
 })
 </script>
@@ -119,71 +128,28 @@ const infoFields = computed(() => {
       <InventoryEquipmentToolbar :equipment="equipment" />
       <InventoryEquipmentTabs />
 
-      <NCard
-        card="outline-gray"
-        :_card-content="{ class: 'space-y-4 py-4' }"
+      <InventoryDetailPanel
+        :title="equipment.name"
+        :subtitle="subtitle"
+        icon="i-lucide-shelving-unit"
+        :sections="sections"
+        :description="equipment.description"
       >
-        <header class="flex flex-wrap items-center justify-between gap-3">
-          <CardHeading
-            :title="equipment.name"
-            icon="i-lucide-shelving-unit"
-            :description="equipment.label ? `Storage equipment · ${equipment.label}` : 'Storage equipment'"
-          />
+        <template #badges>
           <NBadge
             :label="equipment.isActive ? 'Active' : 'Inactive'"
             :badge="equipment.isActive ? 'solid-success' : 'solid-gray'"
           />
-        </header>
-
-        <NSeparator />
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-sm">
-          <IndicatorIconText
-            v-for="field in infoFields"
-            :key="field.label"
-            :icon="field.icon"
-            :label="field.label"
-            :value="field.value"
-            :class="field.label === 'Description' ? 'sm:col-span-2' : undefined"
-          />
-        </div>
-
-        <NSeparator />
-
-        <InventoryEquipmentCapacityIndicator
-          :capacity="equipment.capacity"
-          :item-capacity="equipment.itemCapacity"
-        />
-      </NCard>
-
-      <NCard
-        card="outline-gray"
-      >
-        <template #header>
-          <CardHeading
-            title="Equipment location"
-            icon="i-lucide-map-pin"
-            description="Current parent room for this equipment."
-          />
         </template>
-        <IndicatorIconLarge
-          icon="i-lucide-building-2"
-          label="Assigned to room"
-          :value="`${equipment.parentRoom.name} (${equipment.parentRoom.slug})`"
-        />
 
-        <NSeparator />
-
-        <div class="flex flex-wrap items-center justify-end gap-4">
-          <DialogMoveEquipment :equipment="equipment" />
-          <NButton
-            label="Open room"
-            btn="soft-primary hover:outline-primary"
-            leading="i-lucide-building-2"
-            :to="parentRoomRoute"
+        <TableFactGroup title="Capacity">
+          <InventoryEquipmentCapacityIndicator
+            class="mt-4"
+            :capacity="equipment.capacity"
+            :item-capacity="equipment.itemCapacity"
           />
-        </div>
-      </NCard>
+        </TableFactGroup>
+      </InventoryDetailPanel>
 
       <div class="flex justify-end mt-4">
         <NButton
