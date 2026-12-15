@@ -8,7 +8,7 @@ const data = {
       isActive: true,
       items: [
         {
-          title: 'Global search',
+          title: 'Inventory search',
           url: '/inventory/search'
         }
       ]

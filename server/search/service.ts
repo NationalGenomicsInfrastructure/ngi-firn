@@ -153,7 +153,7 @@ export const SearchService = {
     const groups: SearchProjectGroup[] = []
     let projectTotal = 0
 
-    if (state.projectsReady) {
+    if (state.projectsReady && input.scope !== 'inventory') {
       const projectFilter: string[] = []
       if (input.projectId) {
         projectFilter.push(`projectId = ${quote(input.projectId)}`)
@@ -186,15 +186,19 @@ export const SearchService = {
     }
 
     /* --- Direct inventory matches section --- */
-    const directRes = readTotals(await inventoryIdx.search(input.query, {
-      filter: buildInventoryFilter(commonFilters),
-      offset: input.inventoryOffset,
-      limit: input.inventoryLimit
-    }))
-    const directPage = toInventoryPage(directRes, input.inventoryOffset, input.inventoryLimit)
+    const directRes = input.scope === 'projects'
+      ? undefined
+      : readTotals(await inventoryIdx.search(input.query, {
+          filter: buildInventoryFilter(commonFilters),
+          offset: input.inventoryOffset,
+          limit: input.inventoryLimit
+        }))
+    const directPage = directRes
+      ? toInventoryPage(directRes, input.inventoryOffset, input.inventoryLimit)
+      : emptyPage(input.inventoryOffset, input.inventoryLimit)
 
     /* --- Resolve project names for the direct hits so the client can group the page --- */
-    const projectLookup = state.projectsReady
+    const projectLookup = state.projectsReady && directRes
       ? await this.resolveProjectLookup(projectIdx, directRes.hits)
       : {}
 

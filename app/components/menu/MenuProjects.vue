@@ -10,6 +10,10 @@ const data = {
         {
           title: 'Find projects',
           url: '/projects'
+        },
+        {
+          title: 'Inventory by project',
+          url: '/projects/inventory-search'
         }
       ]
     }

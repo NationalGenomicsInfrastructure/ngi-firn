@@ -17,6 +17,8 @@ export const searchEntityKindSchema = z.enum(['room', 'equipment', 'container', 
 const MAX_QUERY_LENGTH = 200
 
 export const inventorySearchInputSchema = z.object({
+  /* Which result sections to compute: the inventory page wants only direct matches, the projects page only project groups. */
+  scope: z.enum(['all', 'inventory', 'projects']).default('all'),
   /* Free-text query. Trimmed; an empty query is rejected by the caller (guidance is shown). */
   query: z.string().trim().min(1).max(MAX_QUERY_LENGTH),
   /* Restrict to these entity kinds. Empty array means "all kinds". */

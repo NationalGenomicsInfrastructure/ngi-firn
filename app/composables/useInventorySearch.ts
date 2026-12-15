@@ -11,7 +11,8 @@ const INVENTORY_PAGE_SIZE = 20
 const DEBOUNCE_MS = 350
 
 /*
- * Reactive state, debouncing and the Pinia Colada query behind the global inventory search page.
+ * Reactive state, debouncing and the Pinia Colada query behind the inventory search and the
+ * project-centred inventory search. `scope` tells the server which result section to compute.
  *
  * The raw query text is debounced before it reaches the server; filter toggles apply immediately.
  * Changing the query or any filter resets both sections' pagination to the first page, while the
@@ -19,7 +20,7 @@ const DEBOUNCE_MS = 350
  * only runs once there is at least one non-whitespace character, so an empty box shows guidance
  * rather than firing a request.
  */
-export function useInventorySearch() {
+export function useInventorySearch(scope: InventorySearchInput['scope'] = 'all') {
   const queryInput = ref('')
   const debouncedQuery = ref('')
 
@@ -45,6 +46,7 @@ export function useInventorySearch() {
   watch([kinds, statuses, roomSlug, projectId], () => resetPagination(), { deep: true })
 
   const appliedInput = computed<InventorySearchInput>(() => ({
+    scope,
     query: debouncedQuery.value,
     kinds: kinds.value,
     statuses: statuses.value,
