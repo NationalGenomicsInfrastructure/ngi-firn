@@ -17,6 +17,8 @@ export interface ChecklistOptions {
   notesLines: number
   /* Raw SVG markup of the logo for the page header; none is drawn when absent. */
   logoSvg?: string
+  /* Barcode images (data URLs) by stepId, for steps that can be recorded by scanning. */
+  codeImages?: Record<string, string>
   /* Injected for tests. */
   printedAt?: Date
 }
@@ -26,6 +28,9 @@ export const DEFAULT_CHECKLIST_OPTIONS: ChecklistOptions = { initialsAndDate: tr
 const BOX_SIZE = 12
 const ROW_PADDING = 4
 const LOGO_WIDTH = 64
+/* A code of 11 characters needs about 130 pt for a module of ~0.27 mm, which hand scanners read reliably. */
+const CODE_WIDTH = 150
+const CODE_HEIGHT = 30
 
 /* The steps that belong on the sheet, in checklist order. */
 export function openSteps(steps: DisplayTaskStep[]): DisplayTaskStep[] {
@@ -33,6 +38,7 @@ export function openSteps(steps: DisplayTaskStep[]): DisplayTaskStep[] {
 }
 
 interface ChecklistRow {
+  stepId: string
   /* Number in the task's own checklist, as shown everywhere else. */
   number: number
   title: string
@@ -61,6 +67,7 @@ export function checklistRows(steps: DisplayTaskStep[]): ChecklistRow[] {
     const after = step.dependsOn.flatMap(id => numbers.get(id) ?? [])
     if (after.length) details.push(`After ${after.map(n => `#${n}`).join(', ')}`)
     return {
+      stepId: step.stepId,
       number: numbers.get(step.stepId)!,
       title: stepSummary(step),
       details,
@@ -87,6 +94,11 @@ export function buildChecklistDoc(
   const head = (text: string): TableCell => ({ text, bold: true, fontSize: 8, color: '#555555' })
   const header: TableCell[] = [head(''), head('#'), head('Step')]
   const widths: (number | string)[] = [BOX_SIZE + 6, 22, '*']
+  const withCodes = Object.keys(options.codeImages ?? {}).length > 0
+  if (withCodes) {
+    header.push(head('Scan to confirm step'))
+    widths.push(CODE_WIDTH)
+  }
   if (options.initialsAndDate) {
     header.push(head('Initials'), head('Date'))
     widths.push(48, 56)
@@ -104,6 +116,10 @@ export function buildChecklistDoc(
         margin: [row.indent ? 14 : 0, 0, 0, 0]
       }
     ]
+    if (withCodes) {
+      const image = options.codeImages?.[row.stepId]
+      cells.push(image ? { image, fit: [CODE_WIDTH - 8, CODE_HEIGHT], alignment: 'center' } : { text: '' })
+    }
     if (options.initialsAndDate) cells.push({ text: '' }, { text: '' })
     return cells
   })]

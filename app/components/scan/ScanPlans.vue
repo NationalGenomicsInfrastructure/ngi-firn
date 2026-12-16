@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { formatDate } from '~/utils/dates/formatting'
 import { TASK_IMPORTANCE_OPTIONS, taskOptionLabel } from '~/utils/tasks/options'
+import { isStepCode, normalizeBarcode } from '~~/schemas/inventory/barcode'
+import { findStepByCode } from '~~/schemas/tasks/stepCode'
+import { stepNumbers, stepSummary } from '~/utils/tasks/steps'
 import { groupActivationsByTask, heldStepCount, planNeedsReconciliation, type Plan } from '~/utils/tasks/plans'
 
 /*
@@ -30,6 +33,33 @@ watch(asyncStatus, (status, previous) => {
 const plans = computed(() => groupActivationsByTask(state.value.data ?? []))
 
 const current = computed(() => plans.value.find(plan => plan.taskSlug === opened.value?.taskSlug))
+
+const { showWarning, showInfo } = useFirnToast()
+
+/*
+ * A step code from the printed checklist ticks that step as done. Only the tick is set: the Record
+ * button and its summary still decide, and steps that are not scanned stay unmarked.
+ */
+function onStepScanned(raw: string) {
+  const code = normalizeBarcode(raw)
+  const found = isStepCode(code) ? findStepByCode(state.value.data ?? [], code) : null
+  if (!found) {
+    showWarning('This is not a step code of your open work. Was the step already recorded?', 'Code not recognised')
+    return
+  }
+  const { activation, stepId } = found
+  const step = activation.steps.find(candidate => candidate.stepId === stepId)!
+  if (activation.taskSlug !== opened.value?.taskSlug) {
+    showWarning(`That step belongs to another task: ${stepSummary(step)}.`, 'Wrong task')
+    return
+  }
+  if (step.state !== 'held' || !activation.actions.record) {
+    showWarning(`#${stepNumbers(activation.steps).get(stepId)} cannot be recorded now.`, 'Step not open')
+    return
+  }
+  drafts.setMarks(activation, { ...drafts.draftOf(activation).marks, [stepId]: 'completed' })
+  showInfo(`#${stepNumbers(activation.steps).get(stepId)} ${stepSummary(step)}`, 'Marked done')
+}
 
 function open(plan: Plan) {
   opened.value = { taskSlug: plan.taskSlug, title: plan.task.title, finished: false }
@@ -83,6 +113,13 @@ function markFinished(taskSlug: string) {
       </div>
 
       <template v-if="current">
+        <BarcodeInventoryScanner
+          v-if="current.activations.some(activation => activation.actions.record)"
+          large
+          clear-on-scan
+          placeholder="Scan a step code from your checklist"
+          @scanned="onStepScanned"
+        />
         <ScanActivation
           v-for="activation in current.activations"
           :key="activation.activationId"

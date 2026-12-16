@@ -55,6 +55,9 @@ export const BARCODE_ENTITY_PREFIXES: Record<BarcodeEntityKind, string> = {
 /* Prefix reserved for standalone action cards. */
 export const BARCODE_ACTION_PREFIX = 'fa'
 
+/* Prefix of the step codes printed on task checklists (see schemas/tasks/stepCode.ts). */
+export const STEP_CODE_PREFIX = 'fs'
+
 /*
  * Prefix used by the user login tokens issued in server/security/tokens.server.ts.
  * Not a barcode this module can resolve, but recognised so that scanning a login
@@ -181,6 +184,13 @@ export const BARCODE_FOR_ACTION = Object.fromEntries(
   })
 ) as Record<InventoryActionType, string>
 
+/* Whether a normalised code has the shape of a step code, check character included. */
+export function isStepCode(code: string): boolean {
+  return code.startsWith(STEP_CODE_PREFIX)
+    && code.length === STEP_CODE_PREFIX.length + BARCODE_PAYLOAD_LENGTH + 1
+    && hasValidCheckCharacter(code)
+}
+
 /* Normalise scanned input: trim surrounding whitespace and lowercase. */
 export function normalizeBarcode(raw: string): string {
   return raw.trim().toLowerCase()
@@ -217,6 +227,12 @@ export function parseBarcode(raw: string): ParsedBarcode {
 
   if (prefix === TOKEN_PREFIX) {
     return { kind: 'invalid', value, reason: 'This is a Firn login token, not an inventory barcode.' }
+  }
+
+  // Not an inventory barcode either: it ticks a step of task work on the Plans tab (schemas/tasks/stepCode.ts).
+  // The shape is checked in full, so an external label that merely starts with "fs" stays foreign.
+  if (prefix === STEP_CODE_PREFIX && isStepCode(value)) {
+    return { kind: 'invalid', value, reason: 'This is a task step code. Scan it on the Plans tab of the scanner page.' }
   }
 
   if (prefix === BARCODE_ACTION_PREFIX) {
