@@ -20,11 +20,16 @@ function onDialogOpenChange(open: boolean) {
   >
     <NDialog
       :open="isDialogOpen"
-      title="Edit room"
-      description="Update room information and status"
       scrollable
       @update:open="onDialogOpenChange"
     >
+      <template #header>
+        <DialogHeading
+          title="Edit room"
+          description="Update room information and status"
+          icon="i-lucide-pencil"
+        />
+      </template>
       <template #trigger>
         <NButton
           label="Edit room"

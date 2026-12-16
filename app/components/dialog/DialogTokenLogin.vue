@@ -142,7 +142,6 @@ const onSubmit = handleSubmit(async (values) => {
 
 <template>
   <NDialog
-    title="Scan your token's barcode or QR code"
     :open="isDialogOpen"
     :_dialog-footer="{
       class: 'sm:justify-start'
@@ -150,6 +149,12 @@ const onSubmit = handleSubmit(async (values) => {
     scrollable
     @update:open="onDialogOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Scan your token's barcode or QR code"
+        icon="i-lucide-qr-code"
+      />
+    </template>
     <template #trigger>
       <NButton
         btn="soft-primary hover:outline-primary"

@@ -68,11 +68,16 @@ function onDialogOpenChange(open: boolean) {
   >
     <NDialog
       :open="isOpen"
-      title="Link to project"
       :_dialog-content="{ class: DIALOG_CONTENT_STYLE }"
-      description="Associate the selected items and containers with a project from the projects database."
       @update:open="onDialogOpenChange"
     >
+      <template #header>
+        <DialogHeading
+          title="Link to project"
+          description="Associate the selected items and containers with a project from the projects database."
+          icon="i-lucide-link"
+        />
+      </template>
       <template #trigger>
         <NButton
           :label="count === 1 ? 'Link to Project' : `Link to Project (${count})`"

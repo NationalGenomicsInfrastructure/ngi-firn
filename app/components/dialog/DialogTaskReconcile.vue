@@ -53,11 +53,16 @@ async function reconcile() {
 <template>
   <NDialog
     :open="isOpen"
-    title="Reconcile"
-    description="“Done” applies the step to the inventory. “Not done” leaves the inventory as it is and marks the step skipped. This is final."
     :una="{ dialogContent: '!w-[92vw] !max-w-[36rem]' }"
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Reconcile"
+        description="“Done” applies the step to the inventory. “Not done” leaves the inventory as it is and marks the step skipped. This is final."
+        icon="i-lucide-scale"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Reconcile"

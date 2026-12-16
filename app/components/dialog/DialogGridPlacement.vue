@@ -73,9 +73,14 @@ async function confirm() {
 <template>
   <NDialog
     v-model:open="isOpen"
-    :title="isPlanning ? 'Plan move' : isReslot ? 'Move to another slot' : 'Place in this grid'"
-    :description="isPlanning ? 'Confirm the planned position.' : 'Confirm the new position.'"
   >
+    <template #header>
+      <DialogHeading
+        :title="isPlanning ? 'Plan move' : isReslot ? 'Move to another slot' : 'Place in this grid'"
+        :description="isPlanning ? 'Confirm the planned position.' : 'Confirm the new position.'"
+        icon="i-lucide-grid-3x3"
+      />
+    </template>
     <div class="p-4 space-y-2">
       <p class="text-sm">
         {{ isPlanning ? 'Add step: move' : 'Move' }}

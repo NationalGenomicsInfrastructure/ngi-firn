@@ -53,10 +53,14 @@ const handleDelete = () => {
   <TaskPlanningLock
     v-slot="{ locked }"
   >
-    <NDialog
-      title="Delete room"
-      description="Are you sure you want to delete this room from Firn?"
-    >
+    <NDialog>
+      <template #header>
+        <DialogHeading
+          title="Delete room"
+          description="Are you sure you want to delete this room from Firn?"
+          icon="i-lucide-trash-2"
+        />
+      </template>
       <template #trigger>
         <NButton
           :label="deleteButtonLabel"

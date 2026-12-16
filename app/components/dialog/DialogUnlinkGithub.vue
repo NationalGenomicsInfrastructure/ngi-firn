@@ -20,9 +20,13 @@ const isDisabled = computed(() => {
 </script>
 
 <template>
-  <NDialog
-    title="Unlink your GitHub account from your Firn account?"
-  >
+  <NDialog>
+    <template #header>
+      <DialogHeading
+        title="Unlink your GitHub account from your Firn account?"
+        icon="i-simple-icons-github"
+      />
+    </template>
     <template #trigger>
       <NButton
         :label="isDisabled ? 'No GitHub account linked' : 'Unlink GitHub account'"

@@ -107,10 +107,15 @@ async function save() {
 <template>
   <NDialog
     :open="isOpen"
-    title="Edit people and visibility"
-    description="Choose who works on this task, who may follow it, and who else can see it."
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Edit people and visibility"
+        description="Choose who works on this task, who may follow it, and who else can see it."
+        icon="i-lucide-users"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Edit sharing"

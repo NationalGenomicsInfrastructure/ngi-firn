@@ -68,11 +68,16 @@ async function cancel() {
 <template>
   <NDialog
     :open="isOpen"
-    title="Cancel activated work"
-    description="Steps that were not done return to the checklist and their inventory is freed. Steps that were done must then be reconciled."
     :una="{ dialogContent: '!w-[92vw] !max-w-[36rem]' }"
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Cancel activated work"
+        description="Steps that were not done return to the checklist and their inventory is freed. Steps that were done must then be reconciled."
+        icon="i-lucide-undo-2"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Cancel work"

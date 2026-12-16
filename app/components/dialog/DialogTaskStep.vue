@@ -88,10 +88,15 @@ async function save() {
 <template>
   <NDialog
     :open="isOpen"
-    :title="step ? 'Edit step' : 'Add free-text step'"
-    :description="step ? stepSummary(step) : 'An action in the lab unrelated to the inventory.'"
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        :title="step ? 'Edit step' : 'Add free-text step'"
+        :description="step ? stepSummary(step) : 'An action in the lab unrelated to the inventory.'"
+        icon="i-lucide-list-plus"
+      />
+    </template>
     <template #trigger>
       <NButton
         v-if="step"

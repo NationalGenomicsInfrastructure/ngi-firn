@@ -37,13 +37,18 @@ const { copy, copied } = useClipboard({ source: barcodeData })
 
 <template>
   <NDialog
-    title="Scan QR Code or barcode"
-    description="Use the camera to scan a QR code or barcode"
     :_dialog-footer="{
       class: 'sm:justify-start'
     }"
     scrollable
   >
+    <template #header>
+      <DialogHeading
+        title="Scan QR Code or barcode"
+        description="Use the camera to scan a QR code or barcode"
+        icon="i-lucide-scan-line"
+      />
+    </template>
     <template #trigger>
       <NButton
         btn="soft-primary hover:outline-primary"

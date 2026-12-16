@@ -24,6 +24,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Head a block on a busy page ("Items in this container") | `<PageSectionHeading variant="anchor" icon="…" :count>` | same |
 | Title of a card or filter surface | `<CardHeading title icon description>` | `app/components/card/CardHeading.vue` |
 | Header of a drawer | `<DrawerHeading title icon description>`; controls that belong to the header go in its default slot | `app/components/drawer/DrawerHeading.vue` |
+| Header of a dialog | `<DialogHeading title icon description>` in `NDialog`'s `#header` slot, not the `title`/`description` props | `app/components/dialog/DialogHeading.vue` |
 | Group of fields inside a form or drawer | `<FormSectionHeading title icon separator>` (small `CardHeading`), never a hand-built icon + `h4` row | `app/components/form/FormSectionHeading.vue` |
 | Card title without an icon | plain `NCard title description`; `uno.config.ts` gives both the `CardHeading` sizes | `uno.config.ts` shortcuts |
 | Header and frame of any table | `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` |

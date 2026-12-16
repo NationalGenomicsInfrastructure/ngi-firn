@@ -79,10 +79,15 @@ function onDialogOpenChange(open: boolean) {
 <template>
   <NDialog
     :open="isOpen"
-    title="Barcode"
-    :description="`Barcode label for ${name}.`"
     @update:open="onDialogOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Barcode"
+        :description="`Barcode label for ${name}.`"
+        icon="i-lucide-barcode"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Barcode"

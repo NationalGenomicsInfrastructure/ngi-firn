@@ -19,7 +19,7 @@ const props = defineProps<{
   entities: PrintableEntity[]
 }>()
 
-const FORM_LABEL_STYLE = 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium'
+const FORM_LABEL_STYLE = UI_LABEL_STYLE
 
 const { previewLabelSheet, downloadLabelSheet } = useInventoryBarcode()
 const { showError } = useFirnToast()
@@ -120,10 +120,15 @@ function onDialogOpenChange(open: boolean) {
 <template>
   <NDialog
     :open="isOpen"
-    title="Print barcode labels"
-    description="Arrange the barcodes of the selected entities on A4 sheets with cut marks."
     @update:open="onDialogOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Print barcode labels"
+        description="Arrange the barcodes of the selected entities on A4 sheets with cut marks."
+        icon="i-lucide-printer"
+      />
+    </template>
     <template #trigger>
       <NButton
         :label="count === 1 ? 'Labels' : `Labels (${count})`"

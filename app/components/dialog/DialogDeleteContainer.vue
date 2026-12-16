@@ -45,10 +45,15 @@ function onDialogOpenChange(open: boolean) {
   >
     <NDialog
       :open="isOpen"
-      title="Delete containers"
-      description="Are you sure you want to delete the selected containers?"
       @update:open="onDialogOpenChange"
     >
+      <template #header>
+        <DialogHeading
+          title="Delete containers"
+          description="Are you sure you want to delete the selected containers?"
+          icon="i-lucide-trash-2"
+        />
+      </template>
       <template #trigger>
         <NButton
           :label="count === 1 ? 'Delete' : `Delete (${count})`"

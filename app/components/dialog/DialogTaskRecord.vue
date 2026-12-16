@@ -61,11 +61,16 @@ async function record() {
 <template>
   <NDialog
     :open="isOpen"
-    title="Record work"
-    description="Tick what was done and what was skipped. This is final; steps you leave unticked stay held."
     :una="{ dialogContent: '!w-[92vw] !max-w-[36rem]' }"
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Record work"
+        description="Tick what was done and what was skipped. This is final; steps you leave unticked stay held."
+        icon="i-lucide-clipboard-check"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Record"

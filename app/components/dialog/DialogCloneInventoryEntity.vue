@@ -73,11 +73,16 @@ function onCreated() {
   <TaskPlanningLock v-slot="{ locked }">
     <NDialog
       :open="isOpen"
-      :title="`Clone ${sourceLabel}`"
-      :description="dialogDescription"
       :una="{ dialogContent: '!w-[95vw] !max-w-5xl max-h-[90vh] overflow-y-auto' }"
       @update:open="onDialogOpenChange"
     >
+      <template #header>
+        <DialogHeading
+          :title="`Clone ${sourceLabel}`"
+          :description="dialogDescription"
+          icon="i-lucide-copy"
+        />
+      </template>
       <template #trigger>
         <NButton
           label="Clone"

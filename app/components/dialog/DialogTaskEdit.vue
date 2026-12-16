@@ -88,11 +88,16 @@ const save = handleSubmit(async (formValues) => {
 <template>
   <NDialog
     :open="isOpen"
-    title="Edit details"
-    description="Change the title, description, importance or due date of this task."
     :_dialog-content="{ class: 'max-h-[90vh] overflow-y-auto' }"
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Edit details"
+        description="Change the title, description, importance or due date of this task."
+        icon="i-lucide-pencil"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Edit details"

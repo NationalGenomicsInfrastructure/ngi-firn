@@ -42,10 +42,15 @@ async function confirm() {
 <template>
   <NDialog
     :open="isOpen"
-    :title="title"
-    :description="description"
     @update:open="isOpen = $event"
   >
+    <template #header>
+      <DialogHeading
+        :title="title"
+        :description="description"
+        :icon="icon"
+      />
+    </template>
     <template #trigger>
       <NButton
         :size="iconOnly ? 'xs' : 'sm'"

@@ -22,10 +22,14 @@ function handleDelete() {
   <TaskPlanningLock
     v-slot="{ locked }"
   >
-    <NDialog
-      title="Delete equipment"
-      description="Are you sure you want to delete this storage equipment?"
-    >
+    <NDialog>
+      <template #header>
+        <DialogHeading
+          title="Delete equipment"
+          description="Are you sure you want to delete this storage equipment?"
+          icon="i-lucide-trash-2"
+        />
+      </template>
       <template #trigger>
         <NButton
           label="Delete"

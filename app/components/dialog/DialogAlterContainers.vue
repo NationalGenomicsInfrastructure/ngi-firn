@@ -12,7 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ done: [] }>()
 
-const FORM_LABEL_STYLE = 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium'
+const FORM_LABEL_STYLE = UI_LABEL_STYLE
 
 // Preferred display order of the lifecycle actions this dialog can perform. The actual
 // availability is decided per-selection by the status state machine (see actionOptions);
@@ -168,12 +168,17 @@ function onDialogOpenChange(open: boolean) {
 <template>
   <NDialog
     :open="isOpen"
-    :title="isPlanning ? 'Plan action' : 'Apply action to containers'"
-    :description="isPlanning
-      ? 'Add an action on every selected container to your task. Nothing is changed yet.'
-      : 'Perform a lifecycle action on every selected container at once.'"
     @update:open="onDialogOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        :title="isPlanning ? 'Plan action' : 'Apply action to containers'"
+        :description="isPlanning
+          ? 'Add an action on every selected container to your task. Nothing is changed yet.'
+          : 'Perform a lifecycle action on every selected container at once.'"
+        icon="i-lucide-wrench"
+      />
+    </template>
     <template #trigger>
       <NButton
         :label="`${isPlanning ? 'Plan action' : 'Act'}${count === 1 ? '' : ` (${count})`}`"

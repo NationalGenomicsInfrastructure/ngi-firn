@@ -53,11 +53,16 @@ async function link() {
 <template>
   <NDialog
     :open="isOpen"
-    title="Link to project"
-    description="Associate this task with a project from the projects database."
     :_dialog-content="{ class: DIALOG_CONTENT_STYLE }"
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Link to project"
+        description="Associate this task with a project from the projects database."
+        icon="i-lucide-link"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Link to Project"

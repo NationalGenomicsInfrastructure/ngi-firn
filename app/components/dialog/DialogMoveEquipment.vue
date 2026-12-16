@@ -98,10 +98,15 @@ async function handleMove() {
   >
     <NDialog
       :open="isDialogOpen"
-      title="Move equipment"
-      description="Select a destination room for this equipment."
       @update:open="onDialogOpenChange"
     >
+      <template #header>
+        <DialogHeading
+          title="Move equipment"
+          description="Select a destination room for this equipment."
+          icon="i-lucide-combine"
+        />
+      </template>
       <template #trigger>
         <NButton
           label="Move"
@@ -125,7 +130,7 @@ async function handleMove() {
           v-else-if="!isLoadingRooms"
           name="targetRoom"
           label="Destination room"
-          :una="{ formLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
+          :una="{ formLabel: UI_LABEL_STYLE }"
         >
           <NSelect
             :model-value="selectedRoomSlug"

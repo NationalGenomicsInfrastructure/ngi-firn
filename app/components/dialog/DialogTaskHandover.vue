@@ -52,10 +52,15 @@ async function handover() {
 <template>
   <NDialog
     :open="isOpen"
-    title="Hand over"
-    description="Choose who carries out the remaining steps."
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Hand over"
+        description="Choose who carries out the remaining steps."
+        icon="i-lucide-handshake"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Hand over"

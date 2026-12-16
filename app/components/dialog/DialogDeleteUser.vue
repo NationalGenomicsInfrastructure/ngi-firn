@@ -25,10 +25,14 @@ const isDisabled = computed(() => {
 </script>
 
 <template>
-  <NDialog
-    title="Delete User"
-    description="Are you sure you want to delete the user from Firn?"
-  >
+  <NDialog>
+    <template #header>
+      <DialogHeading
+        title="Delete User"
+        description="Are you sure you want to delete the user from Firn?"
+        icon="i-lucide-user-x"
+      />
+    </template>
     <template #trigger>
       <NButton
         :label="isDisabled ? 'Cannot delete self' : 'Delete user'"

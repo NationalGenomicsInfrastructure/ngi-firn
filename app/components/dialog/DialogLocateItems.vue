@@ -17,7 +17,7 @@ const emit = defineEmits<{ done: [] }>()
 const { showError } = useFirnToast()
 const { isPlanning, plan, isAddingSteps } = usePlanningSession()
 
-const FORM_LABEL_STYLE = 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium'
+const FORM_LABEL_STYLE = UI_LABEL_STYLE
 
 const isOpen = ref(false)
 // Value encodes both parent kind and slug ("equipment:eq-abc").
@@ -155,13 +155,18 @@ async function handleLocate() {
 <template>
   <NDialog
     :open="isOpen"
-    :title="isPlanning ? `Plan ${verb.toLowerCase()}` : `${verb} item${count === 1 ? '' : 's'}`"
-    :description="isPlanning
-      ? `Pick where the ${unplacedAdjective} item${count === 1 ? '' : 's'} will be stored.`
-      : `Store the ${unplacedAdjective} item${count === 1 ? '' : 's'} by selecting a destination.`"
     :una="{ dialogContent: '!w-[90vw] !max-w-[42rem]' }"
     @update:open="onDialogOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        :title="isPlanning ? `Plan ${verb.toLowerCase()}` : `${verb} item${count === 1 ? '' : 's'}`"
+        :description="isPlanning
+          ? `Pick where the ${unplacedAdjective} item${count === 1 ? '' : 's'} will be stored.`
+          : `Store the ${unplacedAdjective} item${count === 1 ? '' : 's'} by selecting a destination.`"
+        icon="i-lucide-map-pin"
+      />
+    </template>
     <template #trigger>
       <NButton
         :label="`${isPlanning ? `Plan ${verb.toLowerCase()}` : verb}${count === 1 ? '' : ` (${count})`}`"

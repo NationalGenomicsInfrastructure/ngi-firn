@@ -77,10 +77,14 @@ const handleSave = () => {
 </script>
 
 <template>
-  <NDialog
-    title="Modify Permissions"
-    description="Update user permissions and access settings"
-  >
+  <NDialog>
+    <template #header>
+      <DialogHeading
+        title="Modify Permissions"
+        description="Update user permissions and access settings"
+        icon="i-lucide-shield-check"
+      />
+    </template>
     <template #trigger>
       <NButton
         :label="isDisabled ? 'Cannot edit self' : 'Administer user'"
@@ -101,7 +105,7 @@ const handleSave = () => {
       <NFormGroup
         :label="formData.isAdmin ? `${props.googleGivenName} can administer Firn.` : `${props.googleGivenName} cannot administer Firn.`"
         class="mt-5"
-        :una="{ formGroupLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
+        :una="{ formGroupLabel: UI_LABEL_STYLE }"
       >
         <NSwitch
           id="isAdmin"

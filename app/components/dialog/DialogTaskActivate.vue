@@ -148,13 +148,18 @@ const activateLabel = computed(() => {
 <template>
   <NDialog
     :open="isOpen"
-    title="Activate steps"
-    :description="view === 'select'
-      ? 'Choose the steps to carry out now. Their inventory is held for you until you record them.'
-      : 'Resolve what stands in the way, then activate.'"
     :una="{ dialogContent: '!w-[92vw] !max-w-[42rem]' }"
     @update:open="onOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        title="Activate steps"
+        :description="view === 'select'
+          ? 'Choose the steps to carry out now. Their inventory is held for you until you record them.'
+          : 'Resolve what stands in the way, then activate.'"
+        icon="i-lucide-play"
+      />
+    </template>
     <template #trigger>
       <NButton
         label="Activate"

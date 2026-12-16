@@ -104,13 +104,18 @@ async function handleMove() {
 <template>
   <NDialog
     :open="isOpen"
-    :title="isPlanning ? 'Plan move' : 'Move containers'"
-    :description="isPlanning
-      ? 'Select a destination that accepts every selected container. The move is added to your task; nothing is moved yet.'
-      : 'Select a destination that accepts every selected container.'"
     :una="{ dialogContent: '!w-[90vw] !max-w-[42rem]' }"
     @update:open="onDialogOpenChange"
   >
+    <template #header>
+      <DialogHeading
+        :title="isPlanning ? 'Plan move' : 'Move containers'"
+        :description="isPlanning
+          ? 'Select a destination that accepts every selected container. The move is added to your task; nothing is moved yet.'
+          : 'Select a destination that accepts every selected container.'"
+        icon="i-lucide-combine"
+      />
+    </template>
     <template #trigger>
       <NButton
         :label="`${isPlanning ? 'Plan move' : 'Move'}${count === 1 ? '' : ` (${count})`}`"
@@ -137,7 +142,7 @@ async function handleMove() {
         v-else-if="!isLoadingTargets"
         name="targetParent"
         label="Destination parent"
-        :una="{ formLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
+        :una="{ formLabel: UI_LABEL_STYLE }"
       >
         <SelectMoveTarget
           v-model="selectedTarget"
