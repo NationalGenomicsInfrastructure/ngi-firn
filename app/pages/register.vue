@@ -9,7 +9,7 @@ import { TEMPERATURE_CATEGORY_OPTIONS, resolveTemperatureCategoryFromSelect } fr
  *
  * Built for the bench like the scanner page: scan the labels already stuck on new items, answer
  * two or three questions, say where they go. The labels are the items, so the number of scans is the
- * batch size. A plate label (P12345P1) presets the item type and links the project. Everything
+ * batch size. A plate label (P12345P1) presets the item type, classification (Sample) and temperature (deep freezer), and links the project. Everything
  * optional (quantities, dates, notes) belongs to the desk form at /inventory/items/add.
  *
  * Items are registered right away, also while a task is being planned.
@@ -27,6 +27,20 @@ const {
   rows, category, classification, temperatureCategory, project, target, notReceived, position,
   created, count, duplicateBarcodes, canSubmit, isSubmitting
 } = registration
+
+/*
+ * Two explicit steps. While scanning, the label scanner is the only input on the page, so it keeps
+ * the focus; the questions and the destination scanner only appear after "Done scanning".
+ */
+const step = ref<'scan' | 'details'>('scan')
+
+watch(created, (value) => {
+  if (!value) step.value = 'scan'
+})
+
+watch(count, (value) => {
+  if (value === 0) step.value = 'scan'
+})
 
 const ANY = 'any'
 const classificationOptions = [{ value: ANY, label: 'Any / unknown' }, ...CONTAINER_CLASSIFICATION_OPTIONS]
@@ -117,12 +131,13 @@ function onTemperatureUpdate(value: unknown) {
     >
       <section class="space-y-3">
         <PageSectionHeading
-          title="Please scan the barcodes of the items you want to register"
+          :title="step === 'scan' ? 'Please scan the barcodes of the items to register' : 'Items to register'"
           variant="section"
           icon="i-lucide-package-plus"
           class="mt-8 mb-4"
         />
         <BarcodeInventoryScanner
+          v-if="step === 'scan'"
           large
           continuous
           clear-on-scan
@@ -141,19 +156,19 @@ function onTemperatureUpdate(value: unknown) {
             Scan the labels on the new items
           </p>
           <p class="text-sm">
-            One scan per item. Plate labels such as P12345P1 fill in the rest.
+            One scan per item. Plate labels such as P12345P1 are auto-detected as such.
           </p>
         </div>
         <ul
-          v-else
+          v-else-if="step === 'scan'"
           class="divide-y divide-gray-200 dark:divide-gray-800 rounded-lg border border-base"
         >
           <li
             v-for="(row, index) in rows"
             :key="row.barcode"
-            class="flex items-center justify-between gap-3 px-4 py-2 min-h-12"
+            class="flex items-center justify-between gap-3 px-4 min-h-12"
           >
-            <span class="font-medium truncate">{{ row.name }}</span>
+            <span class="font-medium text-xl truncate">{{ row.name }}</span>
             <span
               v-if="duplicateBarcodes.has(row.barcode.trim().toLowerCase())"
               class="text-xs text-error"
@@ -168,11 +183,36 @@ function onTemperatureUpdate(value: unknown) {
           </li>
         </ul>
         <p
-          v-if="count > 0"
+          v-if="count > 0 && step === 'scan'"
           class="text-sm text-muted"
         >
           {{ count }} {{ count === 1 ? 'item' : 'items' }} to register
         </p>
+        <NButton
+          v-if="count > 0 && step === 'scan'"
+          btn="solid-success"
+          size="lg"
+          class="w-full min-h-14 text-lg"
+          trailing="i-lucide-arrow-right"
+          :label="`Done scanning (${count} ${count === 1 ? 'item' : 'items'})`"
+          :disabled="duplicateBarcodes.size > 0 || project.status === 'loading'"
+          @click="step = 'details'"
+        />
+        <div
+          v-else-if="count > 0"
+          class="flex items-center justify-between gap-3 rounded-lg border border-base px-4 py-3"
+        >
+          <span class="font-medium">
+            {{ count }} {{ count === 1 ? 'item' : 'items' }} scanned
+          </span>
+          <NButton
+            btn="soft-gray"
+            size="lg"
+            leading="i-lucide-scan-barcode"
+            label="Scan more"
+            @click="step = 'scan'"
+          />
+        </div>
         <div
           v-if="project.status !== 'none'"
           class="flex items-center gap-2 rounded-lg bg-primary-50 dark:bg-primary/10 px-4 py-3"
@@ -200,7 +240,7 @@ function onTemperatureUpdate(value: unknown) {
       </section>
 
       <section
-        v-if="count > 0"
+        v-if="count > 0 && step === 'details'"
         class="space-y-3"
       >
         <PageSectionHeading
@@ -242,7 +282,7 @@ function onTemperatureUpdate(value: unknown) {
       </section>
 
       <section
-        v-if="count > 0 && category"
+        v-if="count > 0 && step === 'details' && category"
         class="space-y-3"
       >
         <PageSectionHeading
@@ -263,7 +303,7 @@ function onTemperatureUpdate(value: unknown) {
       </section>
 
       <NButton
-        v-if="count > 0"
+        v-if="count > 0 && step === 'details'"
         btn="solid-primary"
         size="lg"
         class="w-full min-h-14 text-lg"

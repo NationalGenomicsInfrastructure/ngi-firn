@@ -19,7 +19,7 @@ import { useBatchLabelRows, type BatchRow } from '~/composables/useBatchLabelRow
  *
  * State of the /register page. The labels are the items: every scanned label becomes a row that
  * is both name and barcode, so the number of scans is the batch size. A label that reads like a
- * plate ("P12345P1") presets the item type and the project; both stay changeable. The
+ * plate ("P12345P1") presets the item type (plate), classification (Sample), temperature (deep freezer) and the project; both stay changeable. The
  * rules (unique barcodes, free capacity, existing projects) are enforced by the server when the
  * items are created; the checks here only save a round trip.
  */
@@ -122,7 +122,10 @@ export function useLabRegistration() {
     rows.value.push({ name: raw, barcode: raw, scanned: true })
 
     if (plate) {
+      // Plates from the LIMS are samples kept at -80 °C. Only fill what the user has not chosen.
       if (category.value == null) category.value = 'plate'
+      if (classification.value == null) classification.value = 'Sample'
+      if (temperatureCategory.value == null) temperatureCategory.value = 'deep_freezer'
       if (project.value.status === 'none') await loadProject(plate.projectId)
     }
   }
