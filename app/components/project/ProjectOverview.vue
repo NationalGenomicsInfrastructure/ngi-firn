@@ -126,7 +126,7 @@ const dates = computed(() => [
 
     <template #footer>
       <NButton
-        btn="soft-primary hover:outline-primary"
+        btn="outline-primary"
         size="sm"
         trailing="i-lucide-arrow-right"
         label="Full timeline"

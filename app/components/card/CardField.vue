@@ -10,6 +10,8 @@ const props = defineProps<{
   value?: string | number | null
   /* Key figure: set in a tinted tile with a larger value. */
   prominent?: boolean
+  /* Smaller value (`text-sm`) for fields inside a card that sits in a grid. */
+  compact?: boolean
 }>()
 
 const text = computed(() => props.value == null || props.value === '' ? '—' : String(props.value))
@@ -28,7 +30,7 @@ const text = computed(() => props.value == null || props.value === '' ? '—' : 
     </div>
     <div
       class="mt-1 font-medium"
-      :class="[prominent ? 'text-xl font-semibold' : 'text-base', icon ? 'pl-5.5' : '']"
+      :class="[prominent ? 'text-xl font-semibold' : compact ? 'text-sm' : 'text-base', icon ? 'pl-5.5' : '']"
     >
       <slot>{{ text }}</slot>
     </div>

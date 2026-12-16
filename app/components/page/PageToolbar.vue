@@ -23,7 +23,7 @@ defineProps<{
   <div
     role="toolbar"
     :aria-label="label"
-    class="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2"
+    class="flex flex-wrap items-center gap-2 rounded-lg p-2 border-b-2 border-primary/20 dark:border-primary-700 bg-primary-50 dark:bg-primary/25"
   >
     <slot name="lead" />
     <span

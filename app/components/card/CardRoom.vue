@@ -60,6 +60,7 @@ const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
           <CardField
             v-for="field in infoFields"
             :key="field.label"
+            compact
             :icon="field.icon"
             :label="field.label"
             :value="field.value"
