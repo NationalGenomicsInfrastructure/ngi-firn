@@ -904,6 +904,7 @@ async function onValidatingSubmit() {
               :parent-slug="parentSlug"
               :parent-kind="parentKind"
               child-kind="item"
+              :category="categoryValue"
               :batch-count="batchCount"
             />
             <div class="flex justify-between">

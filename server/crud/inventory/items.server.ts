@@ -47,6 +47,7 @@ import type { FirnUser } from '../../../types/auth'
 import type {
   AlterItemSchemaInput,
   BatchItemEntry,
+  BatchSlotPreviewSchemaInput,
   CreateItemBatchSchemaInput,
   CreateItemSchemaInput,
   DeleteItemSchemaInput,
@@ -101,6 +102,8 @@ import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
  * CREATE, UPDATE, DELETE, AND MOVE:
  * createItem(input, firnUser) - Register an item and reserve parent capacity
  * registerExpectedItem(input, firnUser) - Register an item that has not been received yet (unplaced)
+ * findBatchRun(parent, category, count, start) - Choose the slots of a batch in a grid parent
+ * previewBatchSlots(input) - Show where a batch would go, without creating anything
  * createItemBatch(input, firnUser) - Register several items in one parent, kept together on a grid; all or none
  * registerExpectedItemBatch(input, firnUser) - Register several expected items; all or none
  * updateItem(updates, firnUser) - Update item metadata and append field changes to its audit log
@@ -865,6 +868,44 @@ export const ItemService = {
   },
 
   /*
+   * The slots a batch of `count` items takes in a grid parent, or null when the parent has no grid for
+   * this item type. Throws when the start lies outside the grid or there is no room. Shared by
+   * createItemBatch and the preview, so what is shown is what is created.
+   */
+  async findBatchRun(
+    parent: ResolvedParent,
+    category: ItemType,
+    count: number,
+    startPosition?: GridPosition | null
+  ): Promise<{ positions: GridPosition[], scattered: boolean } | null> {
+    const gridEntry = parent.kind === 'container'
+      ? parent.doc.capacity?.find(entry => entry.childKind === 'item' && entry.type === category)
+      : undefined
+    if (parent.kind !== 'container' || gridEntry?.layout !== 'grid') return null
+    const dimensions = { rows: gridEntry.rows, columns: gridEntry.columns, levels: gridEntry.levels ?? 1 }
+    if (startPosition && !isWithinGrid(startPosition, dimensions)) {
+      throw new Error(`Start position (row ${startPosition.row}, column ${startPosition.column}) is outside the grid of "${parent.doc.slug}".`)
+    }
+    const run = await findGridSlotRun(parent.doc, gridEntry, count, { start: startPosition })
+    if (!run) {
+      throw new Error(`Grid container "${parent.doc.slug}" has no room for ${count} items${startPosition ? ' from the chosen start position' : ''}.`)
+    }
+    return run
+  },
+
+  /* Where a batch would go, for the preview in the placement picker. No room is a result, not an error. */
+  async previewBatchSlots(input: BatchSlotPreviewSchemaInput): Promise<{ positions: GridPosition[], scattered: boolean, hasRoom: boolean } | null> {
+    const parent = await resolveItemParent(input.parentSlug, 'container')
+    try {
+      const run = await ItemService.findBatchRun(parent, input.category, input.count, input.startPosition)
+      return run ? { ...run, hasRoom: true } : null
+    }
+    catch {
+      return { positions: [], scattered: false, hasRoom: false }
+    }
+  },
+
+  /*
    * Register several items in one parent, all or none. On a grid the batch is kept together: its
    * slots are chosen up front as one run (see findGridSlotRun). Items are still written one after
    * another because each write updates the parent's stored counter. Equipment `itemCapacity` is not
@@ -880,18 +921,8 @@ export const ItemService = {
 
     let positions: (GridPosition | null)[] = entries.map(() => null)
     let scattered = false
-    const gridEntry = parent.kind === 'container'
-      ? parent.doc.capacity?.find(entry => entry.childKind === 'item' && entry.type === input.category)
-      : undefined
-    if (parent.kind === 'container' && gridEntry?.layout === 'grid') {
-      const dimensions = { rows: gridEntry.rows, columns: gridEntry.columns, levels: gridEntry.levels ?? 1 }
-      if (startPosition && !isWithinGrid(startPosition, dimensions)) {
-        throw new Error(`Start position (row ${startPosition.row}, column ${startPosition.column}) is outside the grid of "${parent.doc.slug}".`)
-      }
-      const run = await findGridSlotRun(parent.doc, gridEntry, entries.length, { start: startPosition })
-      if (!run) {
-        throw new Error(`Grid container "${parent.doc.slug}" has no room for ${entries.length} items${startPosition ? ' from the chosen start position' : ''}.`)
-      }
+    const run = await ItemService.findBatchRun(parent, input.category, entries.length, startPosition)
+    if (run) {
       positions = run.positions
       scattered = run.scattered
     }

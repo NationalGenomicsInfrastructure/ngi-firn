@@ -10,6 +10,7 @@
  * getAcceptedItemCapacity - List item capacity categories accepted by a parent
  * getMoveTargets / getMoveTargetsForItems - List valid single/batch destinations
  * getItemPlacementTargets - List parents that can take N new items of a type and temperature
+ * getBatchSlotPreview - Show the grid slots a batch of new items would take
  * getItemActionLog - Fetch complete action history
  * getItemProjectRefs - Fetch resolved project details
  * getExpiryCandidates - Items that could be marked expired (past expiry date, or all projects closed)
@@ -26,6 +27,7 @@ import { z } from 'zod'
 import { createTRPCRouter, authedProcedure, firnUserProcedure, adminFirnUserProcedure } from '../../init'
 import {
   alterItemSchema,
+  batchSlotPreviewSchema,
   createItemBatchSchema,
   createItemSchema,
   registerExpectedItemBatchSchema,
@@ -127,6 +129,13 @@ export const itemsRouter = createTRPCRouter({
     .query(async ({ input }): Promise<ItemMoveTarget[]> => {
       const { ItemService } = await import('../../../crud/inventory/items.server')
       return await ItemService.getItemPlacementTargets(input)
+    }),
+
+  getBatchSlotPreview: authedProcedure
+    .input(batchSlotPreviewSchema)
+    .query(async ({ input }) => {
+      const { ItemService } = await import('../../../crud/inventory/items.server')
+      return await ItemService.previewBatchSlots(input)
     }),
 
   getMoveTargetsForItems: authedProcedure

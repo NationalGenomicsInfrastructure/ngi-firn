@@ -22,7 +22,6 @@ const props = defineProps<{
 
 const target = defineModel<PlacementTarget | null>('target', { required: true })
 const position = defineModel<GridPosition | null>('position', { required: true })
-const notReceived = defineModel<boolean>('notReceived', { required: true })
 
 const { $trpc } = useNuxtApp()
 const { showWarning } = useFirnToast()
@@ -92,14 +91,15 @@ const targetName = computed(() => {
         <span class="truncate text-lg font-semibold">{{ targetName }}</span>
       </span>
       <NButton
-        btn="soft-gray"
+        btn="soft-primary"
+        leading="i-lucide-refresh-cw"
         size="lg"
         label="Change"
         @click="select(null)"
       />
     </div>
 
-    <template v-else-if="!notReceived">
+    <template v-else>
       <BarcodeInventoryScanner
         large
         clear-on-scan
@@ -157,16 +157,15 @@ const targetName = computed(() => {
 
     <FormInventoryPlacement
       v-if="target"
-      v-model:not-received="notReceived"
       v-model:position="position"
       :parent-slug="target.slug"
       :parent-kind="target.kind"
       child-kind="item"
+      :category="category"
       :batch-count="count"
-    />
-    <FormFieldNotReceived
-      v-else
-      v-model="notReceived"
+      size="fill"
+      compact
+      :allow-not-received="false"
     />
   </div>
 </template>

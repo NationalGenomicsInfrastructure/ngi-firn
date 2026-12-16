@@ -7,7 +7,7 @@ import type {
   InventoryProjectRef,
   ItemMoveTarget
 } from '~~/types/inventory'
-import type { ItemParentKind, ItemPlacementTargetsSchemaInput } from '~~/schemas/inventory/items'
+import type { BatchSlotPreviewSchemaInput, ItemParentKind, ItemPlacementTargetsSchemaInput } from '~~/schemas/inventory/items'
 
 export const INVENTORY_ITEMS_QUERY_KEYS = {
   root: ['inventory', 'items'] as const,
@@ -20,6 +20,7 @@ export const INVENTORY_ITEMS_QUERY_KEYS = {
   acceptedCapacity: (parentKind: ItemParentKind, parentSlug: string) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'accepted-capacity', parentKind, parentSlug] as const,
   moveTargets: (itemSlug: string) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'move-targets', itemSlug] as const,
   placementTargets: (args: ItemPlacementTargetsSchemaInput) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'placement-targets', args.category, args.count, args.classification ?? null, args.temperatureCategory ?? null, args.temperatureCelsius ?? null] as const,
+  batchSlotPreview: (args: BatchSlotPreviewSchemaInput) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'batch-slot-preview', args.parentSlug, args.category, args.count, args.startPosition?.level ?? 1, args.startPosition?.row ?? null, args.startPosition?.column ?? null] as const,
   expiryCandidates: (closedForDays: number) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'expiry-candidates', closedForDays] as const,
   moveTargetsBatch: (itemSlugs: string[]) => [...INVENTORY_ITEMS_QUERY_KEYS.root, 'move-targets-batch', ...[...itemSlugs].sort()] as const
 } as const
@@ -99,6 +100,17 @@ export const itemPlacementTargetsQuery = defineQueryOptions(
     query: (): Promise<ItemMoveTarget[]> => {
       const { $trpc } = useNuxtApp()
       return $trpc.inventory.items.getItemPlacementTargets.query(args)
+    }
+  })
+)
+
+/* The slots a batch would take in a grid parent; `hasRoom` is false when it does not fit. */
+export const batchSlotPreviewQuery = defineQueryOptions(
+  (args: BatchSlotPreviewSchemaInput) => ({
+    key: INVENTORY_ITEMS_QUERY_KEYS.batchSlotPreview(args),
+    query: () => {
+      const { $trpc } = useNuxtApp()
+      return $trpc.inventory.items.getBatchSlotPreview.query(args)
     }
   })
 )

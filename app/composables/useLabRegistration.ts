@@ -5,12 +5,7 @@ import type { TemperatureCategory } from '~~/schemas/inventory/temperature'
 import { MAX_ITEM_BATCH_SIZE } from '~~/schemas/inventory/items'
 import { normalizeBarcode, parseBarcode } from '~~/schemas/inventory/barcode'
 import { parsePlateLabel } from '~~/schemas/inventory/plateLabel'
-import {
-  createItem,
-  createItemBatch,
-  registerExpectedItem,
-  registerExpectedItemBatch
-} from '~/utils/mutations/inventory/items'
+import { createItem, createItemBatch } from '~/utils/mutations/inventory/items'
 import { useBatchLabelRows, type BatchRow } from '~/composables/useBatchLabelRows'
 
 /*
@@ -46,15 +41,12 @@ export function useLabRegistration() {
 
   const project = ref<ProjectState>({ status: 'none' })
   const target = ref<PlacementTarget | null>(null)
-  const notReceived = ref(false)
   const position = ref<GridPosition | null>(null)
   const created = ref<{ items: DisplayInventoryItem[], scattered: boolean } | null>(null)
 
   const { mutateAsync: createItemAsync, isLoading: isCreatingOne } = createItem()
-  const { mutateAsync: registerExpectedItemAsync } = registerExpectedItem()
   const { mutateAsync: createItemBatchAsync, isLoading: isCreatingBatch } = createItemBatch()
-  const { mutateAsync: registerExpectedItemBatchAsync, isLoading: isRegisteringBatch } = registerExpectedItemBatch()
-  const isSubmitting = computed(() => isCreatingOne.value || isCreatingBatch.value || isRegisteringBatch.value)
+  const isSubmitting = computed(() => isCreatingOne.value || isCreatingBatch.value)
 
   const count = computed(() => rows.value.length)
   const projectIds = computed(() => project.value.status === 'found' ? [project.value.projectId] : [])
@@ -62,7 +54,7 @@ export function useLabRegistration() {
     count.value > 0
     && category.value != null
     && duplicateBarcodes.value.size === 0
-    && (notReceived.value || target.value != null)
+    && target.value != null
     && project.value.status !== 'loading'
   )
 
@@ -154,21 +146,17 @@ export function useLabRegistration() {
       if (count.value === 1) {
         const [entry] = entries.value
         const definition = { ...shared, name: entry!.name, barcode: entry!.barcode }
-        const item = notReceived.value
-          ? await registerExpectedItemAsync(definition)
-          : await createItemAsync({ ...definition, parentSlug: target.value!.slug, parentKind: target.value!.kind, position: position.value ?? undefined })
+        const item = await createItemAsync({ ...definition, parentSlug: target.value!.slug, parentKind: target.value!.kind, position: position.value ?? undefined })
         if (item) created.value = { items: [item], scattered: false }
         return
       }
-      created.value = notReceived.value
-        ? { items: await registerExpectedItemBatchAsync({ ...shared, entries: entries.value }), scattered: false }
-        : await createItemBatchAsync({
-            ...shared,
-            parentSlug: target.value!.slug,
-            parentKind: target.value!.kind,
-            startPosition: position.value ?? undefined,
-            entries: entries.value
-          })
+      created.value = await createItemBatchAsync({
+        ...shared,
+        parentSlug: target.value!.slug,
+        parentKind: target.value!.kind,
+        startPosition: position.value ?? undefined,
+        entries: entries.value
+      })
     }
     catch {
       // The mutation has shown the reason; the list and answers stay for another try.
@@ -182,7 +170,6 @@ export function useLabRegistration() {
     temperatureCategory.value = undefined
     project.value = { status: 'none' }
     target.value = null
-    notReceived.value = false
     position.value = null
     created.value = null
   }
@@ -194,7 +181,6 @@ export function useLabRegistration() {
     temperatureCategory,
     project,
     target,
-    notReceived,
     position,
     created,
     count,

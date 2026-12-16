@@ -27,7 +27,7 @@ beforeAll(async () => {
     parentSlug: base.room.slug,
     equipmentType: 'Freezer',
     name: 'BATCHTEST Freezer',
-    capacity: [{ type: 'Compartment', capacity: 10 }],
+    capacity: [{ type: 'Compartment', capacity: 20 }],
     itemCapacity: [{ category: 'cryovial', capacity: 200 }],
     temperatureCategory: 'deep_freezer'
   })
@@ -126,6 +126,48 @@ describe('createItemBatch on a grid', () => {
     const grid = await makeGrid(2, 2)
     await expect(ItemService.createItemBatch(
       batchOf(grid, ['P1', 'P2'], { startPosition: { row: 5, column: 5, level: 1 } }), user)).rejects.toThrow(/outside/)
+  })
+})
+
+describe('previewBatchSlots', () => {
+  const preview = (grid: Container, count: number, startPosition?: { row: number, column: number, level: number }) =>
+    ItemService.previewBatchSlots({ parentSlug: grid.slug, category: 'cryovial', count, startPosition })
+  const slots = (result: Awaited<ReturnType<typeof preview>>) => result?.positions.map(position => [position.row, position.column])
+
+  it('shows the run an empty grid would give, and creates exactly that', async () => {
+    const grid = await makeGrid(3, 3)
+    const result = await preview(grid, 3)
+    expect(slots(result)).toEqual([[1, 1], [1, 2], [1, 3]])
+    expect(result).toMatchObject({ scattered: false, hasRoom: true })
+    const { items } = await ItemService.createItemBatch(batchOf(grid, ['P1', 'P2', 'P3']), user)
+    createdIds.push(...items.map(item => item._id))
+    expect(cells(items)).toEqual(slots(result))
+  })
+
+  it('wraps onto the next row around an occupied cell', async () => {
+    const grid = await makeGrid(3, 3)
+    await occupy(grid, 1, 2)
+    expect(slots(await preview(grid, 3))).toEqual([[1, 3], [2, 1], [2, 2]])
+  })
+
+  it('follows a chosen start and reports a scattered run', async () => {
+    const grid = await makeGrid(3, 3)
+    await occupy(grid, 2, 2)
+    const result = await preview(grid, 3, { row: 2, column: 1, level: 1 })
+    expect(slots(result)).toEqual([[2, 1], [2, 3], [3, 1]])
+    expect(result?.scattered).toBe(true)
+  })
+
+  it('reports no room as a result instead of failing', async () => {
+    const grid = await makeGrid(2, 2)
+    await occupy(grid, 1, 1)
+    expect(await preview(grid, 4)).toEqual({ positions: [], scattered: false, hasRoom: false })
+    expect(await preview(grid, 3, { row: 2, column: 1, level: 1 })).toMatchObject({ hasRoom: false })
+  })
+
+  it('has nothing to show for a parent without a grid for the type', async () => {
+    const grid = await makeGrid(2, 2)
+    expect(await ItemService.previewBatchSlots({ parentSlug: grid.slug, category: 'plate', count: 2 })).toBeNull()
   })
 })
 

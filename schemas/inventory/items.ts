@@ -178,6 +178,14 @@ export const itemPlacementTargetsSchema = z.object({
   temperatureCelsius: z.number().nullish()
 })
 
+/* Where a batch of new items would go in a parent: the slots a start position leads to. */
+export const batchSlotPreviewSchema = z.object({
+  parentSlug: z.string().min(1, { message: 'Parent identifier is required' }),
+  category: itemTypeSchema,
+  count: z.number().int().min(1).max(MAX_ITEM_BATCH_SIZE),
+  startPosition: gridPositionSchema.nullish()
+})
+
 export const itemMoveTargetsBatchSchema = z.object({
   itemSlug: z.array(z.string().min(1, { message: 'Item identifier is required' }))
     .min(1, { message: 'At least one item identifier is required' })
@@ -201,5 +209,6 @@ export type LocateItemSchemaInput = z.infer<typeof locateItemSchema>
 export type ExpiryCandidatesSchemaInput = z.input<typeof expiryCandidatesSchema>
 export type AlterItemSchemaInput = z.infer<typeof alterItemSchema>
 export type ItemPlacementTargetsSchemaInput = z.infer<typeof itemPlacementTargetsSchema>
+export type BatchSlotPreviewSchemaInput = z.infer<typeof batchSlotPreviewSchema>
 export type ItemMoveTargetsSchemaInput = z.infer<typeof itemMoveTargetsSchema>
 export type ItemMoveTargetsBatchSchemaInput = z.infer<typeof itemMoveTargetsBatchSchema>

@@ -24,7 +24,7 @@ watch(loggedIn, () => {
 const { session, isPlanning } = usePlanningSession()
 const registration = useLabRegistration()
 const {
-  rows, category, classification, temperatureCategory, project, target, notReceived, position,
+  rows, category, classification, temperatureCategory, project, target, position,
   created, count, duplicateBarcodes, canSubmit, isSubmitting
 } = registration
 
@@ -93,7 +93,7 @@ function onTemperatureUpdate(value: unknown) {
         <CardHeading
           :title="`${created.items.length} ${created.items.length === 1 ? 'item' : 'items'} registered`"
           icon="i-lucide-shelving-unit"
-          :description="created.items[0]?.parentRef ? `Store in ${created.items[0].parentRef.name}.` : 'Registered as awaiting placement.'"
+          :description="created.items[0]?.parentRef ? `Store in ${created.items[0].parentRef.name}.` : undefined"
           as="h2"
           size="md"
         />
@@ -193,7 +193,7 @@ function onTemperatureUpdate(value: unknown) {
           btn="solid-success"
           size="lg"
           class="w-full min-h-14 text-lg"
-          trailing="i-lucide-arrow-right"
+          leading="i-lucide-copy-check"
           :label="`Done scanning (${count} ${count === 1 ? 'item' : 'items'})`"
           :disabled="duplicateBarcodes.size > 0 || project.status === 'loading'"
           @click="step = 'details'"
@@ -294,7 +294,6 @@ function onTemperatureUpdate(value: unknown) {
         <InventoryItemRegistration
           v-model:target="target"
           v-model:position="position"
-          v-model:not-received="notReceived"
           :category="category"
           :count="count"
           :classification="classification"

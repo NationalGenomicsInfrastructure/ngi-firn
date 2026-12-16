@@ -123,6 +123,8 @@ const levelTabs = computed(() => {
 // Cross-level moves: hovering a level tab while dragging switches to that level after a short delay.
 const TAB_HOVER_DELAY_MS = 400
 const activeTab = ref('level-1')
+// Names need wide cells, so they are opt-in; the choice is remembered across containers.
+const showNames = useLocalStorage('firn:grid-show-names', false)
 const { pointer, isDragging } = useGridDrag()
 let tabHoverTimer: ReturnType<typeof setTimeout> | null = null
 let hoveredTab: string | null = null
@@ -323,9 +325,18 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
 
       <!-- Grid -->
       <div class="flex-[1.2] basis-96 min-w-0 space-y-4 p-6">
-        <p class="text-muted">
-          Hover a cell for its occupant. Drag an occupied cell onto a free slot to {{ isPlanning ? 'plan its move. Numbered cells are targeted by that step of your task' : 'move it' }}.
-        </p>
+        <div class="flex items-start justify-between gap-4">
+          <p class="text-muted">
+            Hover a cell for its occupant. Drag an occupied cell onto a free slot to {{ isPlanning ? 'plan its move. Numbered cells are targeted by that step of your task' : 'move it' }}.
+          </p>
+          <label class="flex shrink-0 items-center gap-2 text-sm font-medium">
+            Show names
+            <NSwitch
+              v-model="showNames"
+              aria-label="Show the names of the stored objects in the grid"
+            />
+          </label>
+        </div>
 
         <NTabs
           v-if="grid.levels > 1"
@@ -356,7 +367,8 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
               :cells="cells"
               :planned="planned"
               mode="drag"
-              size="lg"
+              :size="showNames ? 'fill' : 'lg'"
+              :show-names="showNames"
               @drop="onDrop"
               @open="onOpenCell"
             />
@@ -371,7 +383,8 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
           :cells="cells"
           :planned="planned"
           mode="drag"
-          size="lg"
+          :size="showNames ? 'fill' : 'lg'"
+          :show-names="showNames"
           @drop="onDrop"
           @open="onOpenCell"
         />
