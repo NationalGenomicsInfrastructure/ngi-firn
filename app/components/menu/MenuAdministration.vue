@@ -17,21 +17,6 @@ const data = {
       ]
     },
     {
-      title: 'Review Logs',
-      url: '#',
-      icon: 'i-lucide-history',
-      items: [
-        {
-          title: 'Event Logs',
-          url: '/administration/logs/event'
-        },
-        {
-          title: 'User Logs',
-          url: '/administration/logs/user'
-        }
-      ]
-    },
-    {
       title: 'Search',
       url: '#',
       icon: 'i-lucide-search',

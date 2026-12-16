@@ -45,10 +45,21 @@ const props = withDefaults(defineProps<{
 const fill = computed(() => props.size === 'fill' || props.showNames)
 const lg = computed(() => props.size === 'lg')
 
-/* Cell and header sizes. Fixed sizes keep the compact grids as they were; `fill` shares the width. */
+/*
+ * Cell and header sizes. Fixed sizes keep the compact grids as they were. `fill` grows the cells with the
+ * available width, but only up to a maximum, so a small grid does not balloon; what is left over is
+ * split evenly to both sides, which centres the grid. Names get wider, shorter cells that wrap the name.
+ */
+const FILL_CELL = { min: '2.5rem', max: '4rem' }
+const NAME_CELL = { min: '5rem', max: '7rem' }
 const gridStyle = computed(() => {
-  const minCell = props.showNames ? '5.5rem' : '2.75rem'
-  if (fill.value) return { gridTemplateColumns: `2.25rem repeat(${props.columns}, minmax(${minCell}, 1fr))` }
+  if (fill.value) {
+    const cell = props.showNames ? NAME_CELL : FILL_CELL
+    return {
+      gridTemplateColumns: `2.25rem repeat(${props.columns}, minmax(${cell.min}, ${cell.max}))`,
+      justifyContent: 'center'
+    }
+  }
   return { gridTemplateColumns: `${lg.value ? '1.75rem' : '1.5rem'} repeat(${props.columns}, ${lg.value ? '2.5rem' : '1.5rem'})` }
 })
 
@@ -113,7 +124,7 @@ function labelClass(row: number, column: number): string {
   if (isSelected(row, column)) return `tabular-nums text-white ${size}`
   if (!occupied && runOrder(row, column) > 0) return `tabular-nums text-success-900 dark:text-success-100 ${size}`
   // An occupant's name: smaller than the numbers, white on the occupied fill.
-  return `px-1 text-white ${fill.value ? 'text-sm sm:text-base' : 'text-[11px]'}`
+  return 'px-0.5 text-white text-xs leading-tight'
 }
 
 function isDropHover(row: number, column: number) {
@@ -234,7 +245,7 @@ function cursorClass(row: number, column: number): string {
         <div
           v-for="col in colNumbers"
           :key="`cell-${row}-${col}`"
-          :class="[fill ? 'aspect-square p-1' : lg ? 'h-10 p-1' : 'h-6 p-0.5']"
+          :class="[showNames ? 'h-14 p-1' : fill ? 'aspect-square p-1' : lg ? 'h-10 p-1' : 'h-6 p-0.5']"
           data-grid-cell
           :data-grid-id="parentSlug"
           :data-level="level"
@@ -257,7 +268,7 @@ function cursorClass(row: number, column: number): string {
                 class="flex h-full items-center justify-center text-center font-semibold leading-tight"
                 :class="labelClass(row, col)"
               >
-                <span class="line-clamp-2 break-words">{{ cellLabel(row, col) }}</span>
+                <span :class="showNames && occupantAt(row, col) && !plannedAt(row, col) ? 'line-clamp-3 break-words hyphens-auto' : ''">{{ cellLabel(row, col) }}</span>
               </span>
             </div>
           </NTooltip>

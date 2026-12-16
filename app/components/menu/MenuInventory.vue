@@ -101,6 +101,10 @@ const data = {
         {
           title: 'Open scanner',
           url: '/scan'
+        },
+        {
+          title: 'Register items',
+          url: '/register'
         }
       ]
     }

@@ -173,6 +173,12 @@ definePageMeta({
             leading="i-lucide-scan-barcode"
             to="/scan"
           />
+          <NButton
+            label="Register items"
+            btn="soft-primary hover:outline-primary"
+            leading="i-lucide-copy-check"
+            to="/register"
+          />
         </div>
       </NCard>
     </div>

@@ -342,7 +342,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
           v-if="grid.levels > 1"
           v-model="activeTab"
         >
-          <NTabsList>
+          <NTabsList class="mx-auto w-fit">
             <NTabsTrigger
               v-for="tab in levelTabs"
               :key="`trigger-${tab.level}`"
@@ -367,7 +367,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
               :cells="cells"
               :planned="planned"
               mode="drag"
-              :size="showNames ? 'fill' : 'lg'"
+              size="fill"
               :show-names="showNames"
               @drop="onDrop"
               @open="onOpenCell"
@@ -383,7 +383,7 @@ const isEmpty = computed(() => !props.capacity || props.capacity.length === 0)
           :cells="cells"
           :planned="planned"
           mode="drag"
-          :size="showNames ? 'fill' : 'lg'"
+          size="fill"
           :show-names="showNames"
           @drop="onDrop"
           @open="onOpenCell"
