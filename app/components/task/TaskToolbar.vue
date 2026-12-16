@@ -18,7 +18,6 @@ const props = defineProps<{
 }>()
 
 const actions = computed(() => props.task.actions)
-const hasActions = computed(() => Object.keys(actions.value).length > 0)
 /* Why offered actions are refused for now; several may share a reason. */
 const blockedReasons = computed(() =>
   [...new Set(Object.values(actions.value).flatMap(action => action.blockedReason ?? []))]
@@ -52,7 +51,7 @@ async function remove() {
 </script>
 
 <template>
-  <div v-if="hasActions">
+  <div>
     <PageToolbar label="Task actions">
       <!-- At most one of these is offered at a time: the likely next step of the task. -->
       <template
@@ -86,6 +85,7 @@ async function remove() {
         />
       </template>
 
+      <DialogPrintTaskChecklist :task="task" />
       <DialogTaskEdit
         v-if="actions.edit"
         :task="task"
