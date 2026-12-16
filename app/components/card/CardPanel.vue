@@ -26,7 +26,7 @@ withDefaults(defineProps<{
   <section
     class="flex flex-col gap-5 rounded-[10px] border border-base bg-background px-6 py-5 text-sm shadow-sm"
     :class="edge === 'primary'
-      ? [UI_ACCENT_EDGE, 'bg-gradient-to-b from-primary-50/60 to-transparent bg-[length:100%_80px] bg-no-repeat dark:from-primary-950/60']
+      ? [UI_ACCENT_EDGE, UI_HEAD_WASH]
       : UI_NEUTRAL_EDGE"
   >
     <div

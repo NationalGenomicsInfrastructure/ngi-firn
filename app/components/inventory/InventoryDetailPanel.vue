@@ -142,7 +142,7 @@ const NOTE_TONES = {
         v-if="description"
         title="Description"
       >
-        <p class="mt-3 max-w-prose whitespace-pre-line text-lg leading-relaxed">
+        <p class="mt-3 max-w-prose whitespace-pre-line text-md leading-relaxed">
           {{ description }}
         </p>
       </TableFactGroup>
@@ -151,7 +151,7 @@ const NOTE_TONES = {
         v-if="notes"
         title="Notes"
       >
-        <p class="mt-3 max-w-prose whitespace-pre-line text-base leading-relaxed">
+        <p class="mt-3 max-w-prose whitespace-pre-line text-md leading-relaxed">
           {{ notes }}
         </p>
       </TableFactGroup>

@@ -16,6 +16,12 @@ export const UI_ACCENT_EDGE = 'border-l-8 border-l-primary-700 dark:border-l-pri
 /* Quiet counterpart of the accent edge, for the second and further panels of a page. */
 export const UI_NEUTRAL_EDGE = 'border-l-8 border-l-gray-300 dark:border-l-gray-700'
 
+/* Soft top edge for cards that repeat in a grid and would look heavy with a left edge (room cards). */
+export const UI_ACCENT_TOP = 'border-t-6 border-t-primary-300 dark:border-t-primary-700'
+
+/* Faint blue wash at the head of a surface, as on `CardPanel`; add to a card with a `bg-background`. */
+export const UI_HEAD_WASH = 'bg-gradient-to-b from-primary-50/60 to-transparent bg-[length:100%_80px] bg-no-repeat dark:from-primary-950/60'
+
 /* Slimmer variant for small, repeated cards (e.g. room cards in a grid). */
 export const UI_ACCENT_EDGE_SM = 'border-l-6 border-l-primary-700 dark:border-l-primary-500'
 

@@ -23,8 +23,8 @@ const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
 <template>
   <NCard
     card="outline-gray"
-    class="h-full flex flex-col border-t-6 border-t-primary-100 dark:border-t-primary-900"
-    :class="linkToDetails ? 'transition-colors hover:border-primary-200 dark:hover:border-primary-700' : undefined"
+    class="h-full flex flex-col bg-background shadow-sm"
+    :class="[UI_ACCENT_TOP, UI_HEAD_WASH, linkToDetails ? 'transition-shadow hover:shadow-md' : undefined]"
     :_card-content="{ class: 'flex flex-1 flex-col min-h-0' }"
   >
     <div class="flex flex-1 flex-col py-4 min-h-0">
@@ -36,13 +36,13 @@ const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
       >
         <header class="shrink-0 flex items-start justify-between gap-4">
           <div class="min-w-0">
-            <p class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
+            <p :class="UI_LABEL_STYLE">
               Room
             </p>
-            <h3 class="text-lg font-semibold truncate">
+            <h3 class="text-xl font-semibold truncate">
               {{ room.name }}
             </h3>
-            <p class="text-sm text-muted truncate">
+            <p class="text-muted truncate">
               {{ room.label }}
             </p>
           </div>
@@ -56,8 +56,8 @@ const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
 
         <NSeparator class="shrink-0 my-4" />
 
-        <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 text-sm content-start">
-          <IndicatorIconText
+        <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 content-start">
+          <CardField
             v-for="field in infoFields"
             :key="field.label"
             :icon="field.icon"

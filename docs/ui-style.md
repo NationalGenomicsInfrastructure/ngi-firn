@@ -46,7 +46,7 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Actions on what a detail page shows | `<PageToolbar label="…">` under the page title and above the tabs: likely next step in `#lead` (solid), everyday actions in the default slot, closing or removing ones in `#end` (`soft-error`) | `app/components/page/PageToolbar.vue`, see `TaskToolbar`, `InventoryItemToolbar`, `InventoryContainerToolbar`, `InventoryEquipmentToolbar` |
 | Confirm before a consequential action | `<DialogConfirmAction :action>` | `app/components/dialog/DialogConfirmAction.vue` |
 | Step content of a form stepper (constant width across steps) | `<div :class="UI_STEPPER_CONTENT">` inside `#content` | `app/utils/ui.ts`, see `StepperTaskCreate` |
-| Raw class strings | `UI_LABEL_STYLE`, `UI_ACCENT_EDGE`, `UI_NEUTRAL_EDGE`, `UI_ACCENT_EDGE_SM`, `UI_STEPPER_CONTENT`, `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` (auto-imported) |
+| Raw class strings | `UI_LABEL_STYLE`, `UI_ACCENT_EDGE`, `UI_NEUTRAL_EDGE`, `UI_ACCENT_TOP`, `UI_HEAD_WASH`, `UI_ACCENT_EDGE_SM`, `UI_STEPPER_CONTENT`, `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` (auto-imported) |
 
 ### FilterBar
 
