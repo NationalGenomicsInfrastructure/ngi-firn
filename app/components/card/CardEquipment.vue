@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DisplayStorageEquipment } from '~~/types/inventory'
 import { NLink } from '#components'
-import { EQUIPMENT_TYPE_LABELS, getEquipmentCapacityLabel } from '~/utils/inventory/equipment'
+import { EQUIPMENT_FIELD_ICONS, EQUIPMENT_TYPE_LABELS, getEquipmentCapacityLabel } from '~/utils/inventory/equipment'
 import { formatTemperature } from '~/utils/inventory/temperature'
 
 const props = defineProps<{
@@ -19,27 +19,27 @@ const isAdmin = computed(() => user.value?.isAdminClientside ?? false)
 
 const infoFields = computed(() => [
   {
-    icon: 'i-lucide-key-round',
+    icon: EQUIPMENT_FIELD_ICONS.identifier,
     label: 'Identifier',
     value: props.equipment.slug
   },
   {
-    icon: 'i-lucide-thermometer-snowflake',
+    icon: EQUIPMENT_FIELD_ICONS.type,
     label: 'Type',
     value: EQUIPMENT_TYPE_LABELS[props.equipment.equipmentType]
   },
   {
-    icon: 'i-lucide-thermometer',
+    icon: EQUIPMENT_FIELD_ICONS.temperature,
     label: 'Temperature',
     value: formatTemperature(props.equipment.temperatureCategory, props.equipment.temperatureCelsius)
   },
   {
-    icon: 'i-lucide-package-open',
+    icon: EQUIPMENT_FIELD_ICONS.capacity,
     label: 'Capacity',
     value: getEquipmentCapacityLabel(props.equipment)
   },
   {
-    icon: 'i-lucide-align-left',
+    icon: EQUIPMENT_FIELD_ICONS.description,
     label: 'Description',
     value: props.equipment.description ?? '—'
   }
@@ -49,7 +49,8 @@ const infoFields = computed(() => [
 <template>
   <NCard
     card="outline-gray"
-    class="h-full flex flex-col border-t-6 border-t-primary-100 dark:border-t-primary-900 transition-colors hover:border-primary-200 dark:hover:border-primary-700"
+    class="h-full flex flex-col bg-background shadow-sm transition-shadow hover:shadow-md"
+    :class="[UI_ACCENT_TOP, UI_HEAD_WASH]"
     :_card-content="{ class: 'flex flex-1 flex-col min-h-0' }"
   >
     <div class="flex flex-1 flex-col py-4 min-h-0">
@@ -60,13 +61,13 @@ const infoFields = computed(() => [
       >
         <header class="shrink-0 flex items-start justify-between gap-4">
           <div class="min-w-0">
-            <p class="text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium">
+            <p :class="UI_LABEL_STYLE">
               Storage equipment
             </p>
-            <h3 class="text-base font-semibold truncate">
+            <h3 class="text-xl font-semibold truncate">
               {{ equipment.name }}
             </h3>
-            <p class="text-sm text-muted truncate">
+            <p class="text-muted truncate">
               {{ equipment.label || '—' }}
             </p>
           </div>
@@ -80,8 +81,8 @@ const infoFields = computed(() => [
 
         <NSeparator class="shrink-0 my-4" />
 
-        <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 text-sm content-start">
-          <IndicatorIconText
+        <div class="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 content-start">
+          <CardField
             v-for="field in infoFields"
             :key="field.label"
             :icon="field.icon"

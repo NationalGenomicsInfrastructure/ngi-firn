@@ -181,5 +181,6 @@ export const EQUIPMENT_FIELD_ICONS = {
   capacity: 'i-lucide-package-open',
   manufacturer: 'i-lucide-cog',
   model: 'i-lucide-circuit-board',
-  serialNumber: 'i-lucide-hash'
+  serialNumber: 'i-lucide-hash',
+  description: 'i-lucide-align-left'
 } as const
