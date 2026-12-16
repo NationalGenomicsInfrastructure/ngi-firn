@@ -34,8 +34,13 @@ const columns: ColumnDef<FormattedUser>[] = [
 const select = ref<RowSelectionState>()
 const table = useTemplateRef<Table<FormattedUser>>('table')
 
-const formattedUsers = computed((): FormattedUser[] | undefined => {
-  return props.users?.map((user) => {
+// Never return `undefined` and never build a fresh `[]` per render. NTable falls back to
+// `data ?? []`, which creates a new array on every read, and a new array counts as new data:
+// the table resets its page index and re-renders in a loop (a stall in production, a
+// "Maximum recursive updates" error in dev). Mapping `?? []` inside a computed gives one
+// stable array until the input changes.
+const formattedUsers = computed((): FormattedUser[] => {
+  return (props.users ?? []).map((user) => {
     return {
       ...user,
       createdAt: formatDate(user.createdAt, { relative: true, includeWeekday: true, time: false }),
@@ -85,7 +90,7 @@ const handleApproval = (selectedRows: Row<FormattedUser>[] | undefined) => {
       v-model:row-selection="select"
       :loading="loading"
       :columns="columns"
-      :data="formattedUsers || []"
+      :data="formattedUsers"
       :una="{
         tableRoot: UI_TABLE_FRAME,
         tableHead: UI_TABLE_HEAD

@@ -80,8 +80,13 @@ watch(globalFilter, () => {
 const relativeDates = ref(false)
 const includeWeekday = ref(false)
 
-const formattedProjects = computed((): FormattedProjectSummary[] | undefined => {
-  return props.projects?.map((project) => {
+// Never return `undefined` and never build a fresh `[]` per render. NTable falls back to
+// `data ?? []`, which creates a new array on every read, and a new array counts as new data:
+// the table resets its page index and re-renders in a loop (a stall in production, a
+// "Maximum recursive updates" error in dev). Mapping `?? []` inside a computed gives one
+// stable array until the input changes.
+const formattedProjects = computed((): FormattedProjectSummary[] => {
+  return (props.projects ?? []).map((project) => {
     const formatOptions = {
       relative: relativeDates.value,
       includeWeekday: includeWeekday.value,
@@ -143,7 +148,7 @@ watch(includeWeekday, (isRelative) => {
       :global-filter-fn="globalFilterFn"
       :loading="loading"
       :columns="columns"
-      :data="formattedProjects || []"
+      :data="formattedProjects"
       :una="{
         tableRoot: UI_TABLE_FRAME,
         tableHead: UI_TABLE_HEAD,
