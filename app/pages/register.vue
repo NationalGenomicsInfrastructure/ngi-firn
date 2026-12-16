@@ -70,11 +70,20 @@ function onTemperatureUpdate(value: unknown) {
 
     <NCard
       v-if="created"
-      :title="`${created.items.length} ${created.items.length === 1 ? 'item' : 'items'} registered`"
-      :description="created.items[0]?.parentRef ? `Stored in ${created.items[0].parentRef.name}.` : 'Registered as awaiting placement.'"
-      card="soft-gray"
-      :una="{ cardContent: 'space-y-4', cardDescription: 'text-muted' }"
+      card="outline-gray"
+      class="h-full flex flex-col bg-background shadow-sm"
+      :class="[UI_ACCENT_TOP, UI_HEAD_WASH]"
+      :_card-content="{ class: 'flex flex-1 flex-col min-h-0' }"
     >
+      <template #header>
+        <CardHeading
+          :title="`${created.items.length} ${created.items.length === 1 ? 'item' : 'items'} registered`"
+          icon="i-lucide-shelving-unit"
+          :description="created.items[0]?.parentRef ? `Store in ${created.items[0].parentRef.name}.` : 'Registered as awaiting placement.'"
+          as="h2"
+          size="md"
+        />
+      </template>
       <NAlert
         v-if="created.scattered"
         alert="border-warning"
@@ -86,16 +95,16 @@ function onTemperatureUpdate(value: unknown) {
         <li
           v-for="item in created.items"
           :key="item.slug"
-          class="flex items-center justify-between gap-4 py-2"
+          class="flex items-center justify-between gap-4 py-4"
         >
-          <span class="font-medium">{{ item.name }}</span>
-          <span class="text-muted">{{ item.position ? `Slot ${item.position.label}` : '' }}</span>
+          <span class="font-medium text-xl">{{ item.name }}</span>
+          <span class="font-bold text-xl text-primary-500">{{ item.position ? `Slot ${item.position.label}` : '' }}</span>
         </li>
       </ul>
       <NButton
         btn="solid-primary"
         size="lg"
-        class="w-full min-h-14 text-lg"
+        class="w-full min-h-14 text-lg mt-8"
         leading="i-lucide-scan-barcode"
         label="Register more"
         @click="registration.reset()"
@@ -194,9 +203,12 @@ function onTemperatureUpdate(value: unknown) {
         v-if="count > 0"
         class="space-y-3"
       >
-        <h5 class="text-lg font-semibold">
-          2. What is it?
-        </h5>
+        <PageSectionHeading
+          title="What are you registering?"
+          variant="section"
+          icon="i-lucide-package-question-mark"
+          class="mt-8 mb-4"
+        />
         <NFormGroup label="Item type">
           <NSelect
             :model-value="category ?? undefined"
@@ -233,9 +245,12 @@ function onTemperatureUpdate(value: unknown) {
         v-if="count > 0 && category"
         class="space-y-3"
       >
-        <h5 class="text-lg font-semibold">
-          3. Where does it go?
-        </h5>
+        <PageSectionHeading
+          title="Where would you like to store the items?"
+          variant="section"
+          icon="i-lucide-refrigerator"
+          class="mt-8 mb-4"
+        />
         <InventoryItemRegistration
           v-model:target="target"
           v-model:position="position"
