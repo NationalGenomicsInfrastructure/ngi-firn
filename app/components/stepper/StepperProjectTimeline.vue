@@ -58,9 +58,11 @@ const hasEntries = computed(() => timelineDates.value.length > 0)
     />
     <CardPanel edge="gray">
       <div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
-        <p class="text-muted text-md font-medium">
-          Chronological view of all date-bearing project events.
-        </p>
+        <CardHeading
+          title="Chronological view of all date-bearing project events."
+          icon="i-lucide-calendar"
+          as="h3"
+        />
         <div class="flex flex-wrap gap-x-5 gap-y-2">
           <NFormGroup
             :label="relativeDates ? 'Dates: relative' : 'Dates: absolute'"
