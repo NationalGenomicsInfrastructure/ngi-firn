@@ -35,6 +35,7 @@ import {
   type BarcodeMode
 } from '~/utils/inventory/barcode'
 import { focusFirstFormFieldError } from '~/utils/inventory/room'
+import { useBatchLabelRows, type BatchRow } from '~/composables/useBatchLabelRows'
 
 const props = defineProps<{
   parentSlug: string
@@ -175,8 +176,6 @@ const quantityInputValue = computed(() => quantityValue.value == null ? '' : Str
 const concentrationInputValue = computed(() => concentrationValue.value == null ? '' : String(concentrationValue.value))
 
 // Batch registration: N items share one definition; their names and barcodes are listed per row.
-/* `scanned` rows hold a label read from the item itself; scanning fills the next row that is not. */
-type BatchRow = { name: string, barcode: string, scanned: boolean }
 
 const count = ref(Math.min(Math.max(Math.trunc(props.initialCount ?? 1) || 1, 1), MAX_ITEM_BATCH_SIZE))
 const numbering = ref<BatchNumbering>('number')
@@ -230,46 +229,19 @@ watch(batchCount, (total) => {
     batchRows.value[index] ?? { name: names[index] ?? '', barcode: '', scanned: false })
 })
 
-const scannedCount = computed(() => batchRows.value.filter(row => row.scanned).length)
-
-/* A scanned label becomes the next free row's name and barcode; `raw` keeps its case, e.g. P12345P1. */
-function onBatchScanned(code: string, raw: string) {
-  if (batchRows.value.some(row => normalizeBarcode(rowBarcode(row)) === code)) {
-    showWarning(`"${raw}" is already in the list.`, 'Label already scanned')
-    return
-  }
-  const row = batchRows.value.find(candidate => !candidate.scanned)
-  if (!row) {
-    showWarning(`All ${batchRows.value.length} rows are filled. Raise the number of items on the first step to scan more.`, 'List is full')
-    return
-  }
-  row.name = raw
-  row.barcode = raw
-  row.scanned = true
-}
-
+/* Generation mode records no labels: the server issues every barcode. */
 function rowBarcode(row: BatchRow): string {
+  if (barcodeMode.value === 'generate') return ''
   return useNameAsBarcode.value ? row.name : row.barcode
 }
 
-const batchEntries = computed(() => batchRows.value.map(row => ({
-  name: row.name.trim(),
-  barcode: rowBarcode(row).trim() || undefined
-})))
+const { entries: batchEntries, duplicateBarcodes, scannedCount, isDuplicateBarcode, addScanned } = useBatchLabelRows(batchRows, rowBarcode)
 
-const duplicateBarcodes = computed(() => {
-  const seen = new Set<string>()
-  const duplicates = new Set<string>()
-  for (const entry of batchEntries.value) {
-    const key = normalizeBarcode(entry.barcode ?? '')
-    if (key) (seen.has(key) ? duplicates : seen).add(key)
-  }
-  return duplicates
-})
-
-function isDuplicateBarcode(row: BatchRow): boolean {
-  const key = normalizeBarcode(rowBarcode(row))
-  return key.length > 0 && duplicateBarcodes.value.has(key)
+/* A scanned label becomes the next free row's name and barcode. */
+function onBatchScanned(code: string, raw: string) {
+  const outcome = addScanned(code, raw)
+  if (outcome === 'duplicate') showWarning(`"${raw}" is already in the list.`, 'Label already scanned')
+  else if (outcome === 'full') showWarning(`All ${batchRows.value.length} rows are filled. Raise the number of items on the first step to scan more.`, 'List is full')
 }
 
 function onCountUpdate(value: unknown) {
@@ -324,7 +296,15 @@ function onBarcodeModeUpdate(value: unknown) {
   barcodeMode.value = resolved
   // Drop any captured code when reverting to generation so a stale value is never
   // sent, and clear the step error tied to the abandoned mode.
-  if (resolved === 'generate') setBarcodeValue('')
+  if (resolved === 'generate') {
+    setBarcodeValue('')
+    // A batch drops what was scanned or typed too, so nothing stale is sent.
+    useNameAsBarcode.value = false
+    batchRows.value.forEach((row) => {
+      row.barcode = ''
+      row.scanned = false
+    })
+  }
   barcodeStepError.value = ''
 }
 
@@ -570,12 +550,11 @@ async function onValidatingSubmit() {
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <NFormGroup
                   label="Barcode"
-                  description="Automatically generate or scan existing"
+                  :description="isBatch ? 'Generate for every item, or record existing labels per item' : 'Automatically generate or scan existing'"
                   :una="{ formGroupLabel: EQUIPMENT_FORM_LABEL_STYLE }"
                 >
                   <NSelect
                     :model-value="barcodeMode"
-                    :disabled="isBatch"
                     :items="BARCODE_MODE_OPTIONS"
                     by="value"
                     @update:model-value="onBarcodeModeUpdate"
@@ -824,20 +803,25 @@ async function onValidatingSubmit() {
           >
             <NCard
               title="Names and barcodes"
-              description="Scan each label, or edit the names by hand. A scanned label fills the next free row as both name and barcode. A blank barcode is generated on registration. Changing the prefix, numbering or start on the first step proposes the names again."
+              :description="barcodeMode === 'existing'
+                ? 'Scan each label, or edit the names by hand. A scanned label fills the next free row as both name and barcode. A blank barcode is generated on registration. Changing the prefix, numbering or start on the first step proposes the names again.'
+                : 'Edit the names by hand. Barcodes are generated on registration; choose \'Use existing\' as barcode on the first step to record labels instead. Changing the prefix, numbering or start on the first step proposes the names again.'"
               card="outline-gray"
               :una="{ cardContent: 'space-y-3', cardDescription: 'text-muted' }"
             >
-              <BarcodeInventoryScanner
-                continuous
-                clear-on-scan
-                placeholder="Scan the next label"
-                @scanned="onBatchScanned"
-              />
-              <p class="text-sm text-muted">
-                {{ scannedCount }} of {{ batchRows.length }} scanned
-              </p>
+              <template v-if="barcodeMode === 'existing'">
+                <BarcodeInventoryScanner
+                  continuous
+                  clear-on-scan
+                  placeholder="Scan the next label"
+                  @scanned="onBatchScanned"
+                />
+                <p class="text-sm text-muted">
+                  {{ scannedCount }} of {{ batchRows.length }} scanned
+                </p>
+              </template>
               <NCheckbox
+                v-if="barcodeMode === 'existing'"
                 label="Use the name as barcode"
                 :model-value="useNameAsBarcode"
                 @update:model-value="(value: boolean | 'indeterminate') => useNameAsBarcode = value === true"
@@ -870,7 +854,7 @@ async function onValidatingSubmit() {
                   />
                   <NInput
                     :model-value="rowBarcode(row)"
-                    :disabled="useNameAsBarcode"
+                    :disabled="useNameAsBarcode || barcodeMode === 'generate'"
                     placeholder="Generated"
                     @update:model-value="(value: unknown) => row.barcode = String(value ?? '')"
                   />

@@ -127,7 +127,7 @@ const parentNotFound = computed(() => hasSlug.value && !isLoading.value && !erro
     >
       <InventoryEquipmentItemSection
         v-if="equipment"
-        :key="itemSectionKey"
+        :key="`equipment:${itemSectionKey}`"
         :equipment="equipment"
         :initial-values="itemInitialValues"
         :initial-count="itemInitialCount"
@@ -135,7 +135,7 @@ const parentNotFound = computed(() => hasSlug.value && !isLoading.value && !erro
       />
       <InventoryContainerItemSection
         v-else-if="container"
-        :key="itemSectionKey"
+        :key="`container:${itemSectionKey}`"
         :container="container"
         :initial-values="itemInitialValues"
         :initial-count="itemInitialCount"

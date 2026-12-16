@@ -357,6 +357,12 @@ On update, `temperatureCategory: undefined` means "untouched" and `null` means "
 - Services silently drop unknown project ids; the script's preflight is what makes a missing project fatal. Tests must stub the project lookup (`findProjects`) and never write to the projects database.
 - Details: `docs/data-migration.md`.
 
+### Lab registration (`/register`) pitfalls
+
+- `app/pages/register.vue` is the bench-side, scan-first counterpart to `/inventory/items/add`. Keep it minimal: only mandatory fields belong there, optional details stay in the desk stepper.
+- The plate label convention (`P` + 3-6 digits + `P` + 1-3 digits, `schemas/inventory/plateLabel.ts`) only presets the item type and project link on the client. Never reject or special-case a label on the server because it does not match; uniqueness, capacity and project existence stay server rules.
+- The scanned label is both name and barcode, so the number of scans is the batch size (single item: `createItem`, two or more: `createItemBatch`). Share row logic through `useBatchLabelRows` instead of copying it from the stepper.
+
 ### Project search pitfalls (Meilisearch)
 
 - There are **two** project indexes: `…__linked_projects` is link-scoped (only projects with inventory links; used by `/inventory/search`), `…__project_catalog` holds all projects (used by `/projects`). Do not widen the first one.

@@ -58,8 +58,8 @@ const openPlan = ref<OpenPlan | null>(null)
   <div class="container mx-auto max-w-3xl px-4 md:px-6 h-full pb-4">
     <NToaster />
     <LogoFirn class="h-12 sm:h-16 w-auto mt-2 mb-0 mx-auto" />
-    <h4 class="text-primary-700 dark:text-muted text-md capitalize text-center mb-4 sm:mb-8">
-      Barcode-Scanner
+    <h4 class="text-primary-700 dark:text-muted text-lg capitalize text-center mb-4 sm:mb-8">
+      Barcode-Scanner for existing items
     </h4>
 
     <ClientOnly>
@@ -145,6 +145,20 @@ const openPlan = ref<OpenPlan | null>(null)
       <ButtonUserLogoff
         size="lg"
       />
+      <NTooltip
+        tooltip="primary"
+        trigger="hover"
+        placement="top"
+        content="Go to registration"
+      >
+        <NButton
+          btn="solid-gray hover:outline-primary"
+          size="lg"
+          label="New items"
+          leading="i-lucide-package-plus"
+          to="/register"
+        />
+      </NTooltip>
     </div>
   </div>
 </template>
