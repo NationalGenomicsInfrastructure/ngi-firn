@@ -33,12 +33,11 @@ function onSaved() {
       </NDrawerTrigger>
 
       <NDrawerContent class="!w-[80vw] !max-w-[80vw]">
-        <NDrawerHeader>
-          <NDrawerTitle>Edit container</NDrawerTitle>
-          <NDrawerDescription>
-            Update this container's classification, labels and capacity.
-          </NDrawerDescription>
-        </NDrawerHeader>
+        <DrawerHeading
+          title="Edit container"
+          icon="i-lucide-pencil"
+          description="Update this container's classification, labels and capacity."
+        />
 
         <div class="w-full overflow-y-auto">
           <FormInventoryContainerEdit

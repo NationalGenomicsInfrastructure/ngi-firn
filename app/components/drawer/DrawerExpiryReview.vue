@@ -194,25 +194,11 @@ async function handleConfirm() {
     </NDrawerTrigger>
 
     <NDrawerContent class="!w-[80vw] !max-w-[80vw]">
-      <NDrawerHeader>
-        <div class="flex items-center gap-3.5">
-          <span
-            class="flex size-11 shrink-0 p-2 items-center justify-center rounded-[10px] bg-primary-700 text-white dark:bg-primary-600"
-            aria-hidden="true"
-          >
-            <NIcon
-              name="i-lucide-hourglass"
-              class="text-2xl"
-            />
-          </span>
-          <div class="min-w-0">
-            <NDrawerTitle>Review items for expiry</NDrawerTitle>
-            <NDrawerDescription>
-              Find items that should be marked expired and update them in one go.
-            </NDrawerDescription>
-          </div>
-        </div>
-      </NDrawerHeader>
+      <DrawerHeading
+        title="Review items for expiry"
+        icon="i-lucide-hourglass"
+        description="Find items that should be marked expired and update them in one go."
+      />
 
       <div class="w-full space-y-6 overflow-y-auto px-4 pb-4 sm:px-6">
         <NAlert
@@ -229,18 +215,17 @@ async function handleConfirm() {
             :key="section.key"
             class="min-w-0 space-y-4"
           >
-            <PageSectionHeading
+            <CardHeading
               :title="section.title"
               :icon="section.icon"
               as="h3"
-              variant="section"
             >
-              <template #badge>
+              <template #aside>
                 <span class="rounded-full bg-primary-50 px-2.5 py-0.5 text-sm font-semibold text-primary-700 dark:bg-primary-900 dark:text-primary-200">
                   {{ isLoading ? '…' : section.entries.length }}
                 </span>
               </template>
-            </PageSectionHeading>
+            </CardHeading>
 
             <div
               class="rounded-[10px] bg-muted/40 p-4 border-l-6 border-l-grey-700 dark:border-l-grey-500"
@@ -354,32 +339,21 @@ async function handleConfirm() {
 
         <!-- Optional follow-up -->
         <CardAccent edge="sm">
-          <div class="flex items-center gap-3">
-            <span
-              class="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary-50 text-primary-700 dark:bg-primary-900 dark:text-primary-200"
-              aria-hidden="true"
-            >
-              <NIcon
-                name="i-lucide-trash-2"
-                class="text-xl"
+          <CardHeading
+            title="Also create a task with disposal steps"
+            icon="i-lucide-trash-2"
+            description="One dispose step per selected item, planned in a new draft task."
+            as="h3"
+            size="sm"
+          >
+            <template #aside>
+              <NSwitch
+                id="createDisposalTask"
+                v-model="createDisposalTask"
+                aria-label="Also create a task with disposal steps"
               />
-            </span>
-            <div class="min-w-0 flex-1">
-              <NLabel
-                for="createDisposalTask"
-                class="text-sm font-semibold"
-              >
-                Also create a task with disposal steps
-              </NLabel>
-              <p class="text-xs text-muted">
-                One dispose step per selected item, planned in a new draft task.
-              </p>
-            </div>
-            <NSwitch
-              id="createDisposalTask"
-              v-model="createDisposalTask"
-            />
-          </div>
+            </template>
+          </CardHeading>
           <NFormField
             v-if="createDisposalTask"
             name="taskTitle"

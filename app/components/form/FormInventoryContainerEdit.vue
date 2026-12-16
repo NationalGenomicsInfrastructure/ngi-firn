@@ -138,15 +138,11 @@ async function onValidating() {
 
       <div class="flex-1 space-y-4">
         <div>
-          <div class="flex items-center gap-2 mb-3">
-            <NIcon
-              name="i-lucide-layers"
-              class="text-muted"
-            />
-            <h4 class="text-sm font-semibold">
-              Container capacity
-            </h4>
-          </div>
+          <FormSectionHeading
+            title="Container capacity"
+            icon="i-lucide-layers"
+            class="mb-3"
+          />
           <FormFieldContainerCapacity
             :model-value="capacityValue"
             @update:model-value="setCapacityValue"

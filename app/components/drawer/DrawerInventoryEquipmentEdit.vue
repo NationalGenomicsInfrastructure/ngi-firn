@@ -34,12 +34,11 @@ function onSaved() {
       </NDrawerTrigger>
 
       <NDrawerContent class="!w-[80vw] !max-w-[80vw]">
-        <NDrawerHeader>
-          <NDrawerTitle>Edit equipment</NDrawerTitle>
-          <NDrawerDescription>
-            Update storage equipment details and direct-storage capacity.
-          </NDrawerDescription>
-        </NDrawerHeader>
+        <DrawerHeading
+          title="Edit equipment"
+          icon="i-lucide-pencil"
+          description="Update storage equipment details and direct-storage capacity."
+        />
 
         <div class="w-full overflow-y-auto">
           <FormInventoryEquipmentEdit

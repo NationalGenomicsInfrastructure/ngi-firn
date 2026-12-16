@@ -192,15 +192,11 @@ async function onValidating() {
 
       <div class="flex-1 space-y-8">
         <div>
-          <div class="flex items-center gap-2 mb-3">
-            <NIcon
-              name="i-lucide-layers"
-              class="text-muted"
-            />
-            <h4 class="text-sm font-semibold">
-              Container capacity
-            </h4>
-          </div>
+          <FormSectionHeading
+            title="Container capacity"
+            icon="i-lucide-layers"
+            class="mb-3"
+          />
           <FormFieldEquipmentCapacity
             :model-value="capacityValue"
             @update:model-value="setCapacityValue"
@@ -208,15 +204,11 @@ async function onValidating() {
         </div>
 
         <div>
-          <div class="flex items-center gap-2 mb-3">
-            <NIcon
-              name="i-lucide-test-tubes"
-              class="text-muted"
-            />
-            <h4 class="text-sm font-semibold">
-              Item capacity and storage
-            </h4>
-          </div>
+          <FormSectionHeading
+            title="Item capacity and storage"
+            icon="i-lucide-test-tubes"
+            class="mb-3"
+          />
           <FormFieldEquipmentItemCapacity
             :model-value="itemCapacityValue"
             @update:model-value="setItemCapacityValue"

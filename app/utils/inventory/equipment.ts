@@ -2,13 +2,15 @@ import type { EquipmentType, EquipmentItemCapacity } from '~~/schemas/inventory/
 import type { ContainerType } from '~~/schemas/inventory/container'
 import type { ItemType } from '~~/schemas/inventory/items'
 import type { DisplayStorageEquipment } from '~~/types/inventory'
+import { UI_LABEL_STYLE } from '~/utils/ui'
 
 export interface SelectOption<T extends string> {
   value: T
   label: string
 }
 
-export const EQUIPMENT_FORM_LABEL_STYLE = 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium'
+/* Same caption style as everywhere else; kept as an alias until the imports are renamed. */
+export const EQUIPMENT_FORM_LABEL_STYLE = UI_LABEL_STYLE
 
 export const EQUIPMENT_TYPE_OPTIONS: SelectOption<EquipmentType>[] = [
   { value: 'Cabinet', label: 'Cabinet' },

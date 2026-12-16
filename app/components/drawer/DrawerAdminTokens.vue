@@ -108,13 +108,15 @@ const handleDeletion = (selectedRows: Row<FirnUserToken>[] | undefined) => {
       />
     </NDrawerTrigger>
     <NDrawerContent class="!w-[80vw] !max-w-[80vw]">
-      <NDrawerHeader>
-        <NDrawerTitle>Administer {{ props.googleGivenName }} {{ props.googleFamilyName }}'s tokens</NDrawerTitle>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <DrawerHeading
+        :title="`Administer ${props.googleGivenName} ${props.googleFamilyName}'s tokens`"
+        icon="i-lucide-qr-code"
+        description="Choose how dates are shown, then select tokens to act on."
+      >
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5 mb-2">
           <NFormGroup
             :label="relativeDates ? 'Dates: relative' : 'Dates: absolute'"
-            :una="{ formGroupLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
+            :una="{ formGroupLabel: UI_LABEL_STYLE }"
           >
             <NSwitch
               v-model="relativeDates"
@@ -122,7 +124,7 @@ const handleDeletion = (selectedRows: Row<FirnUserToken>[] | undefined) => {
           </NFormGroup>
           <NFormGroup
             :label="includeWeekday ? 'Weekdays: show' : 'Weekdays: hide'"
-            :una="{ formGroupLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
+            :una="{ formGroupLabel: UI_LABEL_STYLE }"
           >
             <NSwitch
               v-model="includeWeekday"
@@ -130,14 +132,14 @@ const handleDeletion = (selectedRows: Row<FirnUserToken>[] | undefined) => {
           </NFormGroup>
           <NFormGroup
             :label="displayTime ? 'Time: show' : 'Time: hide'"
-            :una="{ formGroupLabel: 'text-xs uppercase tracking-wide text-primary-400 dark:text-primary-600 font-medium' }"
+            :una="{ formGroupLabel: UI_LABEL_STYLE }"
           >
             <NSwitch
               v-model="displayTime"
             />
           </NFormGroup>
         </div>
-      </NDrawerHeader>
+      </DrawerHeading>
       <div class="w-full overflow-x-auto">
         <NTable
           ref="table"

@@ -29,10 +29,11 @@ function onSaved() {
         />
       </NDrawerTrigger>
       <NDrawerContent class="!w-[80vw] !max-w-[80vw]">
-        <NDrawerHeader>
-          <NDrawerTitle>Edit item</NDrawerTitle>
-          <NDrawerDescription>Update this item's labels, stock details and lifecycle dates.</NDrawerDescription>
-        </NDrawerHeader>
+        <DrawerHeading
+          title="Edit item"
+          icon="i-lucide-pencil"
+          description="Update this item's labels, stock details and lifecycle dates."
+        />
         <div class="w-full overflow-y-auto">
           <FormInventoryItemEdit
             :item="item"

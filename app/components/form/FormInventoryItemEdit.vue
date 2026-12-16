@@ -98,15 +98,11 @@ async function onValidating() {
         placeholder="Optional description"
       />
     </NFormField>
-    <NSeparator class="my-4" />
-    <div class="flex items-center gap-2">
-      <NIcon
-        name="i-lucide-flask-conical"
-        class="text-muted"
-      /><h4 class="text-sm font-semibold">
-        Stock details
-      </h4>
-    </div>
+    <FormSectionHeading
+      title="Stock details"
+      icon="i-lucide-flask-conical"
+      separator
+    />
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <NFormField
         name="quantity"

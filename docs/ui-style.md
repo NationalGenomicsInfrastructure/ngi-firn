@@ -23,6 +23,8 @@ For general UI mechanics (slots, Una pitfalls) see [ui.md](ui.md).
 | Separate categories on a calm page ("Inventory pages") | `<PageSectionHeading variant="section">`, optional `icon` and `#badge` | same |
 | Head a block on a busy page ("Items in this container") | `<PageSectionHeading variant="anchor" icon="…" :count>` | same |
 | Title of a card or filter surface | `<CardHeading title icon description>` | `app/components/card/CardHeading.vue` |
+| Header of a drawer | `<DrawerHeading title icon description>`; controls that belong to the header go in its default slot | `app/components/drawer/DrawerHeading.vue` |
+| Group of fields inside a form or drawer | `<FormSectionHeading title icon separator>` (small `CardHeading`), never a hand-built icon + `h4` row | `app/components/form/FormSectionHeading.vue` |
 | Card title without an icon | plain `NCard title description`; `uno.config.ts` gives both the `CardHeading` sizes | `uno.config.ts` shortcuts |
 | Header and frame of any table | `UI_TABLE_HEAD`, `UI_TABLE_FRAME` | `app/utils/ui.ts` |
 | Something waiting for an administrator, shown on the landing page | a `defineAdminTask` entry in `ADMIN_TASKS` (no actions on the landing page) | `app/utils/dashboard/adminTasks.ts` |
